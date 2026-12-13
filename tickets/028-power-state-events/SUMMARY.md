@@ -48,6 +48,24 @@
 | `cargo test --release -p mspice-emu --test stm32 -- --test-threads=2` (load 25 to 43) | 22 passed, 3 failed: blink 100 ms horizons hit the 10 s step timeout |
 | `cargo fmt --all --check`, Docker clippy Rust 1.100 `-D warnings` | ok, CLIPPY 0 |
 
+After the merge of origin/dev `1f80c4d` (emu#044, #045, #050, cleanup 057
+ticket) on 2026-12-13, Linux. Conflicts: both sides kept (`power` and
+`endurance` line commands, `PowerEvent` and `FlashEndurance` exports, ABI
+tests of both, example lists with `power` and `validate`). Patch 0010 kept its number: dev added 0011 and 0012.
+
+| Command | Result (summary line) |
+|---|---|
+| `sh scripts/build-qemu.sh` (patches 0001 to 0012, container) | built |
+| `sh scripts/build-examples-esp32.sh` (container) | esp32s3 12 images (with `power`), esp32 8 |
+| `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` | 29 binaries, 319 passed, 0 failed, 4 ignored |
+| `cargo test --release --locked -p mspice-emu --test esp32 -- speed_medium` | 77 passed; 1 failed; 9 ignored (gaps of emu#045) |
+| `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+
+`mem_equals_idf_size` failed only from the host: the ESP-IDF venv is from
+the container, host Python finds no `esp_idf_size` (same as in emu#025).
+avr, stm32, rtl `speed_medium` not run after this merge (no simavr,
+Renode, Verilator here).
+
 ## Test changes
 
 - TC-028-1: `bridge/tests/protocol.rs` message count 14, scripted target
