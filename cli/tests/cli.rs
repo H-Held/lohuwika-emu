@@ -126,6 +126,9 @@ fn help_shows_every_command() {
                 \x20                        esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;\n\
                 \x20                        --module or --mem-report <file.json> print the memory report of the firmware\n\
                 \x20                        (mspice_mem component) at the end, --mem-report also writes it as JSON\n\
+                \x20                        esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]\n\
+                \x20                        reports the first erase past <cycles> of a 4 KiB flash sector:\n\
+                \x20                        warning EMU045 (warn, default) or error EMU046 (error, ends the session)\n\
                 \x20 modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory\n\
                 \x20 mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]\n\
                 \x20                        Memory use of an ESP-IDF app per region and in its app partition;\n\

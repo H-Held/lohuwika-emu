@@ -262,6 +262,7 @@ impl Qemu {
         chip: &'static Chip,
         firmware: &Path,
         module: Option<&'static Module>,
+        endurance: Option<crate::target::FlashEndurance>,
     ) -> Result<Self, Error> {
         let files: Vec<&Path> = std::iter::once(PROGRAM)
             .chain(chip.roms.iter().copied())
@@ -317,6 +318,11 @@ impl Qemu {
         let mut child = LineChild::start(wire, args, chip.pins)?;
         // emu#028: the CPU runs from reset; QEMU reports the changes.
         child.report_first(PowerEvent::cpu(SimTime::default(), "active", chip.clock_hz));
+        if let Some(endurance) = endurance {
+            // emu#050: before the first run; the core counts every erase.
+            let action = if endurance.error { "error" } else { "warn" };
+            child.send(&format!("endurance {} {action}", endurance.cycles))?;
+        }
         Ok(Self {
             chip,
             child,
@@ -602,3 +608,8 @@ mod tests {
         assert_eq!((esp32.output, esp32.input), (true, false));
     }
 }
+
+// emu#045: pin functions and modules against the datasheet reference.
+#[cfg(test)]
+#[path = "qemu_reference.rs"]
+mod reference;

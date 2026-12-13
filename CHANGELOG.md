@@ -87,6 +87,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   statement `power`; example firmware `examples/avr/sleep.c`,
   `examples/stm32/power.c`, `examples/esp32s3/power`; trace files
   `cli/tests/traces/*.power`; `docs/power.md`. (Y)
+- ESP32 and ESP32-S3 validation suite (emu#045): own datasheet pin table
+  checked against both targets and all 20 modules, example firmware
+  `validate` with run-time tests (heap, memory fill, NVS, ISR and printf,
+  compute limits, boot, Wi-Fi); gaps as ignored tests with tickets 046 to
+  056; `docs/esp32-validation.md`, `docs/esp32-validation-runtime.md`. (Z)
+- Flash wear limit per test (emu#050): `serve --flash-endurance <cycles>`
+  and `--flash-endurance-action warn|error` on `esp32`, `esp32s3`; erases
+  counted per 4 KiB sector (hook `mspice_emu_flash_erase`, QEMU patch
+  0012); `EMU045` warning, `EMU046` error. (Y)
 
 ### Changed
 

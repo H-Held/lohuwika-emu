@@ -440,6 +440,9 @@ fn coded_error(code: &str, text: &str) -> Error {
         "EMU050" => Error::Strapping {
             text: text.to_string(),
         },
+        "EMU046" => Error::FlashWorn {
+            text: text.to_string(),
+        },
         _ => Error::Emulator {
             text: text.to_string(),
         },

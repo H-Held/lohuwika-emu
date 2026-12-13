@@ -275,6 +275,8 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `EMU029` | An adapter offers a capability the endpoint does not implement (`checkpoint`; library error of `Endpoint::new`, no target offers it) | 1 |
 | `EMU033` | Warning: AVR UART byte lost, receiver overrun (RX FIFO full) | - |
+| `EMU045` | Warning: an erase past the `--flash-endurance` limit of a 4 KiB flash sector (once per sector) | - |
+| `EMU046` | Erase past the `--flash-endurance` limit with `--flash-endurance-action error` | 1 |
 | `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |
 | `EMU051` | `upload`: no sync from ROM bootloader within 1000 ms (stdout names the failed step) | 1 |
 | `EMU052` | `upload`: image larger than the flash | 1 |

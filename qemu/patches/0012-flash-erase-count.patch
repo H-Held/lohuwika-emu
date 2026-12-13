@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#050): flash wear. The SPI flash model reports every
+# erase to the bridge (mspice_emu_flash_erase) before it fills the range
+# with 0xFF. The bridge counts erases per 4 KiB sector and reports the
+# first erase past the endurance set by 'serve --flash-endurance'
+# (EMU045 warning or EMU046 error). Touches only hw/block/m25p80.c
+# (scripts/build-qemu.sh).
+--- a/hw/block/m25p80.c
++++ b/hw/block/m25p80.c
+@@ -36,6 +36,9 @@
+ #include "qemu/error-report.h"
+ #include "qapi/error.h"
+ #include "trace.h"
++#include "hw/misc/mspice_emu.h"
++
++static const struct mspice_emu_model flash_model = { MSPICE_EMU_ABI, "m25p80" };
+ #include "qom/object.h"
+ #include "m25p80_sfdp.h"
+ 
+@@ -650,6 +653,14 @@
+         qemu_log_mask(LOG_GUEST_ERROR, "M25P80: erase with write protect!\n");
+         return;
+     }
++    /* mspice-emu (emu#050): erase count per sector, endurance limit */
++    static int registered;
++    if (!registered) {
++        registered = mspice_emu_register(&flash_model) == 0 ? 1 : -1;
++    }
++    if (registered == 1) {
++        mspice_emu_flash_erase(&flash_model, offset, len);
++    }
+     memset(s->storage + offset, 0xff, len);
+     flash_sync_area(s, offset, len);
+ }

@@ -801,3 +801,13 @@ mod route;
 #[cfg(target_os = "linux")]
 #[path = "esp32/missing_pins.rs"]
 mod missing_pins;
+
+// Validation suite (emu#045): pin functions against the datasheet table,
+// module against bare chip, memory sizes.
+#[path = "esp32/validation_pins.rs"]
+mod validation_pins;
+
+// Validation suite (emu#045): firmware at run time (heap, NVS wear, ISR and
+// serial output, compute limits, start-up).
+#[path = "esp32/validation_runtime.rs"]
+mod validation_runtime;

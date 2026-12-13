@@ -1,0 +1,96 @@
+# ESP32 and ESP32-S3 validation suite (emu#045)
+
+What the `esp32` and `esp32s3` targets do like the real chip, what not.
+Each claim has a test. Gaps: own bug tickets, tests with
+`#[ignore = "gap emu#NNN: ..."]` (run: `cargo test -- --ignored`, they fail
+until fixed).
+
+Parts:
+
+| Part | Where | Doc |
+|---|---|---|
+| A: pin functions, module vs bare chip, module sizes | `bridge/src/qemu_reference.rs` (fast), `cli/tests/esp32/validation_pins.rs` (medium, QEMU) | this file |
+| B: firmware at run time: heap, memory fill, NVS wear, ISR + serial, compute limits, start-up, Wi-Fi | `examples/esp32*/validate`, `cli/tests/esp32/validation_runtime.rs` | [esp32-validation-runtime.md](esp32-validation-runtime.md) |
+| C: power-on and electrical faults (hot plug, back-powering, ADC overvoltage, brown-out, Wi-Fi current peak) | MSpice repo, ticket MSpice#135 | MSpice `docs/esp32-power-faults.md` |
+
+Electrical faults are part C on purpose: the emulator runs firmware, it has
+no voltages. The circuit engine (MSpice) has them.
+
+## Sources and assumptions
+
+- Reference table: own table from the pin lists of the public Espressif
+  datasheets (ESP32 Series, ESP32-S3 Series, ESP32-WROOM-32E, ESP32-WROVER-E,
+  ESP32-S3-WROOM-1). Not copied; numbers only.
+- GPIO20 on ESP32: pad only in the ESP32-PICO-V3 package. ESP-IDF's valid
+  GPIO mask has it; the target offers it; the table keeps it (assumed).
+- ESP32 modules with PSRAM (WROVER-E, WROOM-32E `r2`): GPIO16 and GPIO17
+  taken by the PSRAM (assumed for both families).
+- ESP32-S3 modules: GPIO26 to GPIO32 = SPI flash and quad PSRAM bus, not on
+  the module pins. Octal PSRAM (`r8`) also takes GPIO33 to GPIO37.
+- "Bare chip" = `serve` without `--module`: flash = image size, no PSRAM
+  (docs/memory.md). The module table has no bare-chip lines (ESP32-S3,
+  ESP32-S3FN8, ESP32-S3R8, ESP32-D0WD-V3); with QEMU they behave as "no
+  module" plus flash size. Assumed sufficient; no own lines added.
+- ADC2 on ESP32 is not usable while Wi-Fi runs (real chip). Not modelled:
+  no ADC at all (gap emu#047).
+- Pin tests check what the endpoint offers (`hello` pins and modes,
+  `pinmap` errors), not electrical behaviour.
+
+## Results (2026-12-13, Docker Ubuntu 24.04, release build)
+
+Fast reference tests: `cargo test --release --locked -p mspice-emu-bridge --lib reference`
+
+```text
+test result: ok. 17 passed; 0 failed; 4 ignored; 0 measured; 67 filtered out
+```
+
+With `-- --ignored`: the 4 gap tests fail, as expected.
+
+| Check | Real chip | Target | Result |
+|---|---|---|---|
+| GPIO pad set ESP32 | 0-23, 25-27, 32-39 (20: PICO only) | same | pass |
+| GPIO pad set ESP32-S3 | 0-21, 26-48 | same | pass |
+| Missing pads refused (ESP32 24, 28-31, 40+; S3 22-25, 49+) | do not exist | `P0002 unknown pin` | pass |
+| Output driver | all but ESP32 GPIO34-39 | same, `P0010 ... is input-only` | pass |
+| UART default pins | ESP32 1/3, 10/9, 17/16; S3 43/44, 17/18 | same | pass |
+| Strapping ESP32-S3 | 0, 3, 45, 46 | same, latched at `EN` | pass |
+| `EN` ESP32-S3 | input, no output | same | pass |
+| Module sizes (flash, PSRAM, SRAM 520/512 KiB, RTC 8+8 KiB) | per name | same, 20 modules | pass |
+| Every flash size 4/8/16 MiB x PSRAM 0/2/8 MiB per chip | exists | selectable | pass |
+| PSRAM mode | ESP32 quad only; S3 r8 octal | same | pass |
+| ESP32 8 MiB PSRAM | 4 MiB mapped, rest himem | 4 MiB | pass (himem not modelled) |
+| Every GPIO is an input | yes | only `EN`, strapping, UART RX | **gap emu#046** |
+| ADC channels (ESP32 18, S3 20) | `adc` | none | **gap emu#047** |
+| DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#047** |
+| ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | none | **gap emu#048** |
+| Module flash/PSRAM pins not usable | taken by module | offered as outputs | **gap emu#049** |
+
+"Pins with functions they must not have": checked negative for every pin:
+no `out` on input-only pads, no `adc` outside ADC channels, no pin outside
+the pad set (`no_pin_offers_a_mode_the_chip_cannot_have`). Found: only the
+module pins of emu#049 (target offers what the module takes).
+
+QEMU tests: `cargo test --release --locked -p mspice-emu --test esp32 validation_pins`
+```text
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 96 filtered out; finished in 15.98s
+```
+
+All 20 modules start with `blink`; their pin list equals the bare chip (gap emu#049).
+
+## All gaps of the suite
+
+| Ticket | Gap | Part |
+|---|---|---|
+| emu#046 | GPIO input only on `EN`, strapping, UART RX | A |
+| emu#047 | no ADC, DAC, touch | A |
+| emu#048 | ESP32: no `EN`, no strapping | A |
+| emu#049 | module flash/PSRAM pins still offered | A |
+| emu#050 | done here: `--flash-endurance <cycles>` per test, `EMU045` warning or `EMU046` error (data errors not modelled) | B |
+| emu#051 | flash erase ~0.1 ms instead of ~45 ms | B |
+| emu#052 | UART TX never blocks; >1024 bytes queued = `EMU015` | B |
+| emu#053 | ESP32-S3 CCOUNT 40 MHz instead of 240 MHz | B |
+| emu#054 | panic text lost at reboot | B |
+| emu#055 | `mem` takes ESP32 ELF with S3 module | B |
+| emu#056 | 4 ns per instruction, not cycle accurate | B |
+| emu#025 | Wi-Fi: `esp_wifi_start` fails on `dev` (in progress) | B |
+| MSpice#070 | no part ratings: abs-max limits are `.check` lines in the netlist; no damage model | C |
