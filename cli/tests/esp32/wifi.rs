@@ -8,21 +8,8 @@
 //! a test server on the host. Module of `esp32.rs`, so the CI job
 //! `emulators` runs its `speed_medium` tests.
 
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::path::PathBuf;
-use std::process::Child;
-
-use super::client::Client;
 use super::common::{finish, spawn_in};
-use super::{root, temp_dir};
-use mspice_emu_bridge::protocol::{Encoding, Message};
-
-const MS: u64 = 1_000_000_000;
-const S: u64 = 1_000 * MS;
-/// Port of the page in the example (`http://192.168.4.1:18080/hello`).
-const PORT: u16 = 18080;
-const BODY: &str = "hello from the host";
+use super::temp_dir;
 
 // ---------------------------------------------------------------- fast
 
@@ -58,8 +45,24 @@ fn radio_option_errors() {
 
 // ---------------------------------------------------------------- medium
 
+// QEMU and the examples build only on Linux here (scripts/build-qemu.sh).
+#[cfg(target_os = "linux")]
 mod speed_medium {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::path::PathBuf;
+    use std::process::Child;
+
+    use super::super::client::Client;
+    use super::super::root;
     use super::*;
+    use mspice_emu_bridge::protocol::{Encoding, Message};
+
+    const MS: u64 = 1_000_000_000;
+    const S: u64 = 1_000 * MS;
+    /// Port of the page in the example (`http://192.168.4.1:18080/hello`).
+    const PORT: u16 = 18080;
+    const BODY: &str = "hello from the host";
 
     fn firmware(chip: &str) -> String {
         format!("downloads/examples/{chip}/wifi_http.bin")
