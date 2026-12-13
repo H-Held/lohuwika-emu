@@ -21,7 +21,7 @@ use crate::mem::{RunReport, Watch};
 use crate::module::{Module, PsramMode};
 use crate::radio::{AccessPoint, RadioConfig, RadioError};
 use crate::wifi::World;
-use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
+use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
 pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
@@ -64,6 +64,9 @@ pub struct Chip {
     /// QEMU data folders (`-L`), searched in this order.
     data_dirs: &'static [&'static str],
     uart_tx_pin: fn(&str) -> String,
+    /// CPU clock from reset as the QEMU machine sets it up (emu#028);
+    /// `None`: not modelled.
+    clock_hz: Option<u64>,
 }
 
 /// ESP32-S3 (emu#006). No GPIO22 to GPIO25 on this chip; then the chip
@@ -89,6 +92,9 @@ pub static ESP32S3: Chip = Chip {
     roms: &[ROM],
     data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32s3_uart_tx_pin,
+    // SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF at reset of the QEMU
+    // clock model: PLL, CPU 80 MHz.
+    clock_hz: Some(80_000_000),
 };
 
 /// ESP32 (emu#021). Pins of ESP-IDF's `SOC_GPIO_VALID_GPIO_MASK`; GPIO34 to
@@ -116,6 +122,8 @@ pub static ESP32: Chip = Chip {
     roms: &ESP32_ROMS,
     data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
+    // The ESP32 machine has no clock tree model.
+    clock_hz: None,
 };
 
 fn gpio_name(field: &str) -> String {
@@ -383,6 +391,8 @@ impl Qemu {
             uart_pin: chip.uart_tx_pin,
         };
         let mut child = LineChild::start(wire, args, chip.pins)?;
+        // emu#028: the CPU runs from reset; QEMU reports the changes.
+        child.report_first(PowerEvent::cpu(SimTime::default(), "active", chip.clock_hz));
         if let Some(endurance) = endurance {
             // emu#050: before the first run; the core counts every erase.
             let action = if endurance.error { "error" } else { "warn" };
@@ -507,7 +517,13 @@ impl Adapter for Qemu {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["pwm".to_string(), "uart".to_string()]
+        vec!["power".to_string(), "pwm".to_string(), "uart".to_string()]
+    }
+
+    /// WAITI changes often (FreeRTOS idle): QEMU reports power states only
+    /// when the engine wants them.
+    fn enable_power(&mut self) -> Result<(), Error> {
+        self.child.send("power 1")
     }
 
     fn input_uart(&mut self, uart: &UartEvent) -> Result<(), Error> {

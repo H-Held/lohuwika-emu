@@ -163,6 +163,10 @@ int main(void)
 #else
 			level = !level;
 			mspice_emu_pin(&fixture, 2, level);
+#ifdef FIXTURE_POWER
+			mspice_emu_power(&fixture, "cpu", level ? "active" : "idle",
+					 level ? 80000000 : 0, level ? NULL : "waiti");
+#endif
 #endif
 		}
 	}
