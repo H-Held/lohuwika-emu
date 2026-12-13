@@ -83,13 +83,15 @@ jobs:
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
-      - name: Cache ESP32 (ESP-IDF, toolchain, QEMU build, example images)
+      # emu#021: also the ESP32 (classic) example images and the ROM script.
+      - name: Cache ESP32 (ESP-IDF, toolchain, QEMU build, ROM, example images)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             downloads/esp32
             downloads/examples/esp32s3
-          key: esp32-${{ runner.os }}-${{ hashFiles('scripts/fetch.sh', 'scripts/fetch-esp32.sh', 'scripts/build-qemu.sh', 'scripts/build-examples-esp32.sh', 'qemu/**', 'examples/esp32s3/**') }}
+            downloads/examples/esp32
+          key: esp32-${{ runner.os }}-${{ hashFiles('scripts/fetch.sh', 'scripts/fetch-esp32.sh', 'scripts/fetch-esp32-rom.sh', 'scripts/build-qemu.sh', 'scripts/build-examples-esp32.sh', 'qemu/**', 'examples/esp32s3/**', 'examples/esp32/**') }}
       - name: Cache STM32 (Renode, Arm toolchain, example ELFs)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:

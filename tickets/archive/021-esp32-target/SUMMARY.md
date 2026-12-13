@@ -31,7 +31,7 @@
 | 2026-12-11 | Not modelled: ESP32 UART two-stop-bit workaround, LEDC fade and hpoint | not needed by R1 to R4 |
 | 2026-12-11 | Merge with emu#023 (ESP32-S3 upload): ESP32 patch renumbered to `0006` (applies after 023's `0005`; GPIO_OUT1/ENABLE1 cleared in 023's GPIO reset); `Chip` got a `strapping` list, `EN` only on esp32s3; `--serial` with `--target esp32` is `EMU055`; `snapshot=on` for both chips | emu#023 models EN, strapping and the USB-UART bridge for the ESP32-S3 only; the ESP32 strapping pins differ (GPIO0, 2, 5, 12, 15) and are not requested by emu#021 |
 | 2026-12-11 | Windows: QEMU targets are Linux only (as esp32s3); the fast tests (target list, pinmap, flash image, `EMU008`) run on Windows in CI | no Windows QEMU build in this project |
-| 2026-12-11 | CI cache for the ESP32 example images proposed in `tickets/archive/021-esp32-target/ci-emulators-cache.yml` (workflow is protected) | without it the four classic examples are rebuilt in each emulators run; tests pass either way |
+| 2026-12-11 | CI cache for the ESP32 example images proposed in `tickets/archive/021-esp32-target/ci-emulators-cache.yml` (workflow is protected); active in `.github/workflows/rust.yml` since 2026-12-13 (Henry) | without it the four classic examples are rebuilt in each emulators run; tests pass either way |
 
 ## Rejected approaches
 
