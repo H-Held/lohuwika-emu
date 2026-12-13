@@ -1067,6 +1067,87 @@ mod speed_medium {
         }
     }
 
+    /// stderr lines of a run with `wear <n>` and `extra` serve options.
+    fn wear_run(chip: Chip, n: u32, extra: &[&str]) -> (bool, End, Option<i32>, String) {
+        let mut run = Run::boot(chip, firmware(chip), extra);
+        let done = run.command(&format!("wear {n}"), 60_000 * MS);
+        let end = std::mem::replace(&mut run.end, End::Alive);
+        let (code, _, stderr) = run.finish();
+        (done, end, code, stderr)
+    }
+
+    /// `<head>erase 21 of flash sector 0x<6 hex> exceeds the endurance of
+    /// 20 cycles`: the sector of the phy_init partition the firmware wears.
+    fn is_wear_line(line: &str, head: &str) -> bool {
+        let Some(rest) = line.strip_prefix(head) else {
+            return false;
+        };
+        let Some(rest) = rest.strip_prefix("erase 21 of flash sector 0x") else {
+            return false;
+        };
+        let (hex, tail) = rest.split_at(6.min(rest.len()));
+        hex.len() == 6
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            && tail == " exceeds the endurance of 20 cycles"
+    }
+
+    #[test]
+    fn flash_endurance_warns_once_per_sector() {
+        // emu#050: limit 20 erases per 4 KiB sector, action warn (default):
+        // 25 erase cycles of one sector give one EMU045 warning at the 21st
+        // erase; the firmware goes on, every cycle succeeds (no data loss
+        // modelled, the report is the result).
+        for chip in CHIPS {
+            let (done, end, code, stderr) = wear_run(chip, 25, &["--flash-endurance", "20"]);
+            assert!(done, "{}: {end:?}", chip.target);
+            assert_eq!(code, Some(0), "{}: {stderr}", chip.target);
+            let lines: Vec<&str> = stderr.lines().collect();
+            assert_eq!(lines.len(), 1, "{}: {stderr}", chip.target);
+            assert!(is_wear_line(lines[0], "warning EMU045: "), "{stderr}");
+        }
+    }
+
+    #[test]
+    fn flash_endurance_with_error_ends_the_session_with_emu046() {
+        // Negative: same run, action error: the 21st erase ends the session.
+        for chip in CHIPS {
+            let (done, end, code, stderr) = wear_run(
+                chip,
+                25,
+                &[
+                    "--flash-endurance",
+                    "20",
+                    "--flash-endurance-action",
+                    "error",
+                ],
+            );
+            assert!(!done, "{}", chip.target);
+            assert_eq!(end, End::Closed, "{}", chip.target);
+            assert_eq!(code, Some(1), "{}: {stderr}", chip.target);
+            let lines: Vec<&str> = stderr.lines().collect();
+            assert_eq!(lines.len(), 1, "{}: {stderr}", chip.target);
+            assert!(is_wear_line(lines[0], "error EMU046: "), "{stderr}");
+        }
+    }
+
+    #[test]
+    fn flash_below_its_endurance_reports_nothing() {
+        // 25 erases under a limit of 100 (also boot and NVS erases): quiet.
+        for chip in CHIPS {
+            let (done, end, code, stderr) = wear_run(
+                chip,
+                25,
+                &[
+                    "--flash-endurance",
+                    "100",
+                    "--flash-endurance-action",
+                    "error",
+                ],
+            );
+            assert!(done, "{}: {end:?}", chip.target);
+            assert_eq!((code, stderr.as_str()), (Some(0), ""), "{}", chip.target);
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -1109,19 +1190,72 @@ mod speed_slow {
             assert_eq!(vals["wear_first_fail"], -1);
         }
     }
+}
+
+/// `serve --flash-endurance` options (emu#050): checked before the target
+/// starts, so no emulator is needed.
+mod flash_endurance_options {
+    use crate::common::{finish, spawn_in};
+
+    fn serve(args: &[&str]) -> (Option<i32>, String, String) {
+        let mut all = vec!["serve"];
+        all.extend(args);
+        finish(spawn_in(&crate::root(), &all))
+    }
 
     #[test]
-    #[ignore = "gap emu#050: no flash wear model; a sector is guaranteed for 100k erase cycles only, the emulator never wears it out"]
-    fn gap_sector_wears_out_after_endurance() {
-        // Real chip: NOR flash endurance 100k erase cycles per sector
-        // (flash datasheets); beyond it erase or program may fail.
-        // Expectation of a wear model: the sector fails verify after its
-        // rated endurance.
-        let chip = ESP32S3;
-        let mut run = Run::boot(chip, firmware(chip), &[]);
-        assert!(run.command("wear 100100", 3_600_000 * MS), "{:?}", run.end);
-        let fails = run.val("wear_fails");
-        run.finish();
-        assert!(fails > 0, "100100 erase cycles, no failure");
+    fn bad_flash_endurance_values_are_emu006() {
+        let s3 = ["--target", "esp32s3", "--firmware", "x.bin"];
+        for (extra, text) in [
+            (
+                vec!["--flash-endurance", "0"],
+                "invalid value '0' for '--flash-endurance'; expected 1 to 4294967295",
+            ),
+            (
+                vec!["--flash-endurance", "many"],
+                "invalid value 'many' for '--flash-endurance'; expected 1 to 4294967295",
+            ),
+            (
+                vec![
+                    "--flash-endurance",
+                    "10",
+                    "--flash-endurance-action",
+                    "stop",
+                ],
+                "invalid value 'stop' for '--flash-endurance-action'; expected warn or error",
+            ),
+            (
+                vec!["--flash-endurance-action", "error"],
+                "'--flash-endurance-action' needs '--flash-endurance <cycles>'",
+            ),
+        ] {
+            let mut args = s3.to_vec();
+            args.extend(&extra);
+            let (code, stdout, stderr) = serve(&args);
+            assert_eq!((code, stdout.as_str()), (Some(2), ""), "{extra:?}");
+            assert_eq!(
+                stderr,
+                format!("error EMU006: {text}; see 'mspice-emu --help'\n"),
+                "{extra:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn flash_endurance_needs_an_esp32_target() {
+        let (code, stdout, stderr) = serve(&[
+            "--target",
+            "atmega328p",
+            "--firmware",
+            "x.hex",
+            "--flash-endurance",
+            "5",
+        ]);
+        assert_eq!((code, stdout.as_str()), (Some(2), ""));
+        assert_eq!(
+            stderr,
+            "error EMU006: '--flash-endurance' needs target esp32 or esp32s3, not 'atmega328p'; \
+             see 'mspice-emu --help'\n"
+        );
     }
 }

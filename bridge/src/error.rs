@@ -106,6 +106,12 @@ pub enum Error {
     Strapping {
         text: String,
     },
+    /// Flash wear (emu#050): an erase past the endurance set with
+    /// `serve --flash-endurance` and action `error`. `text` is the full
+    /// message after the code.
+    FlashWorn {
+        text: String,
+    },
     /// Upload (emu#023): the ROM bootloader did not answer SYNC.
     UploadSync {
         ms: u64,
@@ -186,6 +192,7 @@ impl Error {
             Self::Rtl { code, .. } => code,
             Self::CapabilityNotImplemented { .. } => "EMU029",
             Self::Strapping { .. } => "EMU050",
+            Self::FlashWorn { .. } => "EMU046",
             Self::UploadSync { .. } => "EMU051",
             Self::ImageTooLarge { .. } => "EMU052",
             Self::Rom { .. } => "EMU053",
@@ -253,6 +260,7 @@ impl fmt::Display for Error {
             | Self::Emulator { text }
             | Self::AbiMismatch { text }
             | Self::Strapping { text }
+            | Self::FlashWorn { text }
             | Self::BuildFile { text } => f.write_str(text),
             Self::FlashImage { path, chip } => {
                 write!(f, "firmware '{path}' is not a valid {chip} flash image")

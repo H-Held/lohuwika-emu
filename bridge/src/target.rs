@@ -29,6 +29,19 @@ pub struct StartOptions {
     /// `esp32`, `esp32s3`: module variant with flash and PSRAM size
     /// (emu#022). Other targets refuse a module (`EMU042`).
     pub module: Option<&'static crate::module::Module>,
+    /// `esp32`, `esp32s3`: erase endurance per 4 KiB flash sector
+    /// (emu#050). `None`: erases are not limited.
+    pub flash_endurance: Option<FlashEndurance>,
+}
+
+/// Erase limit per flash sector (emu#050): the first erase past `cycles`
+/// of a sector gives warning `EMU045` or, with `error`, error `EMU046`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlashEndurance {
+    /// Erase cycles a sector is rated for; at least 1.
+    pub cycles: u32,
+    /// `true`: end the session (`EMU046`); `false`: warn once per sector.
+    pub error: bool,
 }
 
 /// One microcontroller in the target list.
@@ -190,7 +203,12 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
         .ok_or_else(|| Error::NeedsFirmware {
             target: chip.id.to_string(),
         })?;
-    let qemu = Box::new(Qemu::start(chip, firmware, options.module)?);
+    let qemu = Box::new(Qemu::start(
+        chip,
+        firmware,
+        options.module,
+        options.flash_endurance,
+    )?);
     let Some(listener) = &options.serial else {
         return Ok(qemu);
     };
