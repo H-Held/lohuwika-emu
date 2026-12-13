@@ -26,6 +26,7 @@ counts.
 | 054 | [Panic with reboot: keep the panic text before QEMU ends](054-panic-text-before-reset/rd.md) | ready | medium | none | dev | none |
 | 055 | [`mem`: refuse an ESP32 ELF with an ESP32-S3 module](055-mem-chip-check/rd.md) | ready | easy | none | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
+| 057 | [Cleanup after 023 to 050 (19 tickets since 029)](057-cleanup/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -38,6 +39,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
+- 057: cleanup overdue (19 merged since 029, found at the merge of 045, 2026-12-13); next by the release order.
 - 046 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
