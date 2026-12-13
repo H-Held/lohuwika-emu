@@ -127,6 +127,17 @@ int mspice_emu_wifi_rx_handler(const struct mspice_emu_model *model, mspice_emu_
  * emulator exits 1. Does not return when the bridge is active. */
 void mspice_emu_fail(const struct mspice_emu_model *model, const char *code, const char *text);
 
+/*
+ * Flash erase (emu#050). Added to ABI 1 without a new number, like the
+ * inputs above. The SPI flash model calls it before it erases <len> bytes
+ * from <offset>. The bridge counts erases per 4 KiB sector; with an
+ * endurance set by mspice-emu (`endurance <cycles> <warn|error>`) the
+ * first erase past <cycles> of a sector gives log line EMU045 (warn) or
+ * error EMU046 (the emulator exits 1, does not return). Without an
+ * endurance: only counted.
+ */
+void mspice_emu_flash_erase(const struct mspice_emu_model *model, uint64_t offset, uint64_t len);
+
 #ifdef __cplusplus
 }
 #endif

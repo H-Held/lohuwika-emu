@@ -104,7 +104,7 @@ Disconnect reasons (`wifi_err_reason_t`):
 
 Mailbox device at the Wi-Fi MAC address of the chip (ESP32 `0x3ff73000`,
 ESP32-S3 `0x60033000`), interrupt source 0 (`ETS_WIFI_MAC_INTR_SOURCE`),
-added by `-object mspice-emu,id=mspice,wifi=on` (QEMU patch 0012).
+added by `-object mspice-emu,id=mspice,wifi=on` (QEMU patch 0013).
 Registers: [qemu/hooks/mspice_wifi.h](../qemu/hooks/mspice_wifi.h).
 Messages (binary, little endian): [bridge/src/wifi/msg.rs](../bridge/src/wifi/msg.rs);
 on the QEMU line protocol `wifi <ps> <hex>` both ways.

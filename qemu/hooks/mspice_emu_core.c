@@ -24,6 +24,9 @@
 #define WIFI_QUEUE 64
 /* Longest command line: "wifi <ps> <hex of MSPICE_EMU_WIFI_MAX bytes>". */
 #define LINE_MAX (2 * MSPICE_EMU_WIFI_MAX + 64)
+/* Flash wear (emu#050): 4 KiB sectors of up to 16 MiB flash. */
+#define SECTOR_SIZE 4096u
+#define SECTORS 4096u
 
 struct tx {
 	uint64_t start;
@@ -91,6 +94,10 @@ static mspice_emu_wifi_fn wifi_handler;
 static void *wifi_opaque;
 
 static uint64_t unmodelled[UNMODELLED];
+/* Erase count per sector; endurance 0: no limit. */
+static uint32_t erases[SECTORS];
+static uint32_t endurance;
+static int endurance_error;
 static size_t unmodelled_count;
 
 #if defined(__GNUC__)
@@ -257,6 +264,11 @@ static void wait_for_run(void)
 				pin_count--;
 			while (wifi_count && wifi_queue[wifi_count - 1].time > ps)
 				wifi_count--;
+		} else if (sscanf(line, "endurance %u %15s", &level, name) == 2 && level > 0 &&
+			   (!strcmp(name, "warn") || !strcmp(name, "error"))) {
+			/* emu#050: limit per sector; reported once past it. */
+			endurance = level;
+			endurance_error = !strcmp(name, "error");
 		} else if (!strcmp(line, "quit")) {
 			host.quit(host.ctx, 0);
 		} else {
@@ -514,6 +526,30 @@ int mspice_emu_input_handler(const struct mspice_emu_model *model, mspice_emu_in
 	input_handler = handler;
 	input_opaque = opaque;
 	return 0;
+}
+
+void mspice_emu_flash_erase(const struct mspice_emu_model *model, uint64_t offset, uint64_t len)
+{
+	(void)model;
+	if (!active || len == 0)
+		return;
+	uint64_t first = offset / SECTOR_SIZE;
+	uint64_t last = (offset + len - 1) / SECTOR_SIZE;
+	for (uint64_t sector = first; sector <= last && sector < SECTORS; sector++) {
+		if (erases[sector] == UINT32_MAX)
+			continue;
+		erases[sector]++;
+		if (endurance == 0 || erases[sector] != endurance + 1)
+			continue;
+		/* First erase past the endurance of this sector. */
+		if (endurance_error)
+			fail("EMU046 erase %" PRIu32 " of flash sector 0x%06" PRIx64
+			     " exceeds the endurance of %" PRIu32 " cycles",
+			     erases[sector], sector * SECTOR_SIZE, endurance);
+		say("log EMU045 erase %" PRIu32 " of flash sector 0x%06" PRIx64
+		    " exceeds the endurance of %" PRIu32 " cycles",
+		    erases[sector], sector * SECTOR_SIZE, endurance);
+	}
 }
 
 void mspice_emu_fail(const struct mspice_emu_model *model, const char *code, const char *text)

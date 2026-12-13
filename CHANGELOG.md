@@ -84,9 +84,18 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   and UDP), 802.11 MAC in the bridge (scan, join, 4-way handshake, ACK and
   retries, rate by RSSI, beacon timeout, ESP-IDF disconnect reasons);
   `esp_wifi` shim component `examples/components/esp_wifi/` over the QEMU
-  device `mspice-wifi` (patch 0012, line `wifi <ps> <hex>`, hook ABI
+  device `mspice-wifi` (patch 0013, line `wifi <ps> <hex>`, hook ABI
   `mspice_emu_wifi_tx`); example `examples/esp32s3-wifi-http/`;
   `Medium::set_position`; `docs/wifi.md`; `EMU070` to `EMU072`. (Y)
+- ESP32 and ESP32-S3 validation suite (emu#045): own datasheet pin table
+  checked against both targets and all 20 modules, example firmware
+  `validate` with run-time tests (heap, memory fill, NVS, ISR and printf,
+  compute limits, boot, Wi-Fi); gaps as ignored tests with tickets 046 to
+  056; `docs/esp32-validation.md`, `docs/esp32-validation-runtime.md`. (Z)
+- Flash wear limit per test (emu#050): `serve --flash-endurance <cycles>`
+  and `--flash-endurance-action warn|error` on `esp32`, `esp32s3`; erases
+  counted per 4 KiB sector (hook `mspice_emu_flash_erase`, QEMU patch
+  0012); `EMU045` warning, `EMU046` error. (Y)
 
 ### Changed
 

@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-11. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-13. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -16,6 +16,17 @@ counts.
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | in-progress | hard | DennisPockrandt | dev | none |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
+| 046 | [Every GPIO of ESP32 and ESP32-S3 offers mode `in`](046-esp32-gpio-inputs/rd.md) | ready | hard | none | dev | none |
+| 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
+| 048 | [ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15](048-esp32-en-strapping/rd.md) | ready | medium | none | dev | none |
+| 049 | [`serve --module`: refuse the pins the module uses for flash and PSRAM](049-module-reserved-pins/rd.md) | ready | medium | none | dev | none |
+| 051 | [Flash sector erase takes real time](051-flash-erase-time/rd.md) | ready | medium | none | dev | none |
+| 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | ready | hard | none | dev | none |
+| 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
+| 054 | [Panic with reboot: keep the panic text before QEMU ends](054-panic-text-before-reset/rd.md) | ready | medium | none | dev | none |
+| 055 | [`mem`: refuse an ESP32 ELF with an ESP32-S3 module](055-mem-chip-check/rd.md) | ready | easy | none | dev | none |
+| 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
+| 057 | [Cleanup after 023 to 050 (19 tickets since 029)](057-cleanup/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -28,6 +39,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
+- 057: cleanup overdue (19 merged since 029, found at the merge of 045, 2026-12-13); next by the release order.
+- 046 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
 - 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
@@ -85,3 +98,4 @@ None. Closed on 2026-12-09:
   Entries stay after archiving.
 - TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.
 - TC-022-1 (emu#022): help names `serve --module`, `--mem-report`, `modules`, `mem`.
+- TC-050-1 (emu#050): help names `serve --flash-endurance`, `--flash-endurance-action`.

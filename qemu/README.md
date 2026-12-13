@@ -62,8 +62,10 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     (panic loop, `EMU010`).
   - `0011`: the pin mask of `0007` for the ESP32 (emu#044): the missing
     GPIO24, GPIO28 to GPIO31 are never reported.
-  - `0012`: builds `mspice_wifi.c`; QAPI property `wifi` of `mspice-emu`
-    (emu#025). Number 0010 belongs to emu#028.
+  - `0012`: flash wear (emu#050): the SPI flash model `m25p80` reports
+    every erase to the bridge (`mspice_emu_flash_erase`).
+  - `0013`: builds `mspice_wifi.c`; QAPI property `wifi` of `mspice-emu`
+    (emu#025). Number 0010 belongs to emu#028, 0012 to emu#050.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`

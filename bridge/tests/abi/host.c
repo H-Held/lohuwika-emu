@@ -150,9 +150,16 @@ int main(void)
 			mspice_emu_core_timer();
 		} else {
 			now = edge;
-#ifdef FIXTURE_UART
+#if defined(FIXTURE_UART)
 			(void)level;
 			fixture_uart((unsigned)(now / 1000));
+#elif defined(FIXTURE_FLASH)
+			/* emu#050: one erase of sector 0x000000 per 1000 ps; at 3000 ps
+			 * also 8 KiB from 0x001000 (sectors 0x001000 and 0x002000). */
+			(void)level;
+			mspice_emu_flash_erase(&fixture, 0, 4096);
+			if (now == 3000)
+				mspice_emu_flash_erase(&fixture, 0x1000, 8192);
 #else
 			level = !level;
 			mspice_emu_pin(&fixture, 2, level);

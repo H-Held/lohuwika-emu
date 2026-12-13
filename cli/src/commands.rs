@@ -10,7 +10,8 @@ use mspice_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
 use mspice_emu_bridge::session::{self, SessionEnd};
 use mspice_emu_bridge::transport::{ListenSpec, Listener};
 use mspice_emu_bridge::{
-    EMU_VERSION, Error, SimTime, StartOptions, Stop, TARGETS, Target, start, version_json,
+    EMU_VERSION, Error, FlashEndurance, SimTime, StartOptions, Stop, TARGETS, Target, start,
+    version_json,
 };
 
 const HELP: &str = "\
@@ -32,6 +33,9 @@ Commands:
                          (mspice_mem component) at the end, --mem-report also writes it as JSON
                          esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the
                          simulated radio medium ([radio], [[radio.node]], [[radio.ap]])
+                         esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]
+                         reports the first erase past <cycles> of a 4 KiB flash sector:
+                         warning EMU045 (warn, default) or error EMU046 (error, ends the session)
   modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory
   mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]
                          Memory use of an ESP-IDF app per region and in its app partition;
@@ -164,11 +168,15 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut mem_report = None;
     let mut radio = None;
     let mut radio_node = None;
+    let mut endurance = None;
+    let mut endurance_action = None;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
             "--module" => &mut module,
             "--mem-report" => &mut mem_report,
+            "--flash-endurance" => &mut endurance,
+            "--flash-endurance-action" => &mut endurance_action,
             "--target" => &mut target,
             "--listen" => &mut listen,
             "--encoding" => &mut encoding,
@@ -212,6 +220,7 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         })?),
     };
     let module = module.map(find_module).transpose()?;
+    let flash_endurance = flash_endurance(target, endurance, endurance_action)?;
     let serial = match serial {
         None => None,
         Some(address) => Some(serial_port(address, target, out)?),
@@ -230,6 +239,7 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         serial,
         radio: radio.map(std::path::PathBuf::from),
         radio_node: radio_node.map(str::to_string),
+        flash_endurance,
     };
     let mut endpoint = Endpoint::for_target_with(target, &options)?;
     let listener = Listener::bind(&spec)
@@ -272,6 +282,44 @@ fn run_report(
         })?;
     }
     Ok(())
+}
+
+/// `--flash-endurance <cycles>` and `--flash-endurance-action warn|error`
+/// of `serve` (emu#050).
+fn flash_endurance(
+    target: &str,
+    cycles: Option<&str>,
+    action: Option<&str>,
+) -> Result<Option<FlashEndurance>, CliError> {
+    let Some(text) = cycles else {
+        return match action {
+            None => Ok(None),
+            Some(_) => Err(CliError::Arguments(
+                "'--flash-endurance-action' needs '--flash-endurance <cycles>'".to_string(),
+            )),
+        };
+    };
+    if !matches!(target, "esp32" | "esp32s3") {
+        return Err(CliError::Arguments(format!(
+            "'--flash-endurance' needs target esp32 or esp32s3, not '{target}'"
+        )));
+    }
+    let cycles = text.parse::<u32>().ok().filter(|n| *n > 0).ok_or_else(|| {
+        CliError::Arguments(format!(
+            "invalid value '{text}' for '--flash-endurance'; expected 1 to {}",
+            u32::MAX
+        ))
+    })?;
+    let error = match action {
+        None | Some("warn") => false,
+        Some("error") => true,
+        Some(other) => {
+            return Err(CliError::Arguments(format!(
+                "invalid value '{other}' for '--flash-endurance-action'; expected warn or error"
+            )));
+        }
+    };
+    Ok(Some(FlashEndurance { cycles, error }))
 }
 
 /// `mspice-emu modules` (emu#022 R1).

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# validate (emu#045 part B), added to ../sdkconfig.defaults: logs off as
+# there (log on: validate/bootlog), 240 MHz, PSRAM (boots on without
+# it), app partition 1500 KiB (Wi-Fi), panic prints and halts (no reset:
+# QEMU runs on, the panic text reaches the bridge).
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# CONFIG_SPIRAM_MEMTEST is not set
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT=y

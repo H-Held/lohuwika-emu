@@ -34,6 +34,19 @@ pub struct StartOptions {
     pub radio: Option<PathBuf>,
     /// Radio node of this endpoint; default: the only `[[radio.node]]`.
     pub radio_node: Option<String>,
+    /// `esp32`, `esp32s3`: erase endurance per 4 KiB flash sector
+    /// (emu#050). `None`: erases are not limited.
+    pub flash_endurance: Option<FlashEndurance>,
+}
+
+/// Erase limit per flash sector (emu#050): the first erase past `cycles`
+/// of a sector gives warning `EMU045` or, with `error`, error `EMU046`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlashEndurance {
+    /// Erase cycles a sector is rated for; at least 1.
+    pub cycles: u32,
+    /// `true`: end the session (`EMU046`); `false`: warn once per sector.
+    pub error: bool,
 }
 
 /// One microcontroller in the target list.
@@ -208,7 +221,13 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
         }
         None => None,
     };
-    let qemu = Box::new(Qemu::start(chip, firmware, options.module, wifi)?);
+    let qemu = Box::new(Qemu::start(
+        chip,
+        firmware,
+        options.module,
+        wifi,
+        options.flash_endurance,
+    )?);
     let Some(listener) = &options.serial else {
         return Ok(qemu);
     };
