@@ -1,10 +1,10 @@
 # 050 - Flash wear: erase limit per sector, warning or error
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (erase hook in the QEMU flash model, counter in the bridge core, serve options)
 - Task: none
 - Requested by: Lucas (found by emu#045; limit per test: Lucas, 2026-12-13)
-- Locked by: Livadlol
+- Locked by: none
 - Base: dev
 - Branch: ticket/045-esp32-validation-suite (done together with 045, assumed)
 - Merge into: dev
