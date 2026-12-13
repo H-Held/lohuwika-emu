@@ -215,3 +215,11 @@ The Windows CI of `d1bd7f5` failed in seven esp32 tests: they create a fake
 `EMU008`, but on Windows the program is now `qemu-system-xtensa.exe` (R1).
 The test constant `PROGRAM` in `cli/tests/esp32.rs` follows the system
 (`.exe` on Windows only); Linux and macOS expectations are unchanged.
+
+## Henry's answer (2026-12-13, mail to Dennis)
+
+- `package-job.yml` approved ("übernommen"). It goes into
+  `.github/workflows/rust.yml` with the merge of 018 (trailer
+  `Decision: Henry, 2026-12-13`); the job needs the scripts of this branch.
+- Step 6 (test on a real Windows machine): Henry does it when he is back at
+  his computer. 018, and with it 043, wait until then.
