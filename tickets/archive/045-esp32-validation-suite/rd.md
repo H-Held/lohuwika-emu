@@ -1,10 +1,10 @@
 # 045 - ESP32 and ESP32-S3 validation suite against the datasheets
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (three layers: pin table, firmware at run time, circuit faults in MSpice)
 - Task: none
 - Requested by: Lucas
-- Locked by: Livadlol
+- Locked by: none
 - Base: dev
 - Branch: ticket/045-esp32-validation-suite
 - Merge into: dev

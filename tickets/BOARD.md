@@ -16,12 +16,10 @@ counts.
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | in-progress | hard | DennisPockrandt | dev | none |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 045 | [ESP32 and ESP32-S3 validation suite against the datasheets](045-esp32-validation-suite/rd.md) | in-progress | hard | Livadlol | dev | none |
 | 046 | [Every GPIO of ESP32 and ESP32-S3 offers mode `in`](046-esp32-gpio-inputs/rd.md) | ready | hard | none | dev | none |
 | 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
 | 048 | [ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15](048-esp32-en-strapping/rd.md) | ready | medium | none | dev | none |
 | 049 | [`serve --module`: refuse the pins the module uses for flash and PSRAM](049-module-reserved-pins/rd.md) | ready | medium | none | dev | none |
-| 050 | [Flash wear: erase limit per sector, warning or error](050-flash-wear-model/rd.md) | in-progress | medium | Livadlol | dev | none |
 | 051 | [Flash sector erase takes real time](051-flash-erase-time/rd.md) | ready | medium | none | dev | none |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | ready | hard | none | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
@@ -40,7 +38,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
-- 046 to 056: gaps found by the validation suite 045 (Lucas, 2026-12-13).
+- 046 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
 - 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
@@ -98,3 +96,4 @@ None. Closed on 2026-12-09:
   Entries stay after archiving.
 - TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.
 - TC-022-1 (emu#022): help names `serve --module`, `--mem-report`, `modules`, `mem`.
+- TC-050-1 (emu#050): help names `serve --flash-endurance`, `--flash-endurance-action`.

@@ -35,3 +35,5 @@
 | 039 | After mspice-emu upload QEMU ends with EMU010 instead of booting the new firmware | done | 2026-12-11 | dev | [039](039-upload-hard-reset-boots/SUMMARY.md) |
 | 022 | ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report | done | 2026-12-11 | dev | [022](022-esp32-memory-model/SUMMARY.md) |
 | 044 | ESP32: a write to a GPIO the chip does not have ends the session | done | 2026-12-11 | dev | [044](044-esp32-missing-pin-write/SUMMARY.md) |
+| 045 | ESP32 and ESP32-S3 validation suite against the datasheets | done | 2026-12-13 | dev | [045](045-esp32-validation-suite/SUMMARY.md) |
+| 050 | Flash wear: erase limit per sector, warning or error | done | 2026-12-13 | dev | [050](050-flash-wear-model/SUMMARY.md) |

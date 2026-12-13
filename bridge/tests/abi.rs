@@ -215,3 +215,61 @@ fn bad_rx_line_is_emu015() {
         assert_eq!(code, Some(1), "{line}");
     }
 }
+
+#[test]
+fn flash_erases_past_the_endurance_warn_once_per_sector() {
+    // emu#050: endurance 3, one erase of sector 0 per 1000 ps: the 4th erase
+    // (4000 ps) gives one EMU045 line, the 5th none. Other sectors erased
+    // once stay quiet. Log lines do not stop the run.
+    let host = host_with(1, "flash-warn", &["FIXTURE_FLASH"]);
+    let (lines, code) = run(&host, "endurance 3 warn\nrun 5500\nquit\n");
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "log EMU045 erase 4 of flash sector 0x000000 exceeds the endurance of 3 cycles",
+            "stopped 5500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn flash_erase_past_the_endurance_with_error_is_emu046() {
+    let host = host_with(1, "flash-error", &["FIXTURE_FLASH"]);
+    let (lines, code) = run(&host, "endurance 2 error\nrun 5500\nquit\n");
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "error EMU046 erase 3 of flash sector 0x000000 exceeds the endurance of 2 cycles",
+        ]
+    );
+    assert_eq!(code, Some(1));
+}
+
+#[test]
+fn flash_erases_without_endurance_are_only_counted() {
+    let host = host_with(1, "flash-none", &["FIXTURE_FLASH"]);
+    let (lines, code) = run(&host, "run 5500\nquit\n");
+    assert_eq!(lines, ["ready", "stopped 5500 horizon"]);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_endurance_line_is_emu015() {
+    // Negative: 0 cycles, unknown action, missing action.
+    for line in ["endurance 0 warn", "endurance 3 stop", "endurance 3"] {
+        let host = host_with(1, "flash-bad", &["FIXTURE_FLASH"]);
+        let (lines, code) = run(&host, &format!("{line}\nrun 5500\nquit\n"));
+        assert_eq!(
+            lines,
+            [
+                "ready".to_string(),
+                format!("error EMU015 unknown command '{line}'")
+            ],
+            "{line}"
+        );
+        assert_eq!(code, Some(1), "{line}");
+    }
+}
