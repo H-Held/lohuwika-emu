@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/010-emulator-error-bye
 - Merge into: dev
-- Needs: MSpice#043 (done): draft code for endpoint-internal errors on MSpice `dev`;
+- Needs: LoHuWiKa#043 (done): draft code for endpoint-internal errors on LoHuWiKa `dev`;
   emu#007 and emu#008 merged (their run-ending codes are part of R1)
 - Related: emu#005
 - Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md) point 2 (2A now, 2C later);
@@ -18,15 +18,15 @@
 ## Goal
 
 Today an emulator error (example `EMU012`: ADC channel without node) closes the
-connection without `bye`. MSpice sees only "connection lost"; the reason is in
-emu's stderr. With the new draft code (MSpice#043) the endpoint sends `bye`
+connection without `bye`. LoHuWiKa sees only "connection lost"; the reason is in
+emu's stderr. With the new draft code (LoHuWiKa#043) the endpoint sends `bye`
 with that code and the `EMU...` text, so the engine shows the reason.
 
 ## Requirements
 
 - R1: Every adapter error that ends a session after `hello` (all `EMU...`
   codes that do so today) sends `bye` with `reason` `"error"`, the code of
-  MSpice#043 and text `EMU<nnn>: <message>` (same message as stderr today),
+  LoHuWiKa#043 and text `EMU<nnn>: <message>` (same message as stderr today),
   then closes. At least these codes, on every target that has them:
   `EMU012` (ADC channel without mapped node; AVR and STM32, decision
   2026-12-09-007 point 4) and `EMU026` (RTL design called `$finish`). Any
@@ -45,7 +45,7 @@ with that code and the `EMU...` text, so the engine shows the reason.
 
 ## Out of scope
 
-- New `EMU` codes. Changes to the draft (MSpice#043).
+- New `EMU` codes. Changes to the draft (LoHuWiKa#043).
 
 ## Decisions and assumptions
 

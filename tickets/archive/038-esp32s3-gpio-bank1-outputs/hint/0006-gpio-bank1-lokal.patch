@@ -4,7 +4,7 @@
      uint32_t enable_w1ts_off;
      uint32_t enable_w1tc_off;
      uint32_t in_off;        /* GPIO_IN_REG offset */
-+    /* mspice-emu (lokal 0006): zweite Bank GPIO32.. (ESP32-S3) */
++    /* lohuwika-emu (lokal 0006): zweite Bank GPIO32.. (ESP32-S3) */
 +    uint32_t gpio_out1, gpio_enable1;
 +    uint32_t out1_off, out1_w1ts_off, out1_w1tc_off;
 +    uint32_t enable1_off, enable1_w1ts_off, enable1_w1tc_off, in1_off;

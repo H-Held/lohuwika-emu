@@ -24,7 +24,7 @@
 
 | # | Result |
 |---|---|
-| C1 | pass: `downloads/examples/esp32s3/esp32s3-demo.elf` and `demo.bin`, script exit 0 (in docker image `mspice-esp-build`) |
+| C1 | pass: `downloads/examples/esp32s3/esp32s3-demo.elf` and `demo.bin`, script exit 0 (in docker image `lohuwika-esp-build`) |
 | C2 | pass: 20 edges, gaps 999.962 to 1000.033 us (max deviation 0.0038 %), first rising; `tick 0\r\ntick 1\r\n`, 9.999936 ms apart |
 | C3 | not run: ignored, gap emu#046 (`pinmap` GPIO4 `in`: `P0010 invalid value for 'pins[1].mode' in 'pinmap': mode 'in' not offered by pin 'GPIO4'`) |
 | C4 | pass: no `btn` without input edge (exact text check in C2 test) |
@@ -40,7 +40,7 @@
 | Command | Result |
 |---|---|
 | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` | all ok: 304 passed, 0 failed, 4 ignored (28 binaries) |
-| `cargo test --release --locked -p mspice-emu --test esp32 -- speed_medium` | `FAILED. 76 passed; 1 failed; 11 ignored`; only `mem::speed_medium::mem_equals_idf_size` (local only: no `esp_idf_size` module for host Python 3.14; CI runs it) |
+| `cargo test --release --locked -p lohuwika-emu --test esp32 -- speed_medium` | `FAILED. 76 passed; 1 failed; 11 ignored`; only `mem::speed_medium::mem_equals_idf_size` (local only: no `esp_idf_size` module for host Python 3.14; CI runs it) |
 | `... --test esp32 -- demo` | `ok. 2 passed; 0 failed; 2 ignored` |
 | times, median of 3 | `demo_toggles_gpio2_and_sends_ticks` 28.25 s, `gap_046_gpio4_has_no_input_mode` 1.11 s |
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |

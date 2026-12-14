@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
-// ADC models for the STM32 targets of mspice-emu (emu#007), written from
+// ADC models for the STM32 targets of lohuwika-emu (emu#007), written from
 // the reference manuals: STM32F4 ADC1 (RM0090 section 13) and STM32G0 ADC
 // (RM0444 section 15). 12 bit, regular conversions of one channel, single
 // or continuous, software start.
 //
 // The input is sampled at the start of a conversion through
-// `SampleProvider` (set by the mspice-emu endpoint, MspiceEndpoint.cs): the
+// `SampleProvider` (set by the lohuwika-emu endpoint, LoHuWiKaEndpoint.cs): the
 // engine answers with the voltage. The result is in DR after the
 // conversion time (sampling time + 12 ADC clocks at 16 MHz).
 
@@ -19,9 +19,9 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Analog
 {
-    public abstract class MspiceStm32AdcBase : IDoubleWordPeripheral, IKnownSize
+    public abstract class LoHuWiKaStm32AdcBase : IDoubleWordPeripheral, IKnownSize
     {
-        protected MspiceStm32AdcBase(IMachine machine)
+        protected LoHuWiKaStm32AdcBase(IMachine machine)
         {
             this.machine = (Machine)machine;
         }
@@ -57,7 +57,7 @@ namespace Antmicro.Renode.Peripherals.Analog
                 {
                     done(value);
                 }
-            }, "mspice-adc");
+            }, "lohuwika-adc");
         }
 
         protected void Cancel()
@@ -76,9 +76,9 @@ namespace Antmicro.Renode.Peripherals.Analog
     }
 
     // STM32F4 ADC1 at 0x40012000 (common registers at +0x300 are ignored).
-    public class MspiceStm32F4Adc : MspiceStm32AdcBase
+    public class LoHuWiKaStm32F4Adc : LoHuWiKaStm32AdcBase
     {
-        public MspiceStm32F4Adc(IMachine machine) : base(machine)
+        public LoHuWiKaStm32F4Adc(IMachine machine) : base(machine)
         {
             Reset();
         }
@@ -191,9 +191,9 @@ namespace Antmicro.Renode.Peripherals.Analog
     }
 
     // STM32G0 ADC at 0x40012400 (CCR at +0x308 is ignored).
-    public class MspiceStm32G0Adc : MspiceStm32AdcBase
+    public class LoHuWiKaStm32G0Adc : LoHuWiKaStm32AdcBase
     {
-        public MspiceStm32G0Adc(IMachine machine) : base(machine)
+        public LoHuWiKaStm32G0Adc(IMachine machine) : base(machine)
         {
             Reset();
         }

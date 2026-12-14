@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // blink (emu#008 R4): `led` toggles on every 1000th rising clock edge.
 // At 50 MHz (half period 10000 ps) the edges are at n x 20000000 ps.

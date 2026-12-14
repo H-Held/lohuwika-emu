@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start, start_with};
+use lohuwika_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start, start_with};
 
 #[test]
 // TC-005-1: atmega328p became available (emu#005 R1).
@@ -34,7 +34,7 @@ fn lists_every_target_and_its_status() {
 fn finds_target_by_id() {
     let target = find_target("atmega328p").unwrap();
     assert_eq!((target.name, target.emulator), ("ATmega328P", "simavr"));
-    assert_eq!(target.needs, ["downloads/simavr/mspice-emu-simavr"]);
+    assert_eq!(target.needs, ["downloads/simavr/lohuwika-emu-simavr"]);
     assert_eq!(target.fetch, "avr");
 }
 
@@ -57,7 +57,7 @@ fn atmega328p_needs_firmware_then_the_build() {
     assert_eq!(error.code(), "EMU008");
     assert_eq!(
         error.to_string(),
-        "target 'atmega328p' needs 'downloads/simavr/mspice-emu-simavr'; run scripts/fetch-avr.sh"
+        "target 'atmega328p' needs 'downloads/simavr/lohuwika-emu-simavr'; run scripts/fetch-avr.sh"
     );
 }
 

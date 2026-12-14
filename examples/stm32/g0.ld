@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright 2026 The MSpice Authors */
+/* Copyright 2026 The LoHuWiKa Authors */
 /* Own linker script of the STM32 examples (emu#007 R7): STM32G071 (RM0444 2.2), */
 /* flash at 0x08000000, SRAM at 0x20000000. */
 

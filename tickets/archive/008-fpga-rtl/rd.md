@@ -9,7 +9,7 @@
 - Branch: ticket/008-fpga-rtl
 - Merge into: dev
 - Needs: emu#004 (protocol endpoint and child helper merged on dev), emu#002 (hygiene check and `scripts/fetch.sh` merged on dev)
-- Related: MSpice SIL-01, emu#005
+- Related: LoHuWiKa SIL-01, emu#005
 - Decision: none
 - Version impact: Y
 
@@ -24,7 +24,7 @@ FPGA chip.
 ## Requirements
 
 - R1: New target `rtl_verilator` (name `RTL design`, emulator `Verilator`) in
-  the target list. `available` only when `verilator` is found. `mspice-emu
+  the target list. `available` only when `verilator` is found. `lohuwika-emu
   serve --target rtl_verilator --design <top.v> --pins <file.pins>
   --clock-hz <n>` builds the model (cache in `downloads/rtl-cache/`) and runs
   it as its own child program `fpga/` (emu#004 helper).
@@ -41,7 +41,7 @@ FPGA chip.
 - R4 (events): example `examples/rtl/blink.v` (own source, SPDX header): a
   counter toggles `led` every 1000 clock cycles. With `--clock-hz 50000000`
   (half period 10000 ps): `led` edges at n x 20000000 ps exactly (0 ps
-  tolerance). An `in` pin driven by the engine (`edge` from MSpice) is
+  tolerance). An `in` pin driven by the engine (`edge` from LoHuWiKa) is
   applied at the next clock edge at or after its time. `advance` stops at the
   first output edge.
 - R5 (build): `scripts/fetch-verilator.sh` fetches a pinned Verilator
@@ -62,7 +62,7 @@ FPGA chip.
   (`LGPL-3.0-only OR Artistic-2.0`, `verify`) and a line that Icarus Verilog
   (GPL-2.0-or-later, `verify`) is a possible second adapter, not used here.
   The generated model code belongs to the design owner (`verify` in Verilator
-  docs). `mspice-emu-hygiene check .` passes.
+  docs). `lohuwika-emu-hygiene check .` passes.
 - R8: Linux only: the target is `available` on Linux. On Windows and macOS
   it is `planned` with `error EMU002` text, not an error crash (decision
   [2026-12-09-008](../../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md)
@@ -75,7 +75,7 @@ FPGA chip.
 - Design with `$display`/`$finish`: output goes to the log, `$finish` ends the
   run with `error EMU026` (run stops, connection closed without `bye`, as
   `EMU012`; decision 2026-12-09-008 point 2). emu#010 later sends it as `bye`
-  with the MSpice#043 code.
+  with the LoHuWiKa#043 code.
 - X or Z values do not exist (Verilator is 2-state). Tri-state pins are out of
   scope. A design with `inout` port named in the pins file: `EMU024` text
   `port '<name>' is inout; only 1-bit in and out ports are pins`.

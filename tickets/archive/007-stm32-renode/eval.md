@@ -19,7 +19,7 @@ Test client: helper from emu#004.
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | `mspice-emu list-targets`; `serve --target stm32f4 --firmware downloads/examples/stm32/f4/blink.elf --listen tcp:127.0.0.1:0`, `hello`, `bye` | both STM32 targets `available`; handshake ok; no Renode process after `bye` |
+| C1 | R1 | positive | `lohuwika-emu list-targets`; `serve --target stm32f4 --firmware downloads/examples/stm32/f4/blink.elf --listen tcp:127.0.0.1:0`, `hello`, `bye` | both STM32 targets `available`; handshake ok; no Renode process after `bye` |
 | C2 | R1 | negative | start before the fetch | `error EMU008: target 'stm32f4' needs 'downloads/renode/renode'; run scripts/fetch-stm32.sh`, exit 1, stdout empty |
 | C3 | R2 | positive | run `blink` for 1.6 s | edges on the output pin at 500000000000, 1000000000000, 1500000000000 ps, each +-1000000 ps |
 | C4 | R2 | negative | `advance` to 100000000000 ps, then lower | no edge, `stopped` at exactly 100000000000; lower time: draft error, state unchanged |
@@ -31,7 +31,7 @@ Test client: helper from emu#004.
 | C10 | R5 | negative | send a byte while the receiver is off | not echoed; `warning EMU022: UART RX byte 0x41 dropped, receiver disabled` |
 | C11 | R6 | positive | `--firmware` with the example ELF | starts |
 | C12 | R6 | negative | `--firmware nope.elf`; a text file; the G0 ELF on `stm32f4` | `error EMU019: firmware 'nope.elf' not found or not an ARM ELF`; `... is not for stm32f4`; exit 1; stdout empty |
-| C13 | R7 | positive | `mspice-emu-hygiene check .`; `grep -rIl "STM32Cube\|stm32f4xx_hal" examples renode scripts` | hygiene exit 0; grep finds nothing |
+| C13 | R7 | positive | `lohuwika-emu-hygiene check .`; `grep -rIl "STM32Cube\|stm32f4xx_hal" examples renode scripts` | hygiene exit 0; grep finds nothing |
 | C14 | R7 | negative | temp copy: add `STM32CubeF4/x.c` and a file with `SLA0044` | `error HYG004: STM32CubeF4/x.c: vendor SDK directory 'STM32CubeF4' is not allowed; build against a downloaded copy` and `error HYG003: <file>:<line>: forbidden licence marker 'SLA0044'` |
 | C15 | R8 | positive | `sh scripts/fetch-stm32.sh` twice | second run prints `fetch: <dest> already present` per file |
 | C16 | R8 | negative | `sh scripts/fetch.sh <renode-url> <wrong-sha256> downloads/renode.tar.gz` | `error FETCH001: sha256 mismatch for downloads/renode.tar.gz: expected ..., got ...`, file removed |

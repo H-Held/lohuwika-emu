@@ -1,7 +1,7 @@
 # 045 - ESP32 and ESP32-S3 validation suite against the datasheets
 
 - Status: done
-- Difficulty: hard (three layers: pin table, firmware at run time, circuit faults in MSpice)
+- Difficulty: hard (three layers: pin table, firmware at run time, circuit faults in LoHuWiKa)
 - Task: none
 - Requested by: Lucas
 - Locked by: none
@@ -9,7 +9,7 @@
 - Branch: ticket/045-esp32-validation-suite
 - Merge into: dev
 - Needs: none
-- Related: 021, 022, 025, 044, 046 to 056 (gaps found here), MSpice#135 (electrical faults)
+- Related: 021, 022, 025, 044, 046 to 056 (gaps found here), LoHuWiKa#135 (electrical faults)
 - Decision: none
 - Version impact: none (tests and docs only)
 
@@ -54,5 +54,5 @@ become bug tickets, not hidden.
 
 ## Decisions and assumptions
 
-- 2026-12-13: Electrical faults (hot plug with only ceramic capacitors, data lines before power, ADC overvoltage, brown-out) in MSpice#135: the emulator has no voltages (assumed).
+- 2026-12-13: Electrical faults (hot plug with only ceramic capacitors, data lines before power, ADC overvoltage, brown-out) in LoHuWiKa#135: the emulator has no voltages (assumed).
 - 2026-12-13: Gap tests ignored, not failing: keeps CI green, the gap stays visible and has a ticket (assumed).

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Radio part of the Wi-Fi example (emu#025): the board 5 m from the access
-# point "mspice-lab" behind one wall.
-#   mspice-emu serve --target esp32s3 --firmware wifi_http.bin --radio cosim.toml
+# point "lohuwika-lab" behind one wall.
+#   lohuwika-emu serve --target esp32s3 --firmware wifi_http.bin --radio cosim.toml
 
 [radio]
 seed = 1
@@ -13,7 +13,7 @@ id = "board"
 position = [5.0, 0.0, 1.0]
 
 [[radio.ap]]
-ssid = "mspice-lab"
+ssid = "lohuwika-lab"
 psk = "emulated-psk"
 channel = 6
 position = [0.0, 0.0, 2.0]

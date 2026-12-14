@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
-# mspice-emu (emu#021): hooks of the ESP32 (classic) machine into the bridge,
+# lohuwika-emu (emu#021): hooks of the ESP32 (classic) machine into the bridge,
 # as 0001 for the ESP32-S3: GPIO register offsets of the ESP32, pins 32 to
 # 39 (GPIO_OUT1, GPIO_ENABLE1, GPIO_IN1), IO_MUX registers mapped by pin,
-# LEDC model qemu/hooks/mspice_esp32_ledc.c instead of misc.esp32.ledc,
-# UART subclass qemu/hooks/mspice_esp32_uart.c with the APB clock; blocks
+# LEDC model qemu/hooks/lohuwika_esp32_ledc.c instead of misc.esp32.ledc,
+# UART subclass qemu/hooks/lohuwika_esp32_uart.c with the APB clock; blocks
 # that ESP-IDF sets up at every start without EMU017 (RMT, PCNT keep it);
 # one core resetting the other resets it alone, at once (no machine reset
 # at a host-time dependent point); eFuse operations take 100 us (as the
@@ -39,7 +39,7 @@
 +    } else if (s->enable1_off && addr == s->enable1_off) {
 +        r = s->gpio_enable1;
 +    } else if (s->in1_off && addr == s->in1_off) {
-+        /* mspice-emu (emu#021): output-enabled pins 32 and up loop back */
++        /* lohuwika-emu (emu#021): output-enabled pins 32 and up loop back */
 +        r = s->gpio_out1 & s->gpio_enable1;
      }
  
@@ -67,7 +67,7 @@
      int pin = addr / 4;
      if (pin < s->num_gpios) {
          s->iomux_regs[pin] = (uint32_t)value;
-+        /* mspice-emu (emu#021): register to pin map of the ESP32 */
++        /* lohuwika-emu (emu#021): register to pin map of the ESP32 */
 +        if (s->iomux_pins) {
 +            pin = (unsigned)pin < s->iomux_pin_count ? s->iomux_pins[pin] : -1;
 +        }
@@ -94,8 +94,8 @@
    'esp32_flash_enc.c',
 -  'ssi_psram.c'
 +  'ssi_psram.c',
-+  'mspice_esp32_ledc.c',
-+  'mspice_esp32_uart.c',
++  'lohuwika_esp32_ledc.c',
++  'lohuwika_esp32_uart.c',
  ))
  
  system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
@@ -107,7 +107,7 @@
      uint64_t ns_now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 -    uint64_t interval_ns = 100000000; /* 10 ms, make this depend on EFUSE_CLK register */
 +    /*
-+     * mspice-emu (emu#021): 100 us as the ESP32-S3 model (esp_efuse.c).
++     * lohuwika-emu (emu#021): 100 us as the ESP32-S3 model (esp_efuse.c).
 +     * The ROM polls EFUSE_CMD; 100 ms of polling (each read an I/O access
 +     * that ends the translation block under -icount) took minutes.
 +     */
@@ -121,7 +121,7 @@
  #include "hw/i2c/i2c.h"
  #include "hw/qdev-properties.h"
  #include "hw/xtensa/esp32.h"
-+#include "hw/misc/mspice_esp32_uart.h"
++#include "hw/misc/lohuwika_esp32_uart.h"
  #include "hw/misc/ssi_psram.h"
  #include "hw/sd/dwc_sdmmc.h"
  #include "core-esp32/core-isa.h"
@@ -150,7 +150,7 @@
 +        CPUState *core = CPU(&s->cpu[n]);
 +
 +        /*
-+         * mspice-emu (emu#021): one core resetting the other (ESP-IDF starts
++         * lohuwika-emu (emu#021): one core resetting the other (ESP-IDF starts
 +         * the APP CPU so) resets that core alone, now, as on the ESP32-S3
 +         * machine. As a machine reset it ran when the main loop got to it,
 +         * at a host-time dependent point of the guest: the guest then ran
@@ -172,7 +172,7 @@
      qdev_prop_set_int32(DEVICE(&s->frc_timer), "apb_freq", apb_clk_freq);
      qdev_prop_set_int32(DEVICE(&s->timg[0]), "apb_freq", apb_clk_freq);
      qdev_prop_set_int32(DEVICE(&s->timg[1]), "apb_freq", apb_clk_freq);
-+    mspice_esp32_uart_set_apb_hz(apb_clk_freq);   /* mspice-emu (emu#021) */
++    lohuwika_esp32_uart_set_apb_hz(apb_clk_freq);   /* lohuwika-emu (emu#021) */
      clock_update_hz(s->cpu_clk, cpu_clk_freq);
  }
  
@@ -181,7 +181,7 @@
  }
  
 +/*
-+ * mspice-emu (emu#021): blocks that ESP-IDF sets up at every start (analog,
++ * lohuwika-emu (emu#021): blocks that ESP-IDF sets up at every start (analog,
 + * RTC IO, SENS, SDIO slave, APB control, I2S) read 0 and ignore writes
 + * without EMU017, as under the catch-all region of the ESP32-S3 machine.
 + * Peripherals that firmware uses on purpose (RMT, PCNT) stay unimplemented
@@ -223,7 +223,7 @@
      qdev_realize(DEVICE(&s->aes), &s->periph_bus, &error_fatal);
      esp32_soc_add_periph_device(sys_mem, &s->aes, DR_REG_AES_BASE);
  
-+    /* mspice-emu (emu#021): LEDC reports PWM through the GPIO matrix */
++    /* lohuwika-emu (emu#021): LEDC reports PWM through the GPIO matrix */
 +    object_property_set_link(OBJECT(&s->ledc), "gpio", OBJECT(&s->gpio), &error_fatal);
      qdev_realize(DEVICE(&s->ledc), &s->periph_bus, &error_fatal);
      esp32_soc_add_periph_device(sys_mem, &s->ledc, DR_REG_LEDC_BASE);
@@ -232,7 +232,7 @@
  
      qdev_realize(DEVICE(&s->gpio), &s->periph_bus, &error_fatal);
      esp32_soc_add_periph_device(sys_mem, &s->gpio, DR_REG_GPIO_BASE);
-+    /* mspice-emu (emu#021): IO_MUX registers of the GPIO model, above the
++    /* lohuwika-emu (emu#021): IO_MUX registers of the GPIO model, above the
 +     * quiet region "esp32.iomux" */
 +    {
 +        MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->gpio), 1);
@@ -278,7 +278,7 @@
      for (int i = 0; i < ESP32_UART_COUNT; ++i) {
          snprintf(name, sizeof(name), "uart%d", i);
 -        object_initialize_child(obj, name, &s->uart[i], TYPE_ESP32_UART);
-+        object_initialize_child(obj, name, &s->uart[i], TYPE_MSPICE_ESP32_UART);
++        object_initialize_child(obj, name, &s->uart[i], TYPE_LOHUWIKA_ESP32_UART);
      }
  
      object_property_add_alias(obj, "serial0", OBJECT(&s->uart[0]), "chardev");
@@ -286,7 +286,7 @@
      object_property_add_alias(obj, "serial2", OBJECT(&s->uart[2]), "chardev");
  
      object_initialize_child(obj, "gpio", &s->gpio, TYPE_ESP32_GPIO);
-+    /* mspice-emu (emu#021): ESP32 register offsets (ESP-IDF gpio_reg.h),
++    /* lohuwika-emu (emu#021): ESP32 register offsets (ESP-IDF gpio_reg.h),
 +     * pins 0 to 39, IO_MUX register order (gpio_periph.c) */
 +    {
 +        static const int8_t iomux_pins[] = {
@@ -321,7 +321,7 @@
      object_initialize_child(obj, "aes", &s->aes, TYPE_ESP32_AES);
  
 -    object_initialize_child(obj, "ledc", &s->ledc, TYPE_ESP32_LEDC);
-+    object_initialize_child(obj, "ledc", &s->ledc, TYPE_MSPICE_ESP32_LEDC);
++    object_initialize_child(obj, "ledc", &s->ledc, TYPE_LOHUWIKA_ESP32_LEDC);
  
      object_initialize_child(obj, "rsa", &s->rsa, TYPE_ESP32_RSA);
  
@@ -332,7 +332,7 @@
      void *signal_opaque;
      struct esp32_gpio_wave reported[ESP_GPIO_MAX_PINS];
 +
-+    /* mspice-emu (emu#021): pins 32 and up (GPIO_OUT1, GPIO_ENABLE1,
++    /* lohuwika-emu (emu#021): pins 32 and up (GPIO_OUT1, GPIO_ENABLE1,
 +     * GPIO_IN1); offsets 0: none */
 +    uint32_t gpio_out1;
 +    uint32_t gpio_enable1;
@@ -356,7 +356,7 @@
  #include "hw/misc/esp32_sha.h"
  #include "hw/misc/esp32_aes.h"
  #include "hw/misc/esp32_ledc.h"
-+#include "hw/misc/mspice_esp32_ledc.h"
++#include "hw/misc/lohuwika_esp32_ledc.h"
  #include "hw/misc/esp32_rsa.h"
  #include "hw/timer/esp32_frc_timer.h"
  #include "hw/timer/esp32_timg.h"
@@ -365,7 +365,7 @@
      Esp32AesState aes;
      Esp32RsaState rsa;
 -    Esp32LEDCState ledc;
-+    MspiceEsp32LedcState ledc;   /* mspice-emu (emu#021) */
++    LoHuWiKaEsp32LedcState ledc;   /* lohuwika-emu (emu#021) */
      Esp32EfuseState efuse;
      Esp32FlashEncryptionState flash_enc;
      ESPRgbState rgb;

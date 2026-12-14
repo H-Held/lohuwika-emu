@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // gpio_in (emu#046): GPIO inputs and interrupts, see
-// examples/components/mspice_gpio_in/include/mspice_gpio_in.h.
+// examples/components/lohuwika_gpio_in/include/lohuwika_gpio_in.h.
 
-#include "mspice_gpio_in.h"
+#include "lohuwika_gpio_in.h"
 
 void app_main(void)
 {
-	mspice_gpio_in_run();
+	lohuwika_gpio_in_run();
 }

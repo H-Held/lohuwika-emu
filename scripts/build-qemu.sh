@@ -1,13 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Usage: sh scripts/build-qemu.sh    (from the repository root, Linux or WSL;
 #        also run by scripts/fetch-esp32.sh)
 #
 # Target esp32s3 (emu#006). Fetches the pinned Espressif QEMU source release
 # with scripts/fetch.sh (kept when its SHA-256 matches), unpacks it fresh,
-# adds the bridge (qemu/hooks/, bridge/include/mspice_emu.h), applies
+# adds the bridge (qemu/hooks/, bridge/include/lohuwika_emu.h), applies
 # qemu/patches/*.patch and builds qemu-system-xtensa into
 #   downloads/esp32/qemu/bin/qemu-system-xtensa
 #   downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin  (ROM, from the source)
@@ -37,13 +37,13 @@ tar -xJf "$d/qemu-src.tar.xz" -C "$d/qemu-src" --strip-components=1 \
     || fail "FETCH004: cannot unpack the QEMU source"
 
 src=$d/qemu-src
-for file in mspice_emu_core.c mspice_emu_qemu.c mspice_emu_cpu.c esp32s3_ledc.c mspice_esp32_ledc.c \
-    mspice_esp32_uart.c mspice_wifi.c; do
+for file in lohuwika_emu_core.c lohuwika_emu_qemu.c lohuwika_emu_cpu.c esp32s3_ledc.c lohuwika_esp32_ledc.c \
+    lohuwika_esp32_uart.c lohuwika_wifi.c; do
     cp "qemu/hooks/$file" "$src/hw/misc/" || fail "FETCH005: cannot copy qemu/hooks/$file"
 done
-for header in bridge/include/mspice_emu.h qemu/hooks/mspice_emu_core.h qemu/hooks/esp32s3_ledc.h \
-    qemu/hooks/mspice_esp32_ledc.h qemu/hooks/mspice_esp32_uart.h qemu/hooks/mspice_emu_cpu.h \
-    qemu/hooks/mspice_wifi.h; do
+for header in bridge/include/lohuwika_emu.h qemu/hooks/lohuwika_emu_core.h qemu/hooks/esp32s3_ledc.h \
+    qemu/hooks/lohuwika_esp32_ledc.h qemu/hooks/lohuwika_esp32_uart.h qemu/hooks/lohuwika_emu_cpu.h \
+    qemu/hooks/lohuwika_wifi.h; do
     # Both places: QEMU files use "hw/misc/<name>", the core its own folder.
     cp "$header" "$src/include/hw/misc/" && cp "$header" "$src/hw/misc/" \
         || fail "FETCH005: cannot copy $header"

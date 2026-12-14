@@ -3,8 +3,8 @@
 ## Setup
 
 Rust 1.100.0, `cargo-deny` 0.22.2, POSIX shell with `curl`. Build:
-`cargo build --release --locked -p mspice-emu-hygiene`. Binary:
-`target/release/mspice-emu-hygiene`. Fixtures are made in a temp directory
+`cargo build --release --locked -p lohuwika-emu-hygiene`. Binary:
+`target/release/lohuwika-emu-hygiene`. Fixtures are made in a temp directory
 `$T` (`T=$(mktemp -d)`) at check time, for example `head -c 100 /dev/zero >
 $T/rom.bin`. Nothing here is committed. Remove `$T` afterwards.
 
@@ -12,8 +12,8 @@ $T/rom.bin`. Nothing here is committed. Remove `$T` afterwards.
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | `mspice-emu-hygiene check .` in the repo; `check $T` on an empty `$T` | exit 0; `hygiene: ok (N files)` with N>0; `hygiene: ok (0 files)` |
-| C2 | R1 | negative | `mspice-emu-hygiene`; `mspice-emu-hygiene check $T/none` | exit 2 each; stderr `error HYG000: missing command; see 'mspice-emu-hygiene --help'` and `error HYG000: directory '$T/none' not found`; stdout empty |
+| C1 | R1 | positive | `lohuwika-emu-hygiene check .` in the repo; `check $T` on an empty `$T` | exit 0; `hygiene: ok (N files)` with N>0; `hygiene: ok (0 files)` |
+| C2 | R1 | negative | `lohuwika-emu-hygiene`; `lohuwika-emu-hygiene check $T/none` | exit 2 each; stderr `error HYG000: missing command; see 'lohuwika-emu-hygiene --help'` and `error HYG000: directory '$T/none' not found`; stdout empty |
 | C3 | R2 | positive | `T` holds `a.txt` (text) | exit 0 |
 | C4 | R2 | negative | `T` holds `rom.bin` (zeros) and `blob.dat` (bytes `61 00 62`) | exit 1; stderr has exactly `error HYG001: blob.dat: binary content (NUL byte) is not allowed; download it with scripts/fetch.sh instead` and `error HYG001: rom.bin: binary or archive file type '.bin' is not allowed; download it with scripts/fetch.sh instead`; same for `x.dcp` |
 | C5 | R3 | positive | `T/big.txt` of 1048576 bytes of `a` | exit 0 |
@@ -36,7 +36,7 @@ $T/rom.bin`. Nothing here is committed. Remove `$T` afterwards.
 | C22 | R11 | positive | `T/rom.bin` and `T/.hygiene-allow` with `rom.bin test fixture` | exit 0 |
 | C23 | R11 | negative | `.hygiene-allow` line `rom.bin` (no reason); allow line for a file with `SLA0044` | exit 2 with `error HYG000: .hygiene-allow:1: entry needs a path and a reason`; second case: HYG003 still reported |
 | C24 | R12 | positive | `cargo test --workspace --release --locked` | pass, includes `tools/hygiene/tests/repo.rs` |
-| C25 | R12 | negative | temp copy of the repo with an added `rom.bin`; `cargo test -p mspice-emu-hygiene --release --locked --test repo` | test fails, output contains `error HYG001: rom.bin: binary or archive file type '.bin' is not allowed` |
+| C25 | R12 | negative | temp copy of the repo with an added `rom.bin`; `cargo test -p lohuwika-emu-hygiene --release --locked --test repo` | test fails, output contains `error HYG001: rom.bin: binary or archive file type '.bin' is not allowed` |
 | C26 | all | positive | `cargo fmt --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`; `cargo deny check`; `cargo tree --locked` | exit 0; no new third-party crate |
 | C27 | all | negative | temp copy: change one expected text in a hygiene test | that test fails on its assertion |
 

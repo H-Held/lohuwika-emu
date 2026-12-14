@@ -1,7 +1,7 @@
 # 005 - Summary
 
 - Result: done. Target `atmega328p` (ATmega328P, Arduino Uno) with simavr
-  1.7: `mspice-emu serve --target atmega328p --firmware <hex|elf>`. Own
+  1.7: `lohuwika-emu serve --target atmega328p --firmware <hex|elf>`. Own
   GPL-3.0 bridge program `simavr/bridge.c` (text lines, no protocol), adapter
   `bridge/src/simavr.rs`. GPIO edges, timer PWM as edges, ADC through
   `sample`/`value`, UART both ways. Cycle-exact time without wall clock.
@@ -21,10 +21,10 @@
 | 2026-12-08 | Blink edges at n x 0.5 s + 1 cycle; `START_PAD` 226 | simavr 1.7 treats timer base 0 as "not started"; inside R2 |
 | 2026-12-08 | `uart` `baud` = real rate 9615 (`1e12 / bit time`) | nominal 9600 gives a 0.16 % wrong bit time |
 | 2026-12-08 | ADC: bridge gets `ceil(code * 5000 / 1023)` mV, `code = floor(V * 1024 / 5)` clamped | simavr computes `mV * 1023 / AVcc`; result follows the datasheet |
-| 2026-12-08 | `advance` to the current time: `P0010` on the wire | DRAFT 9.3 wins; engine rule in MSpice#043 |
+| 2026-12-08 | `advance` to the current time: `P0010` on the wire | DRAFT 9.3 wins; engine rule in LoHuWiKa#043 |
 | 2026-12-08 | `EMU013`, `EMU014` stderr warnings (`EMU014` once per pin), `EMU015` bridge error, missing `--firmware` `EMU006` exit 2 | rd edge cases |
 | 2026-12-08 | `list-targets`: `not built` without bridge program | R1 |
-| 2026-12-08 | Henry, decision 2026-12-08-005: 1A edges only, `pwm` in emu#009; 2A `EMU012` on stderr without `bye`, draft code via MSpice#043 and emu#010; 3A simavr tests in `speed_medium`, compiled only on Linux | [decision](../../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md) |
+| 2026-12-08 | Henry, decision 2026-12-08-005: 1A edges only, `pwm` in emu#009; 2A `EMU012` on stderr without `bye`, draft code via LoHuWiKa#043 and emu#010; 3A simavr tests in `speed_medium`, compiled only on Linux | [decision](../../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md) |
 
 ## Rejected approaches
 
@@ -38,7 +38,7 @@
 | `cargo test --workspace --release --locked` (Linux, after merge of `dev`) | 103 passed, 0 failed; `avr`: 15 passed |
 | same without `downloads/` (clean worktree, fast tests) | pass; `speed_medium` fails with `EMU008` (C19) |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings`, Linux and `--target x86_64-pc-windows-gnu`; `cargo fmt --check` | exit 0 |
-| `mspice-emu-hygiene check .` | `hygiene: ok (121 files)` |
+| `lohuwika-emu-hygiene check .` | `hygiene: ok (121 files)` |
 | WSL on Henry's PC (2026-12-08) | 103 passed, two runs equal, `fetch-avr.ps1` exit 0 |
 | CI run 48062875699 on `da85789` (ubuntu-24.04, macos-15, windows-2025) | all 4 jobs success; Linux ran `avr` 15 passed (C19a) |
 
@@ -58,4 +58,4 @@ Checks C1 to C18 passed on Linux; details and timings in the last
 
 - Licences in `THIRD_PARTY.md` still `verify` (simavr header scan done).
 - `pwm` message and notice for long edge-only runs: emu#009.
-- Emulator errors as `bye`: MSpice#043, emu#010.
+- Emulator errors as `bye`: LoHuWiKa#043, emu#010.

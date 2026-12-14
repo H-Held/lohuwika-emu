@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // Test firmware (emu#031): 9600 baud, 8 data bits, 1 stop bit, parity mode
 // UPM0 = UPM (0 to 3, set with -DUPM=...); sends 'A' and 'B' back to back.

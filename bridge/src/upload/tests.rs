@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! [`Host`] against a fake ESP32-S3: two-transistor auto-reset circuit, EN
 //! with or without RC delay, ROM bootloader replies as traced from the

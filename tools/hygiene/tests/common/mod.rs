@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Helpers for the hygiene tests: temporary folders and running the binary.
 
@@ -20,7 +20,7 @@ impl TempDir {
     pub fn new(name: &str) -> Self {
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "mspice-emu-hygiene-{}-{name}-{number}",
+            "lohuwika-emu-hygiene-{}-{name}-{number}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&path);
@@ -69,10 +69,10 @@ pub fn run_in(program: &Path, args: &[&str], cwd: &Path) -> Output {
     child.wait_with_output().unwrap()
 }
 
-/// Runs `mspice-emu-hygiene` with `args`.
+/// Runs `lohuwika-emu-hygiene` with `args`.
 pub fn hygiene(args: &[&str]) -> Output {
     run_in(
-        Path::new(env!("CARGO_BIN_EXE_mspice-emu-hygiene")),
+        Path::new(env!("CARGO_BIN_EXE_lohuwika-emu-hygiene")),
         args,
         &std::env::temp_dir(),
     )

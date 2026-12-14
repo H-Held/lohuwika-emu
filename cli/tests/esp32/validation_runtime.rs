@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Validation suite part B (emu#045): the `validate` firmware at run time on
-//! `esp32` and `esp32s3`, through `mspice-emu serve` and the protocol
-//! client. Firmware: `examples/components/mspice_validate` (commands and
+//! `esp32` and `esp32s3`, through `lohuwika-emu serve` and the protocol
+//! client. Firmware: `examples/components/lohuwika_validate` (commands and
 //! `VAL <key> <value>` lines in its header), built by
 //! `scripts/build-examples-esp32.sh` as `examples/esp32/validate`,
 //! `examples/esp32s3/validate` and `examples/esp32s3/validate/octal`
@@ -23,7 +23,7 @@ mod run {
 
     use crate::client::{Client, Got, STEP};
     use crate::common::{finish, read_listening, spawn_in};
-    use mspice_emu_bridge::protocol::{ByeReason, Encoding, Message, Uart};
+    use lohuwika_emu_bridge::protocol::{ByeReason, Encoding, Message, Uart};
 
     pub const US: u64 = 1_000_000;
     pub const MS: u64 = 1_000_000_000;
@@ -463,7 +463,7 @@ mod speed_medium {
             run.end,
             run.text()
         );
-        // The mspice_mem idle hook reports the low-water mark (10 ms).
+        // The lohuwika_mem idle hook reports the low-water mark (10 ms).
         let end = run.t_acc + 30 * MS;
         run.until(end, |_| false);
         let vals = run.vals();
@@ -635,7 +635,7 @@ mod speed_medium {
                 "esp32-s3-wroom-1-n8r2",
             ),
         ] {
-            let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+            let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
                 .current_dir(crate::root())
                 .args(["mem", elf, "--module", module])
                 .output()
@@ -665,7 +665,7 @@ mod speed_medium {
 
     /// Exit code and stderr of `mem <elf> --module <module>`.
     fn mem_other_chip(elf: &str, module: &str) -> (Option<i32>, String) {
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(crate::root())
             .args(["mem", elf, "--module", module])
             .output()
@@ -764,7 +764,7 @@ mod speed_medium {
 
     #[test]
     fn printf_flood_inside_the_bridge_queue_is_line_timed() {
-        // 500 bytes at once (with the mspice_mem lines below the 1024 bytes of the
+        // 500 bytes at once (with the lohuwika_mem lines below the 1024 bytes of the
         // line queue). Real chip: all bytes arrive, one frame (10
         // bits) apart; printf blocks until all but 128 (FIFO) are out.
         // Emulator: same bytes and line timing, but printf returns at once
@@ -1235,7 +1235,7 @@ mod flash_endurance_options {
             assert_eq!((code, stdout.as_str()), (Some(2), ""), "{extra:?}");
             assert_eq!(
                 stderr,
-                format!("error EMU006: {text}; see 'mspice-emu --help'\n"),
+                format!("error EMU006: {text}; see 'lohuwika-emu --help'\n"),
                 "{extra:?}"
             );
         }
@@ -1255,7 +1255,7 @@ mod flash_endurance_options {
         assert_eq!(
             stderr,
             "error EMU006: '--flash-endurance' needs target esp32 or esp32s3, not 'atmega328p'; \
-             see 'mspice-emu --help'\n"
+             see 'lohuwika-emu --help'\n"
         );
     }
 }

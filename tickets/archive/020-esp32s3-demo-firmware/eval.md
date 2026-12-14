@@ -9,7 +9,7 @@ Linux with the emu fetch scripts (QEMU, ESP-IDF) as for emu#006.
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
 | C1 | R1, R2 | positive | build `examples/esp32s3/demo` | `esp32s3-demo.elf` produced, exit 0 |
-| C2 | R4 | positive | `cargo test --release --locked -p mspice-emu --test esp32 -- demo` | 20 edges, period 2 ms ±1 % (toggle 1 ms), `tick` lines in order |
+| C2 | R4 | positive | `cargo test --release --locked -p lohuwika-emu --test esp32 -- demo` | 20 edges, period 2 ms ±1 % (toggle 1 ms), `tick` lines in order |
 | C3 | R4 | positive | input edge at 5 ms | exactly one `btn` line after 5 ms |
 | C4 | R4 | negative | no input edge | no `btn` line |
 | C5 | R3 | positive | CI run on branch | artifact `esp32s3-demo.elf` present |

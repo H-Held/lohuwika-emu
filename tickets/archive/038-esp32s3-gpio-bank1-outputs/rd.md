@@ -15,7 +15,7 @@
 
 ## Goal
 
-`esp32_gpio_refresh` in `qemu/patches/0001-mspice-emu-hooks.patch` skips
+`esp32_gpio_refresh` in `qemu/patches/0001-lohuwika-emu-hooks.patch` skips
 every pin >= 32 that is a plain GPIO output (`if (pin >= 32 || ...)
 continue;`). The ESP32-S3 has GPIO0 to GPIO48; `GPIO_OUT1_REG`,
 `GPIO_ENABLE1_REG` and their W1TS/W1TC registers are not modelled. A

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # esp_wifi shim (emu#025): replaces the ESP-IDF component esp_wifi in a
 # project (same name, project components win). The esp_wifi API goes to
-# the mspice-emu device mspice-wifi; no Wi-Fi blob, no PHY. The netif glue
+# the lohuwika-emu device lohuwika-wifi; no Wi-Fi blob, no PHY. The netif glue
 # of ESP-IDF (wifi_default.c, wifi_netif.c, wifi_default_ap.c) and its
 # headers are used from IDF_PATH unchanged.
 set(idf_wifi $ENV{IDF_PATH}/components/esp_wifi)
 idf_component_register(
-    SRCS mspice_wifi.c
+    SRCS lohuwika_wifi.c
          ${idf_wifi}/src/wifi_default.c
          ${idf_wifi}/src/wifi_netif.c
          ${idf_wifi}/src/wifi_default_ap.c

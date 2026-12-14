@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // uart_echo (emu#021 R3): UART0 (TX GPIO1, RX GPIO3), 115200 baud 8N1,
 // clock APB 80 MHz. Sends '<' and '>' (start markers, as

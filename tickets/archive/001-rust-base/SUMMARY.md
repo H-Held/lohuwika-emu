@@ -1,7 +1,7 @@
 # 001 - Summary
 
 - Result: Rust workspace with target list, `Adapter` interface, scripted test
-  microcontroller, `mspice-emu list-targets` and `demo`. E0 is still open.
+  microcontroller, `lohuwika-emu list-targets` and `demo`. E0 is still open.
 - Merged into: dev (locally; push after Henry's release)
 - Version impact: Y
 - Last complete progress: commit `f64d6320c937fdeb9c512714b4d7fbc49d7fbd21`, `tickets/001-rust-base/PROGRESS.md`

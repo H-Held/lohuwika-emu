@@ -9,13 +9,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - Shared agent workflow, product plan, ticket and decision system. (Z)
 - Rust workspace: target list, adapter interface, scripted test
-  microcontroller, `mspice-emu list-targets` and `demo`. (Y)
-- Licence hygiene check `mspice-emu-hygiene` (HYG001 to HYG009) in every
+  microcontroller, `lohuwika-emu list-targets` and `demo`. (Y)
+- Licence hygiene check `lohuwika-emu-hygiene` (HYG001 to HYG009) in every
   `cargo test`; `scripts/fetch.sh` and `scripts/fetch.ps1` for downloads with
   pinned SHA-256; external programs table in `THIRD_PARTY.md`. (Z)
-- `mspice-emu --version --json` (name, version, protocol range) and README
+- `lohuwika-emu --version --json` (name, version, protocol range) and README
   compatibility table, checked by tests. (Y)
-- `mspice-emu serve`: endpoint of the draft protocol 0 (MSpice
+- `lohuwika-emu serve`: endpoint of the draft protocol 0 (LoHuWiKa
   `docs/protocol/DRAFT.md`) for the scripted target over TCP, Unix socket or
   Windows named pipe, CBOR or JSON lines; child process helper (`EMU008` to
   `EMU010`); `EMU027` for a connection closed without `bye`. (Y)
@@ -26,15 +26,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   example firmware in `examples/avr/`; `list-targets` status `not built`;
   `EMU011` to `EMU015`. (Y)
 - Target `esp32s3` (ESP32-S3) in Espressif QEMU 9.2.2 with patches and device
-  hooks in `qemu/` (GPL-2.0-or-later): hook ABI `bridge/include/mspice_emu.h`,
+  hooks in `qemu/` (GPL-2.0-or-later): hook ABI `bridge/include/lohuwika_emu.h`,
   GPIO edges, LEDC as `pwm` (or edges without agreed `pwm`), UART with bit
   time, inputs; deterministic core turns under `-icount`;
   `scripts/fetch-esp32.sh`, `scripts/build-qemu.sh`,
   `scripts/build-examples-esp32.sh`, ESP-IDF examples in `examples/esp32s3/`;
   `EMU016` to `EMU018`, `EMU010` also during the run. (Y)
 - Target `esp32` (ESP32) in the same QEMU: patch `0006` and hooks
-  `qemu/hooks/mspice_esp32_ledc.c` (high and low speed LEDC as `pwm`),
-  `qemu/hooks/mspice_esp32_uart.c` (UART0 to UART2 with bit time); pins
+  `qemu/hooks/lohuwika_esp32_ledc.c` (high and low speed LEDC as `pwm`),
+  `qemu/hooks/lohuwika_esp32_uart.c` (UART0 to UART2 with bit time); pins
   GPIO0 to GPIO39 as in ESP-IDF, `out` on input-only GPIO34 to GPIO39 is
   `P0010`; ROM images by `scripts/fetch-esp32-rom.sh` (pinned SHA-256,
   never committed or shipped); examples in `examples/esp32/`; the QEMU
@@ -56,7 +56,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   driven in whole ps, inputs at the next clock edge; examples
   `examples/rtl/blink.v` and `echo.v`; `scripts/fetch-verilator.sh`;
   `EMU023` to `EMU026`. (Y)
-- Simulated 2.4 GHz radio medium, library `mspice_emu_bridge::radio`
+- Simulated 2.4 GHz radio medium, library `lohuwika_emu_bridge::radio`
   (emu#024): `[radio]` config in the co-simulation file (nodes, walls,
   router and microwave interferers), Wi-Fi 1..13 and BLE 0..39 channels,
   log-distance path loss with walls, SINR collisions and interference,
@@ -65,17 +65,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `esp32s3` upload simulation (emu#023): pin `EN` and strapping inputs
   (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`; ROM download mode), QEMU patch
   0005, line command `input`; `serve --serial` (USB-UART bridge with pins
-  `DTR`, `RTS`); `mspice-emu upload <image> --port <address> [--baud <n>]`
+  `DTR`, `RTS`); `lohuwika-emu upload <image> --port <address> [--baud <n>]`
   (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
   example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
   mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
 - ESP32 and ESP32-S3 memory (emu#022): module table
-  `bridge/data/esp32-modules.txt`, `mspice-emu modules [--json]`;
+  `bridge/data/esp32-modules.txt`, `lohuwika-emu modules [--json]`;
   `serve --module <name>` runs QEMU with the module's flash (image padded)
-  and PSRAM size (quad or octal); `mspice-emu mem <elf> --module <name>`
+  and PSRAM size (quad or octal); `lohuwika-emu mem <elf> --module <name>`
   reports used and free bytes per region as `idf.py size` and the app
   partition; runtime report (heap and main stack high-water marks) from the
-  ESP-IDF component `examples/components/mspice_mem` with
+  ESP-IDF component `examples/components/lohuwika_mem` with
   `serve --module` or `--mem-report <file>`; example `mem`;
   `docs/memory.md`; `EMU040` to `EMU044`. (Y)
 - Wi-Fi for `esp32` and `esp32s3` on the radio medium (emu#025):
@@ -84,15 +84,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   and UDP), 802.11 MAC in the bridge (scan, join, 4-way handshake, ACK and
   retries, rate by RSSI, beacon timeout, ESP-IDF disconnect reasons);
   `esp_wifi` shim component `examples/components/esp_wifi/` over the QEMU
-  device `mspice-wifi` (patch 0013, line `wifi <ps> <hex>`, hook ABI
-  `mspice_emu_wifi_tx`); example `examples/esp32s3-wifi-http/`;
+  device `lohuwika-wifi` (patch 0013, line `wifi <ps> <hex>`, hook ABI
+  `lohuwika_emu_wifi_tx`); example `examples/esp32s3-wifi-http/`;
   `Medium::set_position`; `docs/wifi.md`; `EMU070` to `EMU072`. (Y)
-- Power states (emu#028): message `power` (MSpice DRAFT.md 9.14) with the
+- Power states (emu#028): message `power` (LoHuWiKa DRAFT.md 9.14) with the
   capability `power` in `hello` of all endpoints with a CPU; held after the
   horizon with its time. simavr: `SLEEP` with SMCR.SM; Renode STM32: WFI,
   SLEEPDEEP, PWR stop/standby (G0 stop0/stop1/shutdown), RCC core clock;
   QEMU: WAITI idle and wake-up of core 0, ESP32-S3 CPU clock (patch 0010,
-  ABI function `mspice_emu_power`, line command `power <0|1>`); script
+  ABI function `lohuwika_emu_power`, line command `power <0|1>`); script
   statement `power`; example firmware `examples/avr/sleep.c`,
   `examples/stm32/power.c`, `examples/esp32s3/power`; trace files
   `cli/tests/traces/*.power`; `docs/power.md`. (Y)
@@ -103,7 +103,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   056; `docs/esp32-validation.md`, `docs/esp32-validation-runtime.md`. (Z)
 - Flash wear limit per test (emu#050): `serve --flash-endurance <cycles>`
   and `--flash-endurance-action warn|error` on `esp32`, `esp32s3`; erases
-  counted per 4 KiB sector (hook `mspice_emu_flash_erase`, QEMU patch
+  counted per 4 KiB sector (hook `lohuwika_emu_flash_erase`, QEMU patch
   0012); `EMU045` warning, `EMU046` error. (Y)
 - ESP32-S3 demo firmware for the product example (emu#020):
   `examples/esp32s3/demo`, GPIO2 toggles every 1 ms, UART0 `tick <n>` every
@@ -192,9 +192,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   the routed TX pins (default pins when not routed), `uart` input on a pin
   reaches the UART whose RXD takes from it, rerouting applies from the next
   byte, bytes on a pin no UART listens on give `EMU013` once per pin (hook
-  `mspice_emu_uart_route`, QEMU patch 0008, example `uart_route`,
+  `lohuwika_emu_uart_route`, QEMU patch 0008, example `uart_route`,
   emu#040). (Z)
-- `esp32s3`: after `mspice-emu upload` the new firmware boots in the same
+- `esp32s3`: after `lohuwika-emu upload` the new firmware boots in the same
   run also when the old firmware ran from the flash before; the cache's
   flash mirror is refreshed so QEMU drops the old translated code (patch
   `0009`; before: panic loop, `EMU010`) (emu#039). (Z)

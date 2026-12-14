@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
-# mspice-emu (emu#046): every GPIO of the ESP32 and ESP32-S3 is an input.
+# lohuwika-emu (emu#046): every GPIO of the ESP32 and ESP32-S3 is an input.
 # A level the engine drives (input line of the bridge) reaches GPIO_IN and
 # GPIO_IN1 of pins without output enable; output-enabled pins still loop
 # back, undriven pins still show the IO_MUX pull-up. GPIO interrupts:
@@ -19,7 +19,7 @@
      esp32_gpio_uart_routes(s, false);
  }
  
-+/* mspice-emu (emu#046): level of every pad as GPIO_IN / GPIO_IN1 show it.
++/* lohuwika-emu (emu#046): level of every pad as GPIO_IN / GPIO_IN1 show it.
 + * Output enabled: own output (loopback). Else the level the engine drives,
 + * else the pull-up of IO_MUX (pins 0 to 31). */
 +static uint64_t esp32_gpio_pad_levels(Esp32GpioState *s)
@@ -36,7 +36,7 @@
 +/* GPIO_PINn_INT_ENA [17:13] */
 +#define PIN_INT_ENA(v)      (((v) >> 13) & 0x1f)
 +
-+/* mspice-emu (emu#046): GPIO_STATUS from pad changes and levels, the CPU
++/* lohuwika-emu (emu#046): GPIO_STATUS from pad changes and levels, the CPU
 + * interrupt registers and the interrupt line (PRO or APP CPU bit set). */
 +static uint64_t esp32_gpio_cpu_int(Esp32GpioState *s, uint32_t ena)
 +{
@@ -99,7 +99,7 @@
 -        /* Output-enabled pins loop back; undriven pins reflect pull-up state */
 -        r = (s->gpio_out & s->gpio_enable) |
 -            (s->gpio_pullup & ~s->gpio_enable);
-+        /* mspice-emu (emu#046): output-enabled pins loop back, the others
++        /* lohuwika-emu (emu#046): output-enabled pins loop back, the others
 +         * show the engine's level or the pull-up */
 +        r = (uint32_t)esp32_gpio_pad_levels(s);
      } else if (s->out1_off && addr == s->out1_off) {
@@ -107,9 +107,9 @@
      } else if (s->enable1_off && addr == s->enable1_off) {
          r = s->gpio_enable1;
      } else if (s->in1_off && addr == s->in1_off) {
--        /* mspice-emu (emu#021): output-enabled pins 32 and up loop back */
+-        /* lohuwika-emu (emu#021): output-enabled pins 32 and up loop back */
 -        r = s->gpio_out1 & s->gpio_enable1;
-+        /* mspice-emu (emu#021, emu#046): pins 32 and up, as GPIO_IN */
++        /* lohuwika-emu (emu#021, emu#046): pins 32 and up, as GPIO_IN */
 +        r = esp32_gpio_pad_levels(s) >> 32;
 +    } else if (s->pin_off && addr >= s->pin_off && addr < s->pin_off + 4 * s->num_gpios) {
 +        r = s->pin_regs[(addr - s->pin_off) / 4];
@@ -133,7 +133,7 @@
      } else if (s->enable1_w1tc_off && addr == s->enable1_w1tc_off) {
          s->gpio_enable1 &= ~(uint32_t)value;
 +    } else if (s->pin_off && addr >= s->pin_off && addr < s->pin_off + 4 * s->num_gpios) {
-+        /* mspice-emu (emu#046) */
++        /* lohuwika-emu (emu#046) */
 +        s->pin_regs[(addr - s->pin_off) / 4] = (uint32_t)value;
 +    } else if (s->status_off && addr >= s->status_off && addr < s->status_off + 0x18) {
 +        /* STATUS, W1TS, W1TC, then the same for pins 32 and up */
@@ -153,20 +153,20 @@
 +    esp32_gpio_update_irq(s);
  }
  
- /* mspice-emu (emu#023): the chip is off (EN low); every driven pin is
+ /* lohuwika-emu (emu#023): the chip is off (EN low); every driven pin is
 @@ -254,6 +353,7 @@ static void esp32_iomux_write(void *opaq
          } else {
              s->gpio_pullup &= ~(1u << pin);
          }
-+        esp32_gpio_update_irq(s);   /* mspice-emu (emu#046) */
++        esp32_gpio_update_irq(s);   /* lohuwika-emu (emu#046) */
      }
  }
  
 @@ -283,6 +383,12 @@ static void esp32_gpio_reset_hold(Object
-     /* mspice-emu (emu#040): every UART input from its IO_MUX pin */
+     /* lohuwika-emu (emu#040): every UART input from its IO_MUX pin */
      memset(s->func_in_sel, 0, sizeof(s->func_in_sel));
      esp32_gpio_uart_routes(s, true);
-+    /* mspice-emu (emu#046): no interrupt configured or pending; the
++    /* lohuwika-emu (emu#046): no interrupt configured or pending; the
 +     * engine's input levels stay (the board drives them on) */
 +    memset(s->pin_regs, 0, sizeof(s->pin_regs));
 +    s->int_status = 0;
@@ -181,7 +181,7 @@
      s->func_in_off = 0x154;
      s->uarts = esp32s3_uarts;
      s->uart_count = ARRAY_SIZE(esp32s3_uarts);
-+    /* mspice-emu (emu#046): GPIO interrupts (ESP-IDF gpio_reg.h); INT_ENA
++    /* lohuwika-emu (emu#046): GPIO interrupts (ESP-IDF gpio_reg.h); INT_ENA
 +     * bit 0 enables the CPU interrupt of both cores (GPIO_PCPU_INT) */
 +    s->pin_off = 0x74;
 +    s->status_off = 0x44;
@@ -196,8 +196,8 @@
 @@ -26,6 +26,7 @@
  #include "hw/qdev-properties.h"
  #include "hw/xtensa/esp32.h"
- #include "hw/misc/mspice_esp32_uart.h"
-+#include "hw/misc/mspice_emu.h"
+ #include "hw/misc/lohuwika_esp32_uart.h"
++#include "hw/misc/lohuwika_emu.h"
  #include "hw/misc/ssi_psram.h"
  #include "hw/sd/dwc_sdmmc.h"
  #include "core-esp32/core-isa.h"
@@ -205,11 +205,11 @@
      g_free(name_apb);
  }
  
-+/* mspice-emu (emu#046): GPIO levels from the engine (no EN, no strapping
++/* lohuwika-emu (emu#046): GPIO levels from the engine (no EN, no strapping
 + * on this machine, emu#048) */
-+static const struct mspice_emu_model esp32_chip_model = { MSPICE_EMU_ABI, "esp32.chip" };
++static const struct lohuwika_emu_model esp32_chip_model = { LOHUWIKA_EMU_ABI, "esp32.chip" };
 +
-+static void esp32_mspice_input(void *opaque, unsigned pin, int level)
++static void esp32_lohuwika_input(void *opaque, unsigned pin, int level)
 +{
 +    Esp32SocState *s = opaque;
 +
@@ -225,20 +225,20 @@
  
      qdev_realize(DEVICE(&s->gpio), &s->periph_bus, &error_fatal);
      esp32_soc_add_periph_device(sys_mem, &s->gpio, DR_REG_GPIO_BASE);
-+    /* mspice-emu (emu#046): GPIO interrupt and pad inputs from the engine */
++    /* lohuwika-emu (emu#046): GPIO interrupt and pad inputs from the engine */
 +    sysbus_connect_irq(SYS_BUS_DEVICE(&s->gpio), 0,
 +                       qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
-+    if (mspice_emu_register(&esp32_chip_model) == 0) {
-+        mspice_emu_input_handler(&esp32_chip_model, esp32_mspice_input, s);
++    if (lohuwika_emu_register(&esp32_chip_model) == 0) {
++        lohuwika_emu_input_handler(&esp32_chip_model, esp32_lohuwika_input, s);
 +    }
-     /* mspice-emu (emu#021): IO_MUX registers of the GPIO model, above the
+     /* lohuwika-emu (emu#021): IO_MUX registers of the GPIO model, above the
       * quiet region "esp32.iomux" */
      {
 @@ -723,6 +743,16 @@ static void esp32_soc_init(Object *obj)
          gpio->iomux_pin_count = ARRAY_SIZE(iomux_pins);
-         /* mspice-emu (emu#044): no GPIO24, GPIO28 to GPIO31 on the ESP32 */
+         /* lohuwika-emu (emu#044): no GPIO24, GPIO28 to GPIO31 on the ESP32 */
          gpio->pin_mask = ((1ull << 40) - 1) & ~(1ull << 24) & ~(0xfull << 28);
-+        /* mspice-emu (emu#046): GPIO interrupts (ESP-IDF gpio_reg.h);
++        /* lohuwika-emu (emu#046): GPIO interrupts (ESP-IDF gpio_reg.h);
 +         * INT_ENA bit 2 PRO CPU, bit 0 APP CPU */
 +        gpio->pin_off = 0x88;
 +        gpio->status_off = 0x44;
@@ -253,11 +253,11 @@
      object_initialize_child(obj, "dport", &s->dport, TYPE_ESP32_DPORT);
 --- a/hw/xtensa/esp32s3.c
 +++ b/hw/xtensa/esp32s3.c
-@@ -451,6 +451,8 @@ static void esp32s3_mspice_input(void *o
+@@ -451,6 +451,8 @@ static void esp32s3_lohuwika_input(void *o
          }
      } else if (pin < ESP_GPIO_MAX_PINS) {
-         s->mspice_level[pin] = level;
-+        /* mspice-emu (emu#046): every GPIO is an input */
+         s->lohuwika_level[pin] = level;
++        /* lohuwika-emu (emu#046): every GPIO is an input */
 +        esp32_gpio_input(&s->gpio.parent, pin, level);
      }
  }
@@ -266,12 +266,12 @@
          sysbus_realize(SYS_BUS_DEVICE(&ss->gpio), &error_fatal);
          MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ss->gpio), 0);
          memory_region_add_subregion_overlap(sys_mem, DR_REG_GPIO_BASE, mr, 0);
-+        /* mspice-emu (emu#046): GPIO interrupt */
++        /* lohuwika-emu (emu#046): GPIO interrupt */
 +        sysbus_connect_irq(SYS_BUS_DEVICE(&ss->gpio), 0,
 +                           qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
      }
  
-     /* LEDC realization (mspice-emu, emu#006) */
+     /* LEDC realization (lohuwika-emu, emu#006) */
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
 @@ -103,6 +103,24 @@ typedef struct Esp32GpioState {
@@ -279,7 +279,7 @@
      uint64_t uart_tx_pins[ESP_GPIO_MAX_UARTS];
      int uart_rx_pin[ESP_GPIO_MAX_UARTS];
 +
-+    /* mspice-emu (emu#046): pad inputs from the engine and GPIO interrupts.
++    /* lohuwika-emu (emu#046): pad inputs from the engine and GPIO interrupts.
 +     * in_driven: pins the engine has driven (level in in_level); kept over
 +     * a reset (the board keeps driving). Offsets 0: none. */
 +    uint64_t in_driven;
@@ -301,8 +301,8 @@
  typedef struct Esp32GpioClass {
 @@ -114,3 +132,6 @@ void esp32_gpio_refresh(Esp32GpioState *
  
- /* mspice-emu (emu#023): chip off, every driven pin reported low */
+ /* lohuwika-emu (emu#023): chip off, every driven pin reported low */
  void esp32_gpio_release(Esp32GpioState *s);
 +
-+/* mspice-emu (emu#046): the engine drives <pin> to <level> */
++/* lohuwika-emu (emu#046): the engine drives <pin> to <level> */
 +void esp32_gpio_input(Esp32GpioState *s, unsigned pin, int level);

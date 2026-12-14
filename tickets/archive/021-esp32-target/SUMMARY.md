@@ -3,8 +3,8 @@
 - Result: done. Target `esp32` (ESP32, classic) in the Espressif QEMU fork
   next to `esp32s3`: bridge (`bridge/src/qemu.rs` struct `Chip`,
   `bridge/src/target.rs`), input-only GPIO34 to GPIO39 refused in `pinmap`
-  (`P0010`), QEMU hooks `qemu/hooks/mspice_esp32_ledc.c` and
-  `mspice_esp32_uart.c`, patch `qemu/patches/0006-esp32-classic-hooks.patch`,
+  (`P0010`), QEMU hooks `qemu/hooks/lohuwika_esp32_ledc.c` and
+  `lohuwika_esp32_uart.c`, patch `qemu/patches/0006-esp32-classic-hooks.patch`,
   ROM download `scripts/fetch-esp32-rom.sh` (pinned SHA-256), examples
   `examples/esp32/{blink,ledc,uart_echo,idle}`, tests
   `cli/tests/esp32/classic.rs` and `bridge/tests/input_only.rs`.
@@ -43,7 +43,7 @@
 | Command | Result (summary line) |
 |---|---|
 | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` | all pass |
-| `cargo test --release -p mspice-emu --test esp32` (incl. speed_medium) | 35 passed, 76 s (16 esp32, all esp32s3 unchanged) |
+| `cargo test --release -p lohuwika-emu --test esp32` (incl. speed_medium) | 35 passed, 76 s (16 esp32, all esp32s3 unchanged) |
 | Docker clippy 1.100 `-D warnings`, `cargo fmt --check` | clean |
 
 ## Test changes

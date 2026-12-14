@@ -4,13 +4,13 @@ Simulated air between radio nodes (emu#024). Frame level: no PHY bits, no
 modulation. Enough for connection, loss and timing tests. Wi-Fi (emu#025),
 ESP-NOW (emu#026) and BLE (emu#027) plug into it.
 
-State: library `mspice_emu_bridge::radio` (`bridge/src/radio/`). Wi-Fi of
+State: library `lohuwika_emu_bridge::radio` (`bridge/src/radio/`). Wi-Fi of
 `esp32` and `esp32s3` uses it through `serve --radio` (emu#025,
 [wifi.md](wifi.md)); no protocol message of its own.
 
 ## Config: `[radio]` in the co-simulation file
 
-The co-simulation file is the TOML file of MSpice `--cosim` (MSpice#057).
+The co-simulation file is the TOML file of LoHuWiKa `--cosim` (LoHuWiKa#057).
 `RadioConfig::parse(text)` (or `RadioConfig::load(path)`) reads only `[radio]`, `[[radio.node]]`,
 `[[radio.wall]]` and `[[radio.interferer]]`. All other tables are skipped;
 `[[radio.ap]]` (simulated access points, emu#025) is read by

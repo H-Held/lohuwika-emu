@@ -27,7 +27,7 @@ firmware really uses.
 - R2: QEMU runs with the flash and PSRAM size of the module; access beyond
   the size behaves like the real chip (no silent extra memory).
 - R3: Static report from the ELF and partition table: per region used and
-  free bytes (IRAM, DRAM, RTC, flash app partition), as `mspice-emu mem
+  free bytes (IRAM, DRAM, RTC, flash app partition), as `lohuwika-emu mem
   <elf> --module <name> [--json]`.
 - R4: Runtime report at the end of a run: heap free minimum (high-water) per
   capability (internal, SPIRAM), stack high-water of the main task when the
@@ -36,7 +36,7 @@ firmware really uses.
 
 ## Edge cases and errors
 
-- Unknown module name: `EMU041` `unknown module '<name>'; see 'mspice-emu modules'`.
+- Unknown module name: `EMU041` `unknown module '<name>'; see 'lohuwika-emu modules'`.
 - Firmware without heap hooks: runtime part says `heap: not reported (firmware lacks hooks)`, no error.
 - PSRAM used by firmware but module has none: firmware sees no PSRAM (like the real chip); report notes it.
 

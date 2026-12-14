@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! ESP32 and ESP32-S3 memory (emu#022): `modules`, `serve --module`,
-//! `mem`, runtime report of the `mspice_mem` component. Module of
+//! `mem`, runtime report of the `lohuwika_mem` component. Module of
 //! `esp32.rs`, so the CI job `emulators` runs its `speed_medium` tests.
 
 use std::path::Path;
@@ -11,9 +11,9 @@ use std::process::Command;
 use super::common::{finish, spawn_in};
 use super::{PROGRAM, ROM, root, temp_dir, touch};
 
-/// Exit code, stdout, stderr of `mspice-emu <args>` in `dir`.
+/// Exit code, stdout, stderr of `lohuwika-emu <args>` in `dir`.
 fn run_in(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .current_dir(dir)
         .args(args)
         .output()
@@ -57,7 +57,7 @@ fn modules_lists_both_chips_with_sizes() {
     assert_eq!((code, stdout.as_str()), (Some(2), ""));
     assert_eq!(
         stderr,
-        "error EMU006: unexpected argument 'x'; see 'mspice-emu --help'\n"
+        "error EMU006: unexpected argument 'x'; see 'lohuwika-emu --help'\n"
     );
 }
 
@@ -80,7 +80,7 @@ fn unknown_module_is_emu041() {
         assert_eq!((code, stdout.as_str()), (Some(1), ""), "{args:?}");
         assert_eq!(
             stderr,
-            "error EMU041: unknown module 'nope'; see 'mspice-emu modules'\n"
+            "error EMU041: unknown module 'nope'; see 'lohuwika-emu modules'\n"
         );
     }
 }
@@ -159,7 +159,7 @@ fn mem_arguments() {
         assert_eq!((code, stdout.as_str()), (Some(2), ""), "{args:?}");
         assert_eq!(
             stderr,
-            format!("error EMU006: {reason}; see 'mspice-emu --help'\n")
+            format!("error EMU006: {reason}; see 'lohuwika-emu --help'\n")
         );
     }
 }
@@ -187,7 +187,7 @@ mod speed_medium {
     use super::super::client::Client;
     use super::super::common::read_listening;
     use super::*;
-    use mspice_emu_bridge::protocol::{Encoding, Message};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
     const MS: u64 = 1_000_000_000;
     const CHUNK: u64 = 20 * MS;
@@ -499,7 +499,7 @@ mod speed_medium {
 
     #[test]
     fn firmware_without_hooks_is_not_reported() {
-        // C8: blink has no mspice_mem component; exit 0.
+        // C8: blink has no lohuwika_mem component; exit 0.
         let (_, code, report, stderr) = run_firmware(
             "esp32s3",
             "downloads/examples/esp32s3/blink.bin",

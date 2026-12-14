@@ -8,14 +8,14 @@
 - Base: dev
 - Branch: ticket/028-power-state-events
 - Merge into: dev
-- Needs: none (MSpice#097 merged 2026-12-11)
-- Related: MSpice#106 (engine side), 024–027 (radio states)
+- Needs: none (LoHuWiKa#097 merged 2026-12-11)
+- Related: LoHuWiKa#106 (engine side), 024–027 (radio states)
 - Decision: none
 - Version impact: Y
 
 ## Goal
 
-MSpice#106 makes the supply current follow the firmware. For that, the
+LoHuWiKa#106 makes the supply current follow the firmware. For that, the
 endpoints must report when the firmware changes power state.
 
 ## Requirements
@@ -44,8 +44,8 @@ endpoints must report when the firmware changes power state.
 
 ## Out of scope
 
-- Current values (they live in the MSpice library, MSpice#106).
+- Current values (they live in the LoHuWiKa library, LoHuWiKa#106).
 
 ## Decisions and assumptions
 
-- 2026-12-11: Domain and state names as in MSpice#097 examples (assumed).
+- 2026-12-11: Domain and state names as in LoHuWiKa#097 examples (assumed).

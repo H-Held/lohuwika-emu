@@ -19,8 +19,8 @@
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --locked -p mspice-emu --test avr -- parity`, bridge from `origin/dev` | `uart_reserved_parity_mode_is_no_parity` FAILED: `left: ("8N1", 11)`, `right: ("8N1", 10)` (C2); `uart_parity_modes_keep_format_and_frame_length` ok |
-| `cargo test --locked -p mspice-emu --test avr`, fixed bridge | `test result: ok. 18 passed; 0 failed` (C1, C3, C4) |
+| `cargo test --locked -p lohuwika-emu --test avr -- parity`, bridge from `origin/dev` | `uart_reserved_parity_mode_is_no_parity` FAILED: `left: ("8N1", 11)`, `right: ("8N1", 10)` (C2); `uart_parity_modes_keep_format_and_frame_length` ok |
+| `cargo test --locked -p lohuwika-emu --test avr`, fixed bridge | `test result: ok. 18 passed; 0 failed` (C1, C3, C4) |
 | `cargo test --workspace --locked --no-fail-fast` | all ok except `esp32.rs`, `rtl.rs`, `stm32.rs`: `EMU008` only (QEMU, Verilator, Renode not fetched in this worktree; CI runs them) |
 | Docker `rust:1.100` clippy `-D warnings` | exit 0 |
 

@@ -1,4 +1,4 @@
-# Co-simulation config for MSpice (format of MSpice#057 R1, not yet
+# Co-simulation config for LoHuWiKa (format of LoHuWiKa#057 R1, not yet
 # released): the esp32s3 endpoint with its USB-UART bridge (emu#023).
 # Same file for auto_reset.cir and auto_reset_no_cap.cir.
 

@@ -1,4 +1,4 @@
-# 039 - After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware
+# 039 - After `lohuwika-emu upload` QEMU ends with EMU010 instead of booting the new firmware
 
 - Status: done
 - Difficulty: medium (cause unclear: `-no-reboot` against reset by EN or by RTC)

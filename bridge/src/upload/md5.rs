@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! MD5 (RFC 1321) for the flash check after an upload: the ESP ROM answers
 //! `SPI_FLASH_MD5` with the digest of the written range.

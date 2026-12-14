@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Radio medium (emu#024): synthetic nodes, no firmware.
 
@@ -9,7 +9,7 @@
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
-use mspice_emu_bridge::radio::{
+use lohuwika_emu_bridge::radio::{
     Channel, ChannelKind, Delivery, Interferer, InterfererKind, Medium, Node, RadioConfig,
     RadioError, Wall,
 };

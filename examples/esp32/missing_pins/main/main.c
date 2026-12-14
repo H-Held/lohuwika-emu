@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // missing_pins (emu#044): writes to the bits of GPIOs the ESP32 does not
 // have (GPIO24, GPIO28 to GPIO31) must not reach the bridge.

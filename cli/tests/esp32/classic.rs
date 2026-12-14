@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Target `esp32` (ESP32, emu#021) through `mspice-emu serve`: the same QEMU
+//! Target `esp32` (ESP32, emu#021) through `lohuwika-emu serve`: the same QEMU
 //! as `esp32s3` (machine `esp32`), the ROM images of
 //! `scripts/fetch-esp32-rom.sh`, ESP-IDF examples of `examples/esp32/`.
 //! Module of `esp32.rs`, so the CI job `emulators` runs its `speed_medium`
@@ -118,7 +118,7 @@ fn list_targets_status_follows_the_build() {
     // C1: esp32 next to esp32s3; available only with QEMU and both ROMs.
     let dir = temp_dir("esp32-list");
     let status = |dir: &Path| {
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(dir)
             .arg("list-targets")
             .output()
@@ -154,7 +154,7 @@ mod speed_medium {
 
     use super::super::client::{Client, STEP};
     use super::*;
-    use mspice_emu_bridge::protocol::{Encoding, Message, Polarity, Pwm, Uart};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message, Polarity, Pwm, Uart};
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;
@@ -270,7 +270,7 @@ mod speed_medium {
     #[test]
     fn serve_starts_and_stops_qemu() {
         // C1
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(root())
             .arg("list-targets")
             .output()

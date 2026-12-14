@@ -9,7 +9,7 @@
 - Branch: ticket/006-esp32-qemu
 - Merge into: dev
 - Needs: emu#004 (protocol endpoint and child helper merged on dev), emu#002 (hygiene check and `scripts/fetch.sh` merged on dev)
-- Related: MSpice SIL-01, emu#005, emu#007
+- Related: LoHuWiKa SIL-01, emu#005, emu#007
 - Decision: none
 - Version impact: Y
 
@@ -22,7 +22,7 @@ hook ABI, time) is the part all later ESP32 peripheral tickets reuse.
 ## Requirements
 
 - R1: `list-targets` shows `esp32s3` as `available` when QEMU is built.
-  `mspice-emu serve --target esp32s3 --firmware <flash image>` starts
+  `lohuwika-emu serve --target esp32s3 --firmware <flash image>` starts
   `qemu-system-xtensa` (machine for ESP32-S3) as a child process (emu#004)
   with `-icount`, no network device, no display.
 - R2 (build): `scripts/build-qemu.sh` fetches the pinned Espressif QEMU source
@@ -34,7 +34,7 @@ hook ABI, time) is the part all later ESP32 peripheral tickets reuse.
   `verify`). Missing: `error EMU008: target 'esp32s3' needs 'downloads/<rom>';
   run scripts/fetch-esp32.sh`. The file name is `(assumed, verify)`.
 - R4 (hook ABI): QEMU device models report to the bridge through a small C
-  ABI in `bridge/include/mspice_emu.h` with `MSPICE_EMU_ABI = 1`. A model with
+  ABI in `bridge/include/lohuwika_emu.h` with `LOHUWIKA_EMU_ABI = 1`. A model with
   another ABI number is refused: `error EMU016: ABI version mismatch: device
   model <m>, bridge <b>`.
 - R5 (GPIO): example `blink`: GPIO2 toggled by firmware every 1 ms with the
@@ -52,7 +52,7 @@ hook ABI, time) is the part all later ESP32 peripheral tickets reuse.
 - R8 (images): examples live in `examples/esp32s3/` as source only.
   `scripts/build-examples-esp32.sh` fetches ESP-IDF (pinned tag, Apache-2.0,
   `verify`) into `downloads/` and builds flash images there. No ESP-IDF file,
-  ROM or flash image is committed. `mspice-emu-hygiene check .` passes.
+  ROM or flash image is committed. `lohuwika-emu-hygiene check .` passes.
 - R9: Errors: firmware image not a valid flash image: `error EMU018:
   firmware '<path>' is not a valid ESP32-S3 flash image` (decision
   [2026-12-09-006](../../../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md)
@@ -78,7 +78,7 @@ hook ABI, time) is the part all later ESP32 peripheral tickets reuse.
 
 ## Affected areas
 
-- `qemu/` (patches, device models), `bridge/include/mspice_emu.h`,
+- `qemu/` (patches, device models), `bridge/include/lohuwika_emu.h`,
   `bridge/src/target.rs`, `examples/esp32s3/`, `scripts/build-qemu.sh`,
   `scripts/fetch-esp32.*`, `scripts/build-examples-esp32.sh`,
   `THIRD_PARTY.md`, `docs/PLAN.md`, `CHANGELOG.md`.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Targets `stm32f4` and `stm32g0` (emu#007): Renode runs headless as a
 //! child process with the own platform files and models of `renode/`. The
-//! endpoint `renode/MspiceEndpoint.cs` connects back over TCP (Renode's
+//! endpoint `renode/LoHuWiKaEndpoint.cs` connects back over TCP (Renode's
 //! stdin and stdout belong to its monitor) and speaks the line protocol of
 //! [`crate::line_child`], times in ps.
 //!
@@ -311,7 +311,7 @@ impl Renode {
         check_firmware(firmware, chip)?;
         let dir = absolute(Path::new(RENODE_DIR))?;
         let platform = dir.join(format!("{}.repl", chip.id()));
-        let script = dir.join("mspice.resc");
+        let script = dir.join("lohuwika.resc");
         let firmware = absolute(firmware)?;
         let commands = move |port: u16| {
             let command = format!(
@@ -522,7 +522,7 @@ mod tests {
     }
 
     fn check(bytes: &[u8], chip: Chip) -> Result<(), Error> {
-        let dir = std::env::temp_dir().join(format!("mspice-renode-elf-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-renode-elf-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         // One file per call: the tests run in parallel.
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

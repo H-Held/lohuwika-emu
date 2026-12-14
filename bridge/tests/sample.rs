@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Endpoint state `running` with `sample` and `value` (DRAFT.md sections 7,
 //! 8, 9.8, 9.9), UART output and inputs (emu#005), with a fake adapter.
@@ -14,13 +14,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use client::{Client, Got, STEP};
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::{
     Encoding, Endpoint, Failure, Message, Mode, Outcome, PinInfo, PinMapping, Pinmap, State,
     StopReason, TargetInfo, Uart,
 };
-use mspice_emu_bridge::session::{self, SessionEnd};
-use mspice_emu_bridge::transport::{ListenSpec, Listener};
-use mspice_emu_bridge::{Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent};
+use lohuwika_emu_bridge::session::{self, SessionEnd};
+use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
+use lohuwika_emu_bridge::{Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent};
 
 /// What the fake adapter saw.
 #[derive(Debug, Default)]
@@ -409,6 +409,6 @@ fn value_split_but_completed_in_time_is_accepted() {
         client.recv(STEP),
         Got::Message(Message::Stopped { at: 200, .. })
     ));
-    client.send(&Message::Bye(mspice_emu_bridge::protocol::ByeReason::Done));
+    client.send(&Message::Bye(lohuwika_emu_bridge::protocol::ByeReason::Done));
     let _ = handle.join().unwrap();
 }

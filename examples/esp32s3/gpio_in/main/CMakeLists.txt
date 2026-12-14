@@ -1,3 +1,3 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
-idf_component_register(SRCS "main.c" PRIV_REQUIRES mspice_gpio_in)
+# Copyright 2026 The LoHuWiKa Authors
+idf_component_register(SRCS "main.c" PRIV_REQUIRES lohuwika_gpio_in)

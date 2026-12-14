@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright 2026 The MSpice Authors */
+/* Copyright 2026 The LoHuWiKa Authors */
 /*
  * Test host for the bridge core (emu#006 R4, bridge/tests/abi.rs): plain C
  * instead of QEMU. One device model with ABI number FIXTURE_ABI registers
@@ -19,20 +19,20 @@
  * UART1 to TX GPIO4, RX none and sends 'C'; at 3000 ps it routes UART1 TX
  * to no pin and sends 'D'. Received bytes print as "rx <now> <uart> <byte>".
  */
-#include "mspice_emu.h"
-#include "mspice_emu_core.h"
+#include "lohuwika_emu.h"
+#include "lohuwika_emu_core.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #ifndef FIXTURE_ABI
-#define FIXTURE_ABI MSPICE_EMU_ABI
+#define FIXTURE_ABI LOHUWIKA_EMU_ABI
 #endif
 
-static const struct mspice_emu_model fixture = { FIXTURE_ABI, "fixture" };
+static const struct lohuwika_emu_model fixture = { FIXTURE_ABI, "fixture" };
 static uint64_t now;
-static uint64_t deadline = MSPICE_EMU_NEVER;
+static uint64_t deadline = LOHUWIKA_EMU_NEVER;
 
 static uint64_t host_now_ps(void *ctx)
 {
@@ -66,9 +66,9 @@ static void host_write_line(void *ctx, const char *line)
 static void fixture_input(void *opaque, unsigned pin, int level)
 {
 	(void)opaque;
-	if (pin == MSPICE_EMU_PIN_EN)
+	if (pin == LOHUWIKA_EMU_PIN_EN)
 		printf("in %llu EN %d\n", (unsigned long long)now, level);
-	else if (pin == MSPICE_EMU_PIN_START)
+	else if (pin == LOHUWIKA_EMU_PIN_START)
 		printf("in %llu START %d\n", (unsigned long long)now, level);
 	else
 		printf("in %llu %u %d\n", (unsigned long long)now, pin, level);
@@ -80,12 +80,12 @@ static void fixture_input(void *opaque, unsigned pin, int level)
 static void fixture_wifi(void *opaque, const uint8_t *msg, size_t len)
 {
 	(void)opaque;
-	static uint8_t back[MSPICE_EMU_WIFI_MAX];
+	static uint8_t back[LOHUWIKA_EMU_WIFI_MAX];
 	printf("wrx %llu %zu %u\n", (unsigned long long)now, len, msg[0]);
 	fflush(stdout);
 	memcpy(back, msg, len);
 	back[0]++;
-	mspice_emu_wifi_tx(&fixture, back, len);
+	lohuwika_emu_wifi_tx(&fixture, back, len);
 }
 #endif
 
@@ -99,14 +99,14 @@ static void fixture_rx(void *opaque, uint8_t byte)
 static void fixture_uart(unsigned step)
 {
 	if (step == 1) {
-		mspice_emu_uart_tx(&fixture, 1, 'A', 10, "8N1");
-		mspice_emu_uart_tx(&fixture, 0, 'B', 10, "8N1");
+		lohuwika_emu_uart_tx(&fixture, 1, 'A', 10, "8N1");
+		lohuwika_emu_uart_tx(&fixture, 0, 'B', 10, "8N1");
 	} else if (step == 2) {
-		mspice_emu_uart_route(&fixture, 1, 1ull << 4, -1);
-		mspice_emu_uart_tx(&fixture, 1, 'C', 10, "8N1");
+		lohuwika_emu_uart_route(&fixture, 1, 1ull << 4, -1);
+		lohuwika_emu_uart_tx(&fixture, 1, 'C', 10, "8N1");
 	} else if (step == 3) {
-		mspice_emu_uart_route(&fixture, 1, 0, -1);
-		mspice_emu_uart_tx(&fixture, 1, 'D', 10, "8N1");
+		lohuwika_emu_uart_route(&fixture, 1, 0, -1);
+		lohuwika_emu_uart_tx(&fixture, 1, 'D', 10, "8N1");
 	}
 }
 #endif
@@ -120,34 +120,34 @@ static void host_quit(void *ctx, int status)
 
 int main(void)
 {
-	const struct mspice_emu_host host = {
+	const struct lohuwika_emu_host host = {
 		NULL, host_now_ps, host_arm, host_read_line, host_write_line, host_quit,
 	};
 	int level = 0;
 
-	mspice_emu_core_init(&host);
-	if (mspice_emu_register(&fixture) != 0)
+	lohuwika_emu_core_init(&host);
+	if (lohuwika_emu_register(&fixture) != 0)
 		return 2; /* not reached: the core ends with EMU016 */
 #ifdef FIXTURE_INPUT
-	if (mspice_emu_input_handler(&fixture, fixture_input, NULL) != 0)
+	if (lohuwika_emu_input_handler(&fixture, fixture_input, NULL) != 0)
 		return 3;
 #endif
 #ifdef FIXTURE_WIFI
-	if (mspice_emu_wifi_rx_handler(&fixture, fixture_wifi, NULL) != 0)
+	if (lohuwika_emu_wifi_rx_handler(&fixture, fixture_wifi, NULL) != 0)
 		return 4;
 #endif
 #ifdef FIXTURE_UART
 	static const unsigned uart1 = 1;
-	mspice_emu_uart_rx_handler(&fixture, 1, fixture_rx, (void *)&uart1);
-	mspice_emu_uart_route(&fixture, 1, (1ull << 3) | (1ull << 46), 46);
+	lohuwika_emu_uart_rx_handler(&fixture, 1, fixture_rx, (void *)&uart1);
+	lohuwika_emu_uart_route(&fixture, 1, (1ull << 3) | (1ull << 46), 46);
 #endif
-	mspice_emu_core_start();
+	lohuwika_emu_core_start();
 	for (;;) {
 		uint64_t edge = now - now % 1000 + 1000;
 		if (deadline <= edge) {
 			now = deadline;
-			deadline = MSPICE_EMU_NEVER;
-			mspice_emu_core_timer();
+			deadline = LOHUWIKA_EMU_NEVER;
+			lohuwika_emu_core_timer();
 		} else {
 			now = edge;
 #if defined(FIXTURE_UART)
@@ -157,14 +157,14 @@ int main(void)
 			/* emu#050: one erase of sector 0x000000 per 1000 ps; at 3000 ps
 			 * also 8 KiB from 0x001000 (sectors 0x001000 and 0x002000). */
 			(void)level;
-			mspice_emu_flash_erase(&fixture, 0, 4096);
+			lohuwika_emu_flash_erase(&fixture, 0, 4096);
 			if (now == 3000)
-				mspice_emu_flash_erase(&fixture, 0x1000, 8192);
+				lohuwika_emu_flash_erase(&fixture, 0x1000, 8192);
 #else
 			level = !level;
-			mspice_emu_pin(&fixture, 2, level);
+			lohuwika_emu_pin(&fixture, 2, level);
 #ifdef FIXTURE_POWER
-			mspice_emu_power(&fixture, "cpu", level ? "active" : "idle",
+			lohuwika_emu_power(&fixture, "cpu", level ? "active" : "idle",
 					 level ? 80000000 : 0, level ? NULL : "waiti");
 #endif
 #endif

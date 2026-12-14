@@ -9,7 +9,7 @@
 - Branch: ticket/007-stm32-renode
 - Merge into: dev
 - Needs: emu#004 (protocol endpoint and child helper merged on dev), emu#002 (hygiene check and `scripts/fetch.sh` merged on dev)
-- Related: MSpice SIL-01, emu#005, emu#006
+- Related: LoHuWiKa SIL-01, emu#005, emu#006
 - Decision: none
 - Version impact: Y
 
@@ -22,7 +22,7 @@ enters the repository or the build.
 ## Requirements
 
 - R1: `list-targets` shows `stm32f4` and `stm32g0` as `available` when Renode
-  is fetched. `mspice-emu serve --target <id> --firmware <elf>` starts Renode
+  is fetched. `lohuwika-emu serve --target <id> --firmware <elf>` starts Renode
   headless as a child process (emu#004) with an endpoint plugin from
   `renode/`. Both chips run on the default internal 16 MHz clock (HSI):
   1 cycle = 62500 ps.

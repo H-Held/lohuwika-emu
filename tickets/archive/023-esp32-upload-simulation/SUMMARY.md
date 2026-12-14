@@ -2,7 +2,7 @@
 
 - Result: done. ESP32-S3 upload simulation: `EN` and strapping pins (R1),
   ROM download mode over the simulated UART0, `serve --serial` (virtual
-  USB-UART bridge, pins `DTR`/`RTS`), `mspice-emu upload` (R2, R3), new
+  USB-UART bridge, pins `DTR`/`RTS`), `lohuwika-emu upload` (R2, R3), new
   firmware boots from the written flash in the same run (R4), example
   `examples/esp32s3-upload/` with and without EN capacitor (R5). `EMU050`
   to `EMU055`.
@@ -14,7 +14,7 @@
 ## Result
 
 - Line protocol `input <ps> <gpio|EN> <0|1>`; ABI header additions
-  `mspice_emu_input_handler`, `mspice_emu_fail`, pseudo pins `EN`, `START`
+  `lohuwika_emu_input_handler`, `lohuwika_emu_fail`, pseudo pins `EN`, `START`
   (ABI stays 1). ABI test host covers them.
 - Patch `0005`: EN low stops both cores, clears SRAM, reports driven pins
   low; EN high latches GPIO0 (bit 3), GPIO46 (bit 2), GPIO45 (bit 5) into
@@ -30,8 +30,8 @@
 
 | When | What | Why |
 |---|---|---|
-| 2026-12-11 | One endpoint: USB-UART bridge inside the `esp32s3` endpoint (`--serial`), DTR/RTS as its output pins, bytes to UART0 internal | two event-sending endpoints need checkpoints or engine lookahead (MSpice#057 not done); in one process host and QEMU run in lockstep, deterministic |
-| 2026-12-11 | No raw esptool mode on the port; only `mspice-emu upload` | esptool times reads in wall-clock seconds; pacing virtual time to the wall clock makes runs unrepeatable. R2 allows esptool or the built-in tool |
+| 2026-12-11 | One endpoint: USB-UART bridge inside the `esp32s3` endpoint (`--serial`), DTR/RTS as its output pins, bytes to UART0 internal | two event-sending endpoints need checkpoints or engine lookahead (LoHuWiKa#057 not done); in one process host and QEMU run in lockstep, deterministic |
+| 2026-12-11 | No raw esptool mode on the port; only `lohuwika-emu upload` | esptool times reads in wall-clock seconds; pacing virtual time to the wall clock makes runs unrepeatable. R2 allows esptool or the built-in tool |
 | 2026-12-11 | Upload host runs in the endpoint; `upload` hands in the image and prints steps; start = start of the `advance` that takes the request | deterministic timing in ps |
 | 2026-12-11 | Host timing = esptool 5.x: control writes 1 ms apart, classic reset 100/50 ms, SYNC every 100 ms for 1000 ms, turnaround 1 ms, timeouts 3 s, erase 40 s/MB, MD5 8 s/MB, block 0x400 | same failure points as the real tool; the sequential DTR/RTS writes are what makes the missing EN capacitor fail (R5) |
 | 2026-12-11 | Image always at offset 0 (merged image), no `--offset` | ticket names only `<bin>`; matches the `--firmware` format |
@@ -44,7 +44,7 @@
 | 2026-12-11 | System timer counters reset in the EN path, not in the device reset | the ROM resets the peripheral and expects time to go on |
 | 2026-12-11 | Codes EMU053 (ROM error, timeout, MD5, end of run), EMU054 (image unreadable), EMU055 (port) | reserved range EMU050-059 |
 | 2026-12-11 | miniz_oxide 0.9.1 (used under MIT) + adler2; own MD5 | zlib stream as esptool sends; MD5 small, RFC 1321 tests |
-| 2026-12-11 | MSpice netlists not run in CI; test engine `Board` models the circuit (ideal switches, EN RC 13.863 ms) | MSpice#057 (`--cosim`) is blocked |
+| 2026-12-11 | LoHuWiKa netlists not run in CI; test engine `Board` models the circuit (ideal switches, EN RC 13.863 ms) | LoHuWiKa#057 (`--cosim`) is blocked |
 | 2026-12-11 | Patch number `0005` | next free; emu#021 may also add patches, second merger renumbers |
 
 ## Rejected approaches
@@ -59,10 +59,10 @@
 | Command | Result (summary line) |
 |---|---|
 | `cargo test --workspace --release --locked -- --skip speed_medium` | all ok, 0 failed |
-| `cargo test --release -p mspice-emu --test esp32 -- upload::` | 14 passed |
-| `cargo test --release -p mspice-emu --test esp32 -- speed_medium --skip upload::` | 14 passed |
-| `cargo test --release -p mspice-emu-bridge --lib upload` | 15 passed |
-| `cargo test --release -p mspice-emu-bridge --test abi` | 5 passed |
+| `cargo test --release -p lohuwika-emu --test esp32 -- upload::` | 14 passed |
+| `cargo test --release -p lohuwika-emu --test esp32 -- speed_medium --skip upload::` | 14 passed |
+| `cargo test --release -p lohuwika-emu-bridge --lib upload` | 15 passed |
+| `cargo test --release -p lohuwika-emu-bridge --test abi` | 5 passed |
 | `sh scripts/build-qemu.sh` (clean, patches 0001-0005) | built |
 | clippy Rust 1.100 `-D warnings` | 0 |
 
@@ -73,7 +73,7 @@
 
 ## Not verified, open points
 
-- Real MSpice run of `examples/esp32s3-upload/*.cir` (needs MSpice#057).
+- Real LoHuWiKa run of `examples/esp32s3-upload/*.cir` (needs LoHuWiKa#057).
 - Overlap: emu#018 changes `Qemu::start`/`target.rs`, emu#021 adds the
   ESP32 classic and patches; expect conflicts in `bridge/src/qemu.rs`,
   `bridge/src/target.rs`, `cli/tests/esp32.rs`, patch numbers.

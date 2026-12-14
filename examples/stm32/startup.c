@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // Own startup code of the STM32 examples (emu#007 R7): vector table with
 // the initial stack and the reset handler, .data copy, .bss clear, main().

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Emulator program as a child process that speaks the line protocol of
-//! `simavr/bridge.c` and `qemu/hooks/mspice_emu_core.h`: commands on stdin,
+//! `simavr/bridge.c` and `qemu/hooks/lohuwika_emu_core.h`: commands on stdin,
 //! answers on stdout, one per line. Shared by the simavr and QEMU targets;
 //! they differ in the time unit on the pipe and in the pin fields.
 //!

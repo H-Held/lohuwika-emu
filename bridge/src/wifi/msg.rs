@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Messages between the `esp_wifi` shim in the firmware and the bridge
-//! (emu#025). Binary, little endian; the QEMU device `mspice-wifi` carries
+//! (emu#025). Binary, little endian; the QEMU device `lohuwika-wifi` carries
 //! them unchanged (line protocol: `wifi <ps> <hex>`). Layout: first byte
 //! the type, then the fields below. Strings: length byte, bytes. The shim
-//! (`examples/components/esp_wifi/mspice_wifi.c`) has the same layout.
+//! (`examples/components/esp_wifi/lohuwika_wifi.c`) has the same layout.
 
 /// Largest message: type, interface, RSSI and an Ethernet frame of 1514
 /// bytes, with room.

@@ -66,7 +66,7 @@ Details per finding: see the report.
 | `cargo deny check` | `advisories ok, bans ok, licenses ok, sources ok` |
 | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` | 304 passed, 0 failed, 4 ignored |
 | `cargo test --workspace --release --locked -- speed_medium` | 72 passed, 56 failed, 9 ignored. Environment: `avr.rs` 26, `stm32.rs` 17, `rtl.rs` 10 fail with `NotFound` (shared `downloads/` holds only the fresh ESP32 builds, no simavr/Renode/RTL). `esp32.rs`: 72 passed, 3 failed: `mem::speed_medium::mem_equals_idf_size` (known local failure, no `esp_idf_size` Python module), `validation_runtime::speed_medium::memory_fill_of_validate` (`EMU011 ... validate.elf not found`, fails on base too), `speed_medium::uart_echo_runs_are_identical` (passes alone on this branch and on base: load flake in the full run) |
-| `cargo test --release -p mspice-emu --test esp32 -- uart_echo_runs_are_identical memory_fill_of_validate` (branch) | 1 passed, 1 failed (`memory_fill_of_validate`, same as base) |
+| `cargo test --release -p lohuwika-emu --test esp32 -- uart_echo_runs_are_identical memory_fill_of_validate` (branch) | 1 passed, 1 failed (`memory_fill_of_validate`, same as base) |
 | speed_slow | not run (see Decisions) |
 
 ## Test changes

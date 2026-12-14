@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Memory of ESP32 and ESP32-S3 firmware (emu#022): static report from
-//! ELF, link map and partition table (`mspice-emu mem`, R3, R5) and the
-//! runtime report from the firmware's `mspice_mem` lines (R4).
+//! ELF, link map and partition table (`lohuwika-emu mem`, R3, R5) and the
+//! runtime report from the firmware's `lohuwika_mem` lines (R4).
 
 mod elf;
 mod layout;
@@ -20,7 +20,7 @@ use crate::module::Module;
 pub use layout::Usage;
 pub use runtime::{MARKER, RunReport, Watch};
 
-/// Files of `mspice-emu mem`. `None`: next to the ELF as ESP-IDF writes
+/// Files of `lohuwika-emu mem`. `None`: next to the ELF as ESP-IDF writes
 /// them (`<name>.map`, `partition_table/partition-table.bin`,
 /// `<name>.bin`).
 #[derive(Debug, Default)]
@@ -276,7 +276,7 @@ mod tests {
     /// optionally `app.bin` of `bin` bytes.
     fn build_dir(name: &str, factory: u32, bin: Option<usize>) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("mspice-emu-mem-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("lohuwika-emu-mem-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("partition_table")).unwrap();
         let elf = elf::build(&[
@@ -493,7 +493,7 @@ mod tests {
         // emu#055: ESP32 ELF with RTC FAST and RTC SLOW regions. Both are
         // known on the ESP32-S3 too, so the overflow rule placed the IRAM
         // and DRAM sections between them (exit 0 before the fix).
-        let dir = std::env::temp_dir().join(format!("mspice-emu-mem-esp32-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-mem-esp32-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("partition_table")).unwrap();
         let elf = elf::build(&[

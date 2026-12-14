@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
-// STM32G0 (STM32G071) for mspice-emu (emu#007), on top of Renode's shipped
+// STM32G0 (STM32G071) for lohuwika-emu (emu#007), on top of Renode's shipped
 // platform (referenced by name, not copied). Changes:
 // - 16 MHz HSI for core, SysTick and timers (R1: 1 cycle = 62500 ps).
 // - TIM2 and TIM3: own model (Stm32Timer.cs, counts ARR + 1 ticks per
@@ -10,7 +10,7 @@
 //   no timer-to-pin routing.
 // - USART1, USART2: own model (Stm32Usart.cs) with line time.
 // - ADC: own model (Stm32Adc.cs) in place of the shipped one, sampled
-//   through mspice-emu.
+//   through lohuwika-emu.
 
 using "platforms/cpus/stm32g0.repl"
 
@@ -26,7 +26,7 @@ timer2: @ none
 timer3: @ none
 adc: @ none
 
-tim2: Timers.MspiceStm32Timer @ sysbus 0x40000000
+tim2: Timers.LoHuWiKaStm32Timer @ sysbus 0x40000000
     frequency: 16000000
     -> nvic@15
     0 -> gpioPortA#00@02 | gpioPortA#05@02 | gpioPortA#15@02
@@ -34,7 +34,7 @@ tim2: Timers.MspiceStm32Timer @ sysbus 0x40000000
     2 -> gpioPortA#02@02 | gpioPortB#10@02
     3 -> gpioPortA#03@02 | gpioPortB#11@02
 
-tim3: Timers.MspiceStm32Timer @ sysbus 0x40000400
+tim3: Timers.LoHuWiKaStm32Timer @ sysbus 0x40000400
     frequency: 16000000
     -> nvic@16
     0 -> gpioPortA#06@01 | gpioPortB#04@01 | gpioPortC#06@01
@@ -42,11 +42,11 @@ tim3: Timers.MspiceStm32Timer @ sysbus 0x40000400
     2 -> gpioPortB#00@01 | gpioPortC#08@01
     3 -> gpioPortB#01@01 | gpioPortC#09@01
 
-adc1: Analog.MspiceStm32G0Adc @ sysbus 0x40012400
+adc1: Analog.LoHuWiKaStm32G0Adc @ sysbus 0x40012400
     -> nvic@12
 
-uart1: UART.MspiceStm32G0Usart @ sysbus 0x40013800
+uart1: UART.LoHuWiKaStm32G0Usart @ sysbus 0x40013800
     -> nvic@27
 
-uart2: UART.MspiceStm32G0Usart @ sysbus 0x40004400
+uart2: UART.LoHuWiKaStm32G0Usart @ sysbus 0x40004400
     -> nvic@28

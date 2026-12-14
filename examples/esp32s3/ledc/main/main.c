@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // ledc (emu#006 R6): LEDC channel 0 on GPIO4 from timer 0: 13 bit, APB
 // 80 MHz, divider 80 MHz / (5000 Hz * 8192) = 1.953125, duty 4096 of 8192.

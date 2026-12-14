@@ -1,4 +1,4 @@
-# 039 - After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware - Eval
+# 039 - After `lohuwika-emu upload` QEMU ends with EMU010 instead of booting the new firmware - Eval
 
 ## Setup
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Protocol tests against MSpice `docs/protocol/DRAFT.md` (protocol 0,
-//! MSpice `dev` 296d788). Examples are copied from the draft verbatim
+//! Protocol tests against LoHuWiKa `docs/protocol/DRAFT.md` (protocol 0,
+//! LoHuWiKa `dev` 296d788). Examples are copied from the draft verbatim
 //! (formatted ones joined to one line).
 
 // clippy.toml covers only test functions, not their helpers.
@@ -14,14 +14,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use client::{Client, Got, STEP};
-use mspice_emu_bridge::protocol::item::{Item, from_cbor, from_json, to_cbor, to_json};
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::item::{Item, from_cbor, from_json, to_cbor, to_json};
+use lohuwika_emu_bridge::protocol::{
     ByeReason, Code, Encoding, Endpoint, Failure, FrameBuffer, MAX_FRAME, MESSAGE_TYPES, Message,
     Mode, PinInfo, ProtocolError, Role, State, TargetInfo, decode, encode,
 };
-use mspice_emu_bridge::session::{self, SessionEnd};
-use mspice_emu_bridge::transport::{ListenSpec, Listener};
-use mspice_emu_bridge::{Script, ScriptedMcu};
+use lohuwika_emu_bridge::session::{self, SessionEnd};
+use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
+use lohuwika_emu_bridge::{Script, ScriptedMcu};
 
 use Role::{Endpoint as P, Engine as E};
 
@@ -30,11 +30,11 @@ const EXAMPLES: &[(Role, &str)] = &[
     // 9.1
     (
         E,
-        r#"{"type": "hello", "role": "engine", "protocol": {"min": 0, "max": 0}, "software": {"name": "mspice", "version": "0.4.0"}, "capabilities": ["pwm", "pulses", "sample", "uart", "checkpoint"], "timeout_ms": 10000}"#,
+        r#"{"type": "hello", "role": "engine", "protocol": {"min": 0, "max": 0}, "software": {"name": "lohuwika", "version": "0.4.0"}, "capabilities": ["pwm", "pulses", "sample", "uart", "checkpoint"], "timeout_ms": 10000}"#,
     ),
     (
         P,
-        r#"{"type": "hello", "role": "endpoint", "protocol": {"min": 0, "max": 0}, "selected": 0, "software": {"name": "mspice-emu", "version": "0.2.0"}, "capabilities": ["pwm", "sample", "uart"], "targets": [{"id": "scripted", "name": "Scripted test microcontroller", "resolution_ps": 62500, "pins": [{"name": "PB5", "modes": ["out"]}, {"name": "PD2", "modes": ["in"]}, {"name": "PC0", "modes": ["adc", "in"]}]}]}"#,
+        r#"{"type": "hello", "role": "endpoint", "protocol": {"min": 0, "max": 0}, "selected": 0, "software": {"name": "lohuwika-emu", "version": "0.2.0"}, "capabilities": ["pwm", "sample", "uart"], "targets": [{"id": "scripted", "name": "Scripted test microcontroller", "resolution_ps": 62500, "pins": [{"name": "PB5", "modes": ["out"]}, {"name": "PD2", "modes": ["in"]}, {"name": "PC0", "modes": ["adc", "in"]}]}]}"#,
     ),
     // 9.2 to 9.13
     (
@@ -84,7 +84,7 @@ const EXAMPLES: &[(Role, &str)] = &[
     // 10.1: every complete valid line.
     (
         E,
-        r#"{"type":"hello","role":"engine","protocol":{"min":0,"max":0},"software":{"name":"mspice","version":"0.4.0"},"capabilities":[],"timeout_ms":10000}"#,
+        r#"{"type":"hello","role":"engine","protocol":{"min":0,"max":0},"software":{"name":"lohuwika","version":"0.4.0"},"capabilities":[],"timeout_ms":10000}"#,
     ),
     (
         P,
@@ -194,7 +194,7 @@ fn roundtrip_all_messages_and_draft_examples() {
     for name in MESSAGE_TYPES {
         assert!(seen.contains(&name), "no example for '{name}'");
     }
-    // Test-Change TC-028-1: 13 -> 14, `power` added by MSpice#097 (emu#028).
+    // Test-Change TC-028-1: 13 -> 14, `power` added by LoHuWiKa#097 (emu#028).
     assert_eq!(MESSAGE_TYPES.len(), 14);
 }
 
@@ -647,7 +647,7 @@ fn edge(t: u64, pin: &str, level: u8) -> Message {
 fn stopped_event(at: u64) -> Message {
     Message::Stopped {
         at,
-        reason: mspice_emu_bridge::protocol::StopReason::Event,
+        reason: lohuwika_emu_bridge::protocol::StopReason::Event,
     }
 }
 
@@ -657,7 +657,7 @@ fn demo_sequence_early_stops_and_horizon() {
         let (spec, handle) = start(encoding);
         let mut client = Client::connect(&spec, encoding);
         let hello = client.hello();
-        assert_eq!(hello.software.0, "mspice-emu");
+        assert_eq!(hello.software.0, "lohuwika-emu");
         // Test-Change TC-028-1: the scripted target offers `power` (emu#028 R1).
         assert_eq!(hello.capabilities, ["power"]);
         client.pinmap("scripted", &["LED", "TX"]);
@@ -681,7 +681,7 @@ fn demo_sequence_early_stops_and_horizon() {
             client.advance(3_000_000).unwrap(),
             [Message::Stopped {
                 at: 3_000_000,
-                reason: mspice_emu_bridge::protocol::StopReason::Horizon
+                reason: lohuwika_emu_bridge::protocol::StopReason::Horizon
             }]
         );
         assert_eq!(client.accepted_time(), 3_000_000);
@@ -1060,7 +1060,7 @@ fn advance_below_accepted_time_changes_nothing() {
         replies,
         [Message::Stopped {
             at: 1_200_000,
-            reason: mspice_emu_bridge::protocol::StopReason::Horizon
+            reason: lohuwika_emu_bridge::protocol::StopReason::Horizon
         }]
     );
     assert_eq!(endpoint.accepted_time(), 1_200_000);
@@ -1105,7 +1105,7 @@ fn input_endpoint() -> Endpoint {
 }
 
 fn protocol_error(
-    result: Result<(Vec<Message>, mspice_emu_bridge::protocol::Outcome), Failure>,
+    result: Result<(Vec<Message>, lohuwika_emu_bridge::protocol::Outcome), Failure>,
 ) -> String {
     match result {
         Err(Failure::Protocol(error)) => error.to_string(),
@@ -1157,7 +1157,7 @@ fn inputs_follow_the_time_rules() {
         replies,
         [Message::Stopped {
             at: 4000,
-            reason: mspice_emu_bridge::protocol::StopReason::Horizon
+            reason: lohuwika_emu_bridge::protocol::StopReason::Horizon
         }]
     );
 }
@@ -1237,7 +1237,7 @@ fn client_checks_rules_itself() {
                 edge(10, "A", 1),
                 Message::Stopped {
                     at: 100,
-                    reason: mspice_emu_bridge::protocol::StopReason::Horizon,
+                    reason: lohuwika_emu_bridge::protocol::StopReason::Horizon,
                 },
             ],
             "rule: 'stopped' at 100 ps reason Horizon with first event Some(10), until 100",
@@ -1263,7 +1263,7 @@ fn bench_info() -> TargetInfo {
     }
 }
 
-fn bench_endpoint(capabilities: &[&str]) -> Result<Endpoint, mspice_emu_bridge::Error> {
+fn bench_endpoint(capabilities: &[&str]) -> Result<Endpoint, lohuwika_emu_bridge::Error> {
     Endpoint::new(
         bench_info(),
         Box::new(ScriptedMcu::new(Script::parse("pin BTN\n").unwrap())),
@@ -1286,7 +1286,7 @@ fn new_rejects_the_checkpoint_capability() {
             "capability 'checkpoint' is offered but the endpoint does not implement it"
         );
     }
-    assert_eq!(mspice_emu_bridge::protocol::NOT_IMPLEMENTED, ["checkpoint"]);
+    assert_eq!(lohuwika_emu_bridge::protocol::NOT_IMPLEMENTED, ["checkpoint"]);
 }
 
 #[test]
@@ -1312,7 +1312,7 @@ fn new_accepts_implemented_capabilities() {
 #[test]
 fn checkpoint_offered_only_by_the_engine_gives_p0009() {
     for adapter_capabilities in [
-        mspice_emu_bridge::Adapter::capabilities(&ScriptedMcu::new(
+        lohuwika_emu_bridge::Adapter::capabilities(&ScriptedMcu::new(
             Script::parse("pin BTN\n").unwrap(),
         )),
         vec!["sample".to_string(), "uart".to_string()],

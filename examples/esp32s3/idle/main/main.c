@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // idle (emu#006 C12, C19): LEDC timer 0 runs like in ledc and GPIO4 is
 // routed to LEDC channel 0, but the channel is never configured or

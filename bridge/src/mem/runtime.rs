@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Runtime memory report (emu#022 R4). Firmware with the `mspice_mem`
-//! component (`examples/components/mspice_mem`, an ESP-IDF idle hook)
+//! Runtime memory report (emu#022 R4). Firmware with the `lohuwika_mem`
+//! component (`examples/components/lohuwika_mem`, an ESP-IDF idle hook)
 //! prints a line on UART0 whenever a value changed:
 //!
-//! `mspice-mem v1 internal_free=<n> internal_min=<n> spiram_cfg=<0|1>
+//! `lohuwika-mem v1 internal_free=<n> internal_min=<n> spiram_cfg=<0|1>
 //! spiram_total=<n> spiram_free=<n> spiram_min=<n> main_stack_min=<n>`
 //!
 //! (one line). Values in bytes; `*_min` are ESP-IDF's high-water marks
@@ -18,7 +18,7 @@ use super::json_string;
 use crate::module::Module;
 
 /// Start of a report line.
-pub const MARKER: &str = "mspice-mem v1 ";
+pub const MARKER: &str = "lohuwika-mem v1 ";
 /// Longest line kept; longer output without a newline is not a report.
 const LINE_MAX: usize = 512;
 
@@ -186,8 +186,8 @@ mod tests {
     use super::*;
     use crate::module::find_module;
 
-    const START: &str = "mspice-mem v1 internal_free=300000 internal_min=299000 spiram_cfg=1 spiram_total=2097152 spiram_free=2090000 spiram_min=2090000 main_stack_min=3000\n";
-    const END: &str = "I (5) x: mspice-mem v1 internal_free=197600 internal_min=196600 spiram_cfg=1 spiram_total=2097152 spiram_free=2090000 spiram_min=1000000 main_stack_min=2500\r\n";
+    const START: &str = "lohuwika-mem v1 internal_free=300000 internal_min=299000 spiram_cfg=1 spiram_total=2097152 spiram_free=2090000 spiram_min=2090000 main_stack_min=3000\n";
+    const END: &str = "I (5) x: lohuwika-mem v1 internal_free=197600 internal_min=196600 spiram_cfg=1 spiram_total=2097152 spiram_free=2090000 spiram_min=1000000 main_stack_min=2500\r\n";
 
     #[test]
     fn reports_first_and_last_line() {
@@ -196,7 +196,7 @@ mod tests {
         for chunk in START.as_bytes().chunks(7) {
             watch.feed(chunk);
         }
-        watch.feed(b"hello\nmspice-mem v1 internal_free=1\n");
+        watch.feed(b"hello\nlohuwika-mem v1 internal_free=1\n");
         watch.feed(END.as_bytes());
         let module = find_module("esp32-s3-wroom-1-n8r2").unwrap();
         let report = watch.report(Some(module));
@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn without_hooks_nothing_is_reported() {
         let mut watch = Watch::default();
-        watch.feed(b"I (300) main: hello\nmspice-mem v1 internal_free=x\n");
+        watch.feed(b"I (300) main: hello\nlohuwika-mem v1 internal_free=x\n");
         // A long line without newline is dropped, no growth.
         watch.feed(&[b'a'; 4096]);
         assert!(watch.line.len() <= LINE_MAX);
@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn psram_missing_is_noted() {
-        let line = "mspice-mem v1 internal_free=300000 internal_min=290000 spiram_cfg=1 spiram_total=0 spiram_free=0 spiram_min=0 main_stack_min=3000\n";
+        let line = "lohuwika-mem v1 internal_free=300000 internal_min=290000 spiram_cfg=1 spiram_total=0 spiram_free=0 spiram_min=0 main_stack_min=3000\n";
         let mut watch = Watch::default();
         watch.feed(line.as_bytes());
         let module = find_module("esp32-s3-wroom-1-n8").unwrap();

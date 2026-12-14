@@ -26,8 +26,8 @@
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release --locked -p mspice-emu --test esp32 -- bank1` (old QEMU build without 0007) | 2 failed: session closed (GPIO22) |
-| `cargo test --release --locked -p mspice-emu --test esp32` | ok. 54 passed |
+| `cargo test --release --locked -p lohuwika-emu --test esp32 -- bank1` (old QEMU build without 0007) | 2 failed: session closed (GPIO22) |
+| `cargo test --release --locked -p lohuwika-emu --test esp32` | ok. 54 passed |
 | `cargo test --workspace --release --locked -- --skip speed_medium` | all ok |
 | `cargo fmt --all --check`, clippy 1.100 in Docker | clean |
 

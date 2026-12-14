@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Wi-Fi on the radio medium (emu#025): station, access point, scan,
 //! handshake, DHCP, NAT, link loss, retries. Pure simulation, no QEMU.
@@ -17,9 +17,9 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::sync::{Arc, Mutex};
 
-use mspice_emu_bridge::radio::{AccessPoint, Channel, HostBridge, Node, RadioConfig};
-use mspice_emu_bridge::wifi::msg::{ApSettings, Command, Event, Iface, ScanRecord};
-use mspice_emu_bridge::wifi::{Output, World, reason};
+use lohuwika_emu_bridge::radio::{AccessPoint, Channel, HostBridge, Node, RadioConfig};
+use lohuwika_emu_bridge::wifi::msg::{ApSettings, Command, Event, Iface, ScanRecord};
+use lohuwika_emu_bridge::wifi::{Output, World, reason};
 
 const MS: u64 = 1_000_000_000;
 const STA_MAC: [u8; 6] = [0x24, 0x0a, 0xc4, 0, 0, 1];
@@ -449,7 +449,7 @@ fn wrong_psk_gives_reason_15_and_no_emulator_error() {
 #[test]
 fn unknown_ssid_and_out_of_range_ap_give_no_ap_found() {
     let mut cfg = config(&[("esp", 0.0)]);
-    cfg.walls.push(mspice_emu_bridge::radio::Wall {
+    cfg.walls.push(lohuwika_emu_bridge::radio::Wall {
         from: [50.0, -10.0],
         to: [50.0, 10.0],
         loss_db: 80.0,
@@ -1163,8 +1163,8 @@ fn access_point_config_errors_name_the_line() {
 
 #[test]
 fn radio_start_options_are_checked_before_qemu_starts() {
-    use mspice_emu_bridge::{StartOptions, start_with};
-    let dir = std::env::temp_dir().join(format!("mspice-emu-wifi-{}", std::process::id()));
+    use lohuwika_emu_bridge::{StartOptions, start_with};
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-wifi-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = |name: &str, text: &str| {
         let path = dir.join(name);
@@ -1241,14 +1241,14 @@ fn docs_and_example_configs_parse() {
     assert_eq!(aps.len(), 1);
     assert_eq!(
         (aps[0].id.as_str(), aps[0].ssid.as_str(), aps[0].address),
-        ("ap1", "mspice-lab", [192, 168, 4, 1])
+        ("ap1", "lohuwika-lab", [192, 168, 4, 1])
     );
     let example =
         std::fs::read_to_string(root.join("examples/esp32s3-wifi-http/cosim.toml")).unwrap();
     let aps = AccessPoint::parse(&example).unwrap();
     assert_eq!(
         (aps[0].ssid.as_str(), aps[0].psk.as_str()),
-        ("mspice-lab", "emulated-psk")
+        ("lohuwika-lab", "emulated-psk")
     );
     let config = RadioConfig::parse(&example).unwrap().unwrap();
     assert_eq!(config.nodes[0].id, "board");

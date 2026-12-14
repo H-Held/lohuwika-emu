@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! `[radio]` section of the co-simulation file (TOML). Own reader for a
 //! TOML subset, std only: one value per line; strings, numbers, booleans,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Wi-Fi (emu#025) through `mspice-emu serve --radio`: the example
+//! Wi-Fi (emu#025) through `lohuwika-emu serve --radio`: the example
 //! `examples/esp32s3-wifi-http/` (esp_wifi shim of
 //! `examples/components/esp_wifi/`) built for ESP32-S3 and ESP32 joins the
 //! simulated access point, gets an address by DHCP and fetches a page from
@@ -56,7 +56,7 @@ mod speed_medium {
     use super::super::client::Client;
     use super::super::root;
     use super::*;
-    use mspice_emu_bridge::protocol::{Encoding, Message};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
     const MS: u64 = 1_000_000_000;
     const S: u64 = 1_000 * MS;
@@ -111,7 +111,7 @@ mod speed_medium {
             &path,
             format!(
                 "[[radio.node]]\nid = \"board\"\nposition = [{distance}, 0, 1]\n\
-                 [[radio.ap]]\nssid = \"mspice-lab\"\npsk = \"{psk}\"\nchannel = 6\n\
+                 [[radio.ap]]\nssid = \"lohuwika-lab\"\npsk = \"{psk}\"\nchannel = 6\n\
                  position = [0, 0, 1]\nbridge = \"nat\"\n"
             ),
         )

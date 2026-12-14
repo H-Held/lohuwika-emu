@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // Own register definitions of the STM32 examples (emu#007 R7), written from
 // the reference manuals: RM0090 (STM32F405/407, build with -DSTM32F4) and
@@ -11,8 +11,8 @@
 //   PA0  ADC channel 0 (adc)     PA2  USART2 TX, PA3 USART2 RX
 // Clock: HSI 16 MHz after reset, no PLL.
 
-#ifndef MSPICE_STM32_REGS_H
-#define MSPICE_STM32_REGS_H
+#ifndef LOHUWIKA_STM32_REGS_H
+#define LOHUWIKA_STM32_REGS_H
 
 #include <stdint.h>
 

@@ -43,5 +43,5 @@ too early or too late for the firmware's receiver.
 
 ## Decisions and assumptions
 
-- 2026-12-11: format grammar as in MSpice `docs/protocol/DRAFT.md` (assumed:
+- 2026-12-11: format grammar as in LoHuWiKa `docs/protocol/DRAFT.md` (assumed:
   data bits 5 to 9, parity N/E/O, stop 1 or 2).

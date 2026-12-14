@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
-// mspice-emu-simavr: runs ATmega328P firmware in simavr for mspice-emu.
+// lohuwika-emu-simavr: runs ATmega328P firmware in simavr for lohuwika-emu.
 //
-// Usage: mspice-emu-simavr <firmware.hex|firmware.elf>
+// Usage: lohuwika-emu-simavr <firmware.hex|firmware.elf>
 //
-// mspice-emu starts this program as a child process. The protocol endpoint
-// (framing, encodings, states, timeouts) stays in mspice-emu; this program
+// lohuwika-emu starts this program as a child process. The protocol endpoint
+// (framing, encodings, states, timeouts) stays in lohuwika-emu; this program
 // gets the protocol messages that concern the emulator as text lines on
 // stdin and answers on stdout. All times are CPU cycles (16 MHz, 1 cycle =
-// 62500 ps); mspice-emu converts them.
+// 62500 ps); lohuwika-emu converts them.
 //
 //   stdin                         meaning
 //   adc <channel>...              ADC channels with a mapped node (once)
@@ -683,7 +683,7 @@ static void run(uint64_t until)
 int main(int argc, char **argv)
 {
 	if (argc != 2) {
-		fprintf(stderr, "usage: mspice-emu-simavr <firmware.hex|firmware.elf>\n");
+		fprintf(stderr, "usage: lohuwika-emu-simavr <firmware.hex|firmware.elf>\n");
 		return 2;
 	}
 	firmware_path = argv[1];

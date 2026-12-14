@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // Power states (emu#028): power-down until INT0 (PD2 low), PB5 high, idle
 // until Timer1 compare (1 ms), PB5 low, then power-down with interrupts
-// off for good. mspice-emu reports `cpu` `active` -> `power_down` ->
+// off for good. lohuwika-emu reports `cpu` `active` -> `power_down` ->
 // `active` -> `idle` -> `active` -> `power_down`.
 
 #include <avr/interrupt.h>

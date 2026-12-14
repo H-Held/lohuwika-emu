@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Usage: sh scripts/fetch-verilator.sh    (from the repository root, Linux or WSL)
 #
@@ -8,7 +8,7 @@
 # release (LGPL-3.0-only OR Artistic-2.0) with pinned SHA-256 through
 # scripts/fetch.sh into downloads/verilator/, then builds and installs it
 # into downloads/verilator/install/ (bin/verilator). An install of the
-# pinned archive is kept (stamp file .mspice-sha256).
+# pinned archive is kept (stamp file .lohuwika-sha256).
 # Needs: the tools of scripts/fetch.sh, tar, gzip, make, a C++ compiler
 # (g++ or clang++), autoconf, flex with its header FlexLexer.h (Debian and
 # Ubuntu: package libfl-dev), bison, perl, python3. No man pages are built
@@ -29,7 +29,7 @@ SHA=18658731b46922ef660bcb650be0aa503d751e5c17eb9d4644fdfabb11835198
 d=downloads/verilator
 sh scripts/fetch.sh "$URL" "$SHA" "$d/verilator-5.054.tar.gz" || exit 1
 
-if [ "$(cat "$d/install/.mspice-sha256" 2>/dev/null)" = "$SHA" ]; then
+if [ "$(cat "$d/install/.lohuwika-sha256" 2>/dev/null)" = "$SHA" ]; then
     printf 'fetch-verilator: %s/install already built\n' "$d"
     exit 0
 fi
@@ -48,7 +48,7 @@ if printf '#include <FlexLexer.h>\nint yyFlexLexer::yyread(char *b, size_t n) { 
     "$cxx" -fsyntax-only -x c++ - 2>/dev/null; then
     cat >>"$d/verilator-5.054/src/V3ParseLex.cpp" <<'PATCH'
 
-// mspice (scripts/fetch-verilator.sh): flex 2.7 declares yyread().
+// lohuwika (scripts/fetch-verilator.sh): flex 2.7 declares yyread().
 int V3LexerBase::yyread(char* buf, size_t max_size) {
     return LexerInput(buf, static_cast<int>(max_size));
 }
@@ -65,5 +65,5 @@ fi
     tail -n 40 "$log" >&2
     fail "FETCH005: Verilator build failed, see $d/build.log"
 }
-printf '%s\n' "$SHA" >"$d/install/.mspice-sha256"
+printf '%s\n' "$SHA" >"$d/install/.lohuwika-sha256"
 printf 'fetch-verilator: %s/install/bin/verilator built\n' "$d"

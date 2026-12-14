@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! One endpoint session over one connection, with the timeouts of DRAFT.md
 //! section 3.3. Every read has a deadline while a message is due; nothing

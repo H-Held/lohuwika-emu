@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#044 on the `esp32` target: writes to the bits of GPIOs the ESP32 does
 //! not have (GPIO24, GPIO28 to GPIO31) give no `edge` and do not end the
@@ -16,7 +16,7 @@ mod speed_medium {
 
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
-    use mspice_emu_bridge::protocol::{Encoding, Message};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright 2026 The MSpice Authors */
+/* Copyright 2026 The LoHuWiKa Authors */
 
 /*
- * Wi-Fi example (emu#025): joins the simulated access point "mspice-lab"
+ * Wi-Fi example (emu#025): joins the simulated access point "lohuwika-lab"
  * (WPA2-PSK) of examples/esp32s3-wifi-http/cosim.toml, gets an address by
  * DHCP, fetches http://192.168.4.1:18080/hello (the access point's NAT
  * sends it to port 18080 of the host) and prints the body on UART0.
@@ -24,7 +24,7 @@
 #include "freertos/event_groups.h"
 #include "nvs_flash.h"
 
-#define SSID "mspice-lab"
+#define SSID "lohuwika-lab"
 #define PASSWORD "emulated-psk"
 #define URL "http://192.168.4.1:18080/hello"
 #define RETRIES 3

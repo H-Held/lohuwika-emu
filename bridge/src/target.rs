@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::path::{Path, PathBuf};
 
@@ -24,7 +24,7 @@ pub struct StartOptions {
     /// `rtl_verilator`: clock frequency in Hz.
     pub clock_hz: Option<u64>,
     /// `esp32s3`: port of the virtual USB-UART bridge (pins `DTR`, `RTS`,
-    /// `mspice-emu upload`, emu#023). Set to non-blocking by the target.
+    /// `lohuwika-emu upload`, emu#023). Set to non-blocking by the target.
     pub serial: Option<std::sync::Arc<std::net::TcpListener>>,
     /// `esp32`, `esp32s3`: module variant with flash and PSRAM size
     /// (emu#022). Other targets refuse a module (`EMU042`).

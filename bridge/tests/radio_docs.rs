@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! `docs/radio.md` and the trace schema (emu#024 R5, R6): the example config
 //! parses, trace lines match the schema, links are valid.
@@ -12,8 +12,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use mspice_emu_bridge::protocol::item::{Item, from_json};
-use mspice_emu_bridge::radio::{Channel, Medium, RadioConfig};
+use lohuwika_emu_bridge::protocol::item::{Item, from_json};
+use lohuwika_emu_bridge::radio::{Channel, Medium, RadioConfig};
 
 fn docs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs")
@@ -25,7 +25,7 @@ fn read(name: &str) -> String {
 
 /// File in the temp folder, unique per test process.
 fn temp_file(name: &str, text: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("mspice-emu-radio-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("lohuwika-emu-radio-{}-{name}", std::process::id()));
     fs::write(&path, text).unwrap();
     path
 }
@@ -69,7 +69,7 @@ fn load_reads_a_file() {
 
 #[test]
 fn load_of_a_missing_file_fails() {
-    let path = std::env::temp_dir().join("mspice-emu-radio-missing.toml");
+    let path = std::env::temp_dir().join("lohuwika-emu-radio-missing.toml");
     let error = RadioConfig::load(&path).unwrap_err();
     let reason = fs::read_to_string(&path).unwrap_err().to_string();
     assert_eq!(

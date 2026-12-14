@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Used bytes per memory type (emu#022 R3) with the accounting of
 //! esp-idf-size 2.4.0 (`idf.py size`): linker regions are split into the

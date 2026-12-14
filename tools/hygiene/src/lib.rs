@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Licence hygiene check of the mspice-emu repository: no binaries, no large
+//! Licence hygiene check of the lohuwika-emu repository: no binaries, no large
 //! files, no vendor SDKs, no forbidden licence markers, SPDX headers per
 //! folder, simavr (GPL-3.0) separated, downloads only through `fetch.sh`.
 //! Standard library only.

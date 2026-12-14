@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 name: rust
 
 on:
@@ -63,7 +63,7 @@ jobs:
         run: |
           cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow
           if [ -f cli/tests/avr.rs ]; then
-            cargo test --release --locked -p mspice-emu --test avr -- speed_medium
+            cargo test --release --locked -p lohuwika-emu --test avr -- speed_medium
           fi
 
   emulators:
@@ -146,7 +146,7 @@ jobs:
             echo "no emulator test files on this branch"
             exit 0
           fi
-          cargo test --release --locked -p mspice-emu "$@" -- speed_medium speed_slow
+          cargo test --release --locked -p lohuwika-emu "$@" -- speed_medium speed_slow
 
   deny:
     name: Dependencies and licences

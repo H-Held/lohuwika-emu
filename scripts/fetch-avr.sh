@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Usage: sh scripts/fetch-avr.sh    (from the repository root, Linux or WSL)
 #
@@ -9,7 +9,7 @@
 #   - simavr 1.7 source (GPL-3.0-or-later)
 #   - avr-gcc 15.2.0 toolchain with binutils and avr-libc (x64 Linux build)
 # then builds libsimavr and the bridge program
-#   downloads/simavr/mspice-emu-simavr  (from simavr/bridge.c)
+#   downloads/simavr/lohuwika-emu-simavr  (from simavr/bridge.c)
 # Needs: the tools of scripts/fetch.sh, tar, bzip2, make, a C compiler (cc), libelf with headers
 # (Debian/Ubuntu: libelf-dev, Arch: libelf).
 
@@ -49,6 +49,6 @@ lib=$(ls "$src"/obj-*/libsimavr.a 2>/dev/null | head -n 1)
 
 mkdir -p downloads/simavr
 "$cc" -O2 -std=gnu99 -Wall -Wextra -I"$src/sim" -I"$src" simavr/bridge.c "$lib" -lelf \
-    -o downloads/simavr/mspice-emu-simavr \
+    -o downloads/simavr/lohuwika-emu-simavr \
     || fail "FETCH005: bridge build failed (libelf headers installed?)"
-printf 'fetch-avr: downloads/simavr/mspice-emu-simavr built\n'
+printf 'fetch-avr: downloads/simavr/lohuwika-emu-simavr built\n'

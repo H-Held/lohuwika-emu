@@ -2,7 +2,7 @@
 
 ## Setup
 
-`cargo test --release --locked -p mspice-emu-bridge --lib mem::runtime`
+`cargo test --release --locked -p lohuwika-emu-bridge --lib mem::runtime`
 
 ## Checks
 

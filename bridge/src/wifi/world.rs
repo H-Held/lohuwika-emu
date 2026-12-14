@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Wi-Fi on the radio medium (emu#025): one discrete event simulation of
 //! the 802.11 MAC of every node. Emulator nodes act on firmware commands

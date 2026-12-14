@@ -1,6 +1,6 @@
 # 024 - Summary
 
-- Result: done. Library `mspice_emu_bridge::radio` (`bridge/src/radio/`):
+- Result: done. Library `lohuwika_emu_bridge::radio` (`bridge/src/radio/`):
   `[radio]` config reader, channels, path loss, walls, SINR collisions and
   interference, router and microwave interferers, seeded loss, delivery by
   node horizon, JSON-lines trace. Docs `docs/radio.md`, schema
@@ -50,5 +50,5 @@ None (new tests only).
 
 ## Open points
 
-- MSpice#057 reads the same cosim file: it must skip `[radio]` tables.
+- LoHuWiKa#057 reads the same cosim file: it must skip `[radio]` tables.
 - Connection of emulator processes to the medium (process or socket): 025.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#040 on the `esp32s3` target: UART pins through the GPIO matrix.
 //! Module of `esp32.rs` (CI job `emulators`). Firmware
@@ -12,7 +12,7 @@ mod speed_medium {
 
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
-    use mspice_emu_bridge::protocol::{Encoding, Message, Uart};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message, Uart};
 
     const MS: u64 = 1_000_000_000;
     const CHUNK: u64 = 20 * MS;

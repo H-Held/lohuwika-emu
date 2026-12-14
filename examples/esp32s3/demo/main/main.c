@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // demo (emu#020 R1): firmware of the product example.
 // - GPIO2 toggles every 1 ms (periodic esp_timer, ISR dispatch, as `blink`).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Target `atmega328p`: the bridge program `mspice-emu-simavr` (simavr,
+//! Target `atmega328p`: the bridge program `lohuwika-emu-simavr` (simavr,
 //! GPL-3.0-or-later, built by `scripts/fetch-avr.sh`) runs as a child
 //! process. This side keeps the protocol; the child gets the emulator part
 //! as text lines (see `simavr/bridge.c`, [`crate::line_child`]). Times on
@@ -14,7 +14,7 @@ use crate::line_child::{LineChild, Wire};
 use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// Bridge program, relative to the repository root (working folder).
-pub const PROGRAM: &str = "downloads/simavr/mspice-emu-simavr";
+pub const PROGRAM: &str = "downloads/simavr/lohuwika-emu-simavr";
 /// One CPU cycle at 16 MHz.
 pub const CYCLE_PS: u64 = 62_500;
 /// CPU clock in Hz.

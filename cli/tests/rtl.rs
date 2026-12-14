@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Target `rtl_verilator` (emu#008) through `mspice-emu serve`: Verilog
+//! Target `rtl_verilator` (emu#008) through `lohuwika-emu serve`: Verilog
 //! design plus pins file, verilated with the driver `fpga/driver.cpp`,
 //! protocol. Needs `sh scripts/fetch-verilator.sh`; without it the tests
 //! fail with the `EMU008` text (R8), they are not skipped. Windows: the
@@ -28,7 +28,7 @@ fn root() -> PathBuf {
 /// Empty folder for one test.
 #[cfg(target_os = "linux")]
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -125,7 +125,7 @@ mod linux {
         assert_eq!(code, Some(2));
         assert_eq!(
             stderr,
-            "error EMU006: invalid value 'fast' for '--clock-hz'; see 'mspice-emu --help'\n"
+            "error EMU006: invalid value 'fast' for '--clock-hz'; see 'lohuwika-emu --help'\n"
         );
     }
 
@@ -178,7 +178,7 @@ mod linux {
 
         use super::super::client::{Client, Got, STEP};
         use super::*;
-        use mspice_emu_bridge::protocol::{Encoding, Message, StopReason};
+        use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason};
 
         /// Half period at 50 MHz.
         const HALF: u64 = 10_000;
@@ -318,7 +318,7 @@ mod linux {
         #[test]
         fn serve_starts_and_stops_the_driver() {
             // C1, C3, C5
-            let output = std::process::Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
                 .current_dir(root())
                 .arg("list-targets")
                 .output()

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
-# mspice-emu (emu#039): the flash cache of the ESP32-S3 after an upload.
+# lohuwika-emu (emu#039): the flash cache of the ESP32-S3 after an upload.
 # A page mapped into the cache's flash mirror is written by
 # address_space_write instead of its RAM pointer, so QEMU drops the code it
 # translated from the page's old content. Before, the firmware booted from
@@ -16,7 +16,7 @@
              if (e.type == ESP32S3_MMU_TYPE_FLASH && s->flash_blk != NULL) {
 -                uint8_t* cache_data = ((uint8_t*) memory_region_get_ram_ptr(&s->flash_mr)) + physical_address;
 +                /*
-+                 * mspice-emu (emu#039): the page goes into the mirror by
++                 * lohuwika-emu (emu#039): the page goes into the mirror by
 +                 * address_space_write, not by its RAM pointer, so QEMU drops
 +                 * code it translated from the page's old content. After an
 +                 * upload (flash written, chip reset) the old firmware's

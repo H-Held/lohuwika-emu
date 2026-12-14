@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 mod common;
 
@@ -27,19 +27,19 @@ fn usage_errors_exit_2() {
     let cases: [(&[&str], String); 6] = [
         (
             &[],
-            "missing command; see 'mspice-emu-hygiene --help'".to_string(),
+            "missing command; see 'lohuwika-emu-hygiene --help'".to_string(),
         ),
         (
             &["check"],
-            "missing directory; see 'mspice-emu-hygiene --help'".to_string(),
+            "missing directory; see 'lohuwika-emu-hygiene --help'".to_string(),
         ),
         (
             &["scan", "."],
-            "unknown command 'scan'; see 'mspice-emu-hygiene --help'".to_string(),
+            "unknown command 'scan'; see 'lohuwika-emu-hygiene --help'".to_string(),
         ),
         (
             &["check", ".", "x"],
-            "unexpected argument 'x'; see 'mspice-emu-hygiene --help'".to_string(),
+            "unexpected argument 'x'; see 'lohuwika-emu-hygiene --help'".to_string(),
         ),
         (
             &["check", none_arg],
@@ -68,7 +68,7 @@ fn help_and_clean_directories() {
     assert!(
         String::from_utf8(output.stdout)
             .unwrap()
-            .starts_with("Usage: mspice-emu-hygiene check <dir>\n")
+            .starts_with("Usage: lohuwika-emu-hygiene check <dir>\n")
     );
     assert_eq!(output.status.code(), Some(0));
     // `-h` is the same as `--help` (emu#011).

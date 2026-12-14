@@ -53,4 +53,4 @@ of `send` calls.
 ## Decisions and assumptions
 
 - 2026-12-11: found by cleanup 029 (review of emu#024), reproduced with a
-  scratch program against `mspice_emu_bridge::radio` on `dev` (`41458e9`).
+  scratch program against `lohuwika_emu_bridge::radio` on `dev` (`41458e9`).

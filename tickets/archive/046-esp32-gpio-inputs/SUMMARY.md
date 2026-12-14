@@ -19,7 +19,7 @@
 | 2026-12-14 | Bridge sends `input <ps> <gpio> <level>` for every GPIO; ESP32-S3 handler of 0005 passes levels on; ESP32 machine gets its own input handler (GPIO only) | Core and protocol unchanged; one handler per machine. 048 (ESP32 EN/strapping) extends the ESP32 handler. |
 | 2026-12-14 | Interrupt line = PRO or APP CPU bits set (one source `ETS_GPIO_INTR_SOURCE`) | QEMU's interrupt matrix has one line per source for both cores. |
 | 2026-12-14 | `Chip::strapping` kept as reference data (`cfg_attr(not(test), allow(dead_code))`) | Only tests read it now; 048 needs it for the ESP32. |
-| 2026-12-14 | New example `examples/<chip>/gpio_in`, shared component `examples/components/mspice_gpio_in` | `validate` is shared by other tickets; own small firmware keeps them apart. |
+| 2026-12-14 | New example `examples/<chip>/gpio_in`, shared component `examples/components/lohuwika_gpio_in` | `validate` is shared by other tickets; own small firmware keeps them apart. |
 
 ## Checks (no eval.md; own)
 
@@ -37,8 +37,8 @@
 | Command | Result |
 |---|---|
 | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` | all ok: 304 passed, 0 failed, 3 ignored (gap 047, 048, 049) |
-| `cargo test --release --locked -p mspice-emu --test esp32 -- speed_medium` | `FAILED. 78 passed; 1 failed; 9 ignored`; failed only `mem::speed_medium::mem_equals_idf_size` (local: no `esp_idf_size` module, known) |
-| `cargo test --release --locked -p mspice-emu --test esp32 -- gpio_in` | `ok. 4 passed` (about 10 s each: `speed_medium`) |
+| `cargo test --release --locked -p lohuwika-emu --test esp32 -- speed_medium` | `FAILED. 78 passed; 1 failed; 9 ignored`; failed only `mem::speed_medium::mem_equals_idf_size` (local: no `esp_idf_size` module, known) |
+| `cargo test --release --locked -p lohuwika-emu --test esp32 -- gpio_in` | `ok. 4 passed` (about 10 s each: `speed_medium`) |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo fmt --check` | clean |
 | 020 check (temp merge of `origin/ticket/020-esp32s3-demo`, ignores and `gap_046_gpio4_has_no_input_mode` removed, demo rebuilt) | `demo` 3 passed, after a fix of 020's test helper (see open points) |
 

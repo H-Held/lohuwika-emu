@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Endpoint side of the session rules (DRAFT.md sections 5 to 8), without
 //! I/O. A rejected message changes nothing.
@@ -440,7 +440,7 @@ impl Endpoint {
         let reply = Hello {
             role: Role::Endpoint,
             protocol: (u64::from(PROTOCOL_MIN), u64::from(PROTOCOL_MAX)),
-            software: ("mspice-emu".to_string(), EMU_VERSION.to_string()),
+            software: ("lohuwika-emu".to_string(), EMU_VERSION.to_string()),
             capabilities: self.offered.clone(),
             timeout_ms: None,
             selected: Some(high),

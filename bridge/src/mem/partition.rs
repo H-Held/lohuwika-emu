@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Binary ESP-IDF partition table (`partition_table/partition-table.bin`,
 //! emu#022 R3, R5): 32-byte entries, magic `AA 50`, then an MD5 entry

@@ -1,6 +1,6 @@
 # 002 - Summary
 
-- Result: done. `mspice-emu-hygiene check <dir>` (crate `tools/hygiene`, std
+- Result: done. `lohuwika-emu-hygiene check <dir>` (crate `tools/hygiene`, std
   only) with HYG000 to HYG009; `tools/hygiene/tests/repo.rs` runs it on the
   repository in every `cargo test`. `scripts/fetch.sh` and `scripts/fetch.ps1`
   with pinned SHA-256 into `downloads/` (ignored). `THIRD_PARTY.md` has the
@@ -22,7 +22,7 @@
 | 2026-12-07 | SPDX value = rest of the line, without trailing `*/` or `-->` | C comments |
 | 2026-12-07 | simavr dependency in `Cargo.toml`: key `simavr`, `simavr-*`, `simavr_*`, also `[...dependencies.simavr]` | catches `-sys` crates |
 | 2026-12-07 | HYG008: whole words `curl`, `wget`, `Invoke-WebRequest`, case-insensitive | no hit on words like `curly` |
-| 2026-12-07 | Extra usage texts: `missing directory`, `unknown command '<x>'`, `unexpected argument '<x>'`, all with `; see 'mspice-emu-hygiene --help'`; a file as `<dir>` gives `directory '<dir>' not found` | rd names only two texts |
+| 2026-12-07 | Extra usage texts: `missing directory`, `unknown command '<x>'`, `unexpected argument '<x>'`, all with `; see 'lohuwika-emu-hygiene --help'`; a file as `<dir>` gives `directory '<dir>' not found` | rd names only two texts |
 | 2026-12-07 | Findings: stdout empty, stderr only finding lines; per file path findings first, then line order | C4 says "stderr has exactly" |
 | 2026-12-07 | `fetch.sh` prints `fetch: <dest> downloaded` on success; writes `<dest>.part` first; also rejects `./` components and an absolute path | rd names only the "already present" text |
 | 2026-12-07 | Hygiene sources and tests build forbidden patterns from parts (`concat!`) | the repository checks itself |
@@ -39,9 +39,9 @@
 | `cargo fmt --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0 |
 | `cargo deny check` (0.22.2) | `advisories ok, bans ok, licenses ok, sources ok` |
 | `cargo tree --locked` | only the 3 own crates, no third-party crate |
-| `target/release/mspice-emu-hygiene check .` | `hygiene: ok (84 files)` |
+| `target/release/lohuwika-emu-hygiene check .` | `hygiene: ok (84 files)` |
 | C1 to C16, C18 to C24 | covered by `tests/check.rs`, `tests/fetch.rs`, `tests/repo.rs` with the exact texts of `eval.md` |
-| C25: temp copy with `rom.bin`, `cargo test -p mspice-emu-hygiene --release --locked --test repo` | FAILED as expected, output `error HYG001: rom.bin: binary or archive file type '.bin' is not allowed; download it with scripts/fetch.sh instead` |
+| C25: temp copy with `rom.bin`, `cargo test -p lohuwika-emu-hygiene --release --locked --test repo` | FAILED as expected, output `error HYG001: rom.bin: binary or archive file type '.bin' is not allowed; download it with scripts/fetch.sh instead` |
 | C27: temp copy, expected text of `file_size_hyg002` changed | that test fails on its assertion |
 
 ## Test changes

@@ -1,7 +1,7 @@
 # Power states (`power`)
 
 emu#028: endpoints report power state changes of the emulated
-microcontroller as the protocol message `power` (MSpice
+microcontroller as the protocol message `power` (LoHuWiKa
 `docs/protocol/DRAFT.md` 9.14). Only when the engine agreed the capability
 `power` in `hello`; otherwise no `power` message is sent and a change does
 not stop a run.

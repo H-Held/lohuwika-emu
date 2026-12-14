@@ -15,7 +15,7 @@
 
 ## Goal
 
-`mspice-emu mem` reads a user link map (`--map <file>`). A `MEMORY` region
+`lohuwika-emu mem` reads a user link map (`--map <file>`). A `MEMORY` region
 that starts outside every memory type of the chip and ends at the end of a
 known region makes `split_regions` in `bridge/src/mem/layout.rs` loop
 forever: the `else` branch ("zero size reservation") pushes a split but

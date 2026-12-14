@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Targets `stm32f4` and `stm32g0` (emu#007) through `mspice-emu serve`:
+//! Targets `stm32f4` and `stm32g0` (emu#007) through `lohuwika-emu serve`:
 //! Renode with the platform files, models and endpoint of `renode/`, the
 //! example firmware of `examples/stm32/`, protocol. Needs
 //! `sh scripts/fetch-stm32.sh` and `sh scripts/build-examples-stm32.sh`;
@@ -37,7 +37,7 @@ fn root() -> PathBuf {
 
 /// Empty folder for one test.
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -145,7 +145,7 @@ fn invalid_firmware_is_emu019() {
 fn list_targets_status_follows_the_fetch() {
     let dir = temp_dir("stm32-list");
     let status = |dir: &Path| {
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(dir)
             .arg("list-targets")
             .output()
@@ -183,7 +183,7 @@ mod speed_medium {
 
     use super::client::{Client, Got, STEP};
     use super::*;
-    use mspice_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;
@@ -398,7 +398,7 @@ mod speed_medium {
     fn serve_starts_and_stops_renode() {
         let _renode = renode_slot();
         // C1, C11
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(root())
             .arg("list-targets")
             .output()

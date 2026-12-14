@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Draft co-simulation protocol, version 0 (MSpice `docs/protocol/DRAFT.md`).
+//! Draft co-simulation protocol, version 0 (LoHuWiKa `docs/protocol/DRAFT.md`).
 //! The draft wins on every conflict with this code.
 
 mod endpoint;

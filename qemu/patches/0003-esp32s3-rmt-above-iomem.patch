@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
-# mspice-emu (emu#006 R9): the unimplemented RMT device is mapped above the
+# lohuwika-emu (emu#006 R9): the unimplemented RMT device is mapped above the
 # catch-all esp32s3.iomem, so writes reach the EMU017 hook. Before, it lay
 # at priority -1000 below the catch-all and never saw an access.
 # Applies after 0001 to Espressif QEMU esp-develop-9.2.2-20261109.
@@ -12,7 +12,7 @@
  }
  
 +/*
-+ * mspice-emu (emu#006 R9): create_unimplemented_device() maps at priority
++ * lohuwika-emu (emu#006 R9): create_unimplemented_device() maps at priority
 + * -1000, below the catch-all esp32s3.iomem (priority 0), so the device never
 + * sees an access and cannot report EMU017. Peripherals that firmware uses
 + * on purpose (RMT) are mapped above the catch-all. IO_MUX stays below: every

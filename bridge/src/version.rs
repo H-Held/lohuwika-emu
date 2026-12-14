@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Version numbers for compatibility checks. One source for the CLI and the
 //! protocol `hello`.
 
-/// Version of mspice-emu (all crates share the workspace version).
+/// Version of lohuwika-emu (all crates share the workspace version).
 pub const EMU_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Lowest co-simulation protocol version supported. Protocol version 0 is the
-/// draft in MSpice `docs/protocol/DRAFT.md`.
+/// draft in LoHuWiKa `docs/protocol/DRAFT.md`.
 pub const PROTOCOL_MIN: u32 = 0;
 
 /// Highest co-simulation protocol version supported.
@@ -21,16 +21,16 @@ const _: () = assert!(
     "PROTOCOL_MIN must not be greater than PROTOCOL_MAX"
 );
 
-/// One line of JSON for `mspice-emu --version --json`, without newline. Key
+/// One line of JSON for `lohuwika-emu --version --json`, without newline. Key
 /// order is fixed: `name`, `version`, `protocol` (`min`, `max`).
 ///
 /// ```
-/// let json = mspice_emu_bridge::version_json();
-/// assert!(json.starts_with(r#"{"name":"mspice-emu","version":""#));
+/// let json = lohuwika_emu_bridge::version_json();
+/// assert!(json.starts_with(r#"{"name":"lohuwika-emu","version":""#));
 /// ```
 pub fn version_json() -> String {
     format!(
-        r#"{{"name":"mspice-emu","version":"{EMU_VERSION}","protocol":{{"min":{PROTOCOL_MIN},"max":{PROTOCOL_MAX}}}}}"#
+        r#"{{"name":"lohuwika-emu","version":"{EMU_VERSION}","protocol":{{"min":{PROTOCOL_MIN},"max":{PROTOCOL_MAX}}}}}"#
     )
 }
 

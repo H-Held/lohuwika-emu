@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! IEEE 802.11 frames on the simulated air (emu#025): the MAC header,
 //! FCS and the management bodies of a 2.4 GHz network (beacon, probe,

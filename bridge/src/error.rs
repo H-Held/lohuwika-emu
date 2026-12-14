@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::fmt;
 
@@ -63,8 +63,8 @@ pub enum Error {
     Emulator {
         text: String,
     },
-    /// A device model in the emulator was built for another `mspice_emu.h`
-    /// ABI (`bridge/include/mspice_emu.h`).
+    /// A device model in the emulator was built for another `lohuwika_emu.h`
+    /// ABI (`bridge/include/lohuwika_emu.h`).
     AbiMismatch {
         text: String,
     },
@@ -307,7 +307,7 @@ impl fmt::Display for Error {
                 "app image {size} bytes does not fit partition '{partition}' of {capacity} bytes"
             ),
             Self::UnknownModule { name } => {
-                write!(f, "unknown module '{name}'; see 'mspice-emu modules'")
+                write!(f, "unknown module '{name}'; see 'lohuwika-emu modules'")
             }
             Self::ModuleTarget {
                 module,

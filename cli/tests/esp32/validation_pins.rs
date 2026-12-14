@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! emu#045 through `mspice-emu serve` (QEMU): the pins and modes the
+//! emu#045 through `lohuwika-emu serve` (QEMU): the pins and modes the
 //! endpoint offers in `hello`, for the bare chip (no `--module`) and for
 //! every module of `bridge/data/esp32-modules.txt`, and the errors for pins
 //! the chip does not have or cannot drive. The datasheet reference itself:
@@ -16,8 +16,8 @@ mod speed_medium {
 
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
-    use mspice_emu_bridge::module::modules;
-    use mspice_emu_bridge::protocol::{Encoding, Mode};
+    use lohuwika_emu_bridge::module::modules;
+    use lohuwika_emu_bridge::protocol::{Encoding, Mode};
 
     const STEP: Duration = Duration::from_secs(10);
 

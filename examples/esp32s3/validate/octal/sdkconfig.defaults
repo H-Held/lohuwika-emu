@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # validate/octal (emu#045 part B): as ../sdkconfig.defaults with octal
 # PSRAM (esp32-s3-wroom-1-*r8). Added to examples/esp32s3/sdkconfig.defaults.

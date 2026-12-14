@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # mem (emu#022): PSRAM support; boots on without PSRAM; no PSRAM test (slow
 # under emulation). Added to ../sdkconfig.defaults.

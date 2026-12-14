@@ -34,7 +34,7 @@
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --locked -p mspice-emu-bridge --test protocol` | 27 passed (3 new) |
+| `cargo test --locked -p lohuwika-emu-bridge --test protocol` | 27 passed (3 new) |
 | `cargo test --workspace --locked --no-fail-fast` | all pass except ESP32/STM32 (no emulators locally) and AVR `elf_device_name_without_nul_is_emu011` (local simavr bridge built before emu#014) |
 | CI `ticket/016-checkpoint-capability-state` | see merge commit |
 

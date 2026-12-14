@@ -16,7 +16,7 @@
 | 2026-12-11 | Entry keeps engine `cycle` (for `discard`) and `when` = max(cycle, add cycle) | `discard` compares the engine cycle as before (R3); `when` is exactly the cycle the old per-input timer fired (delay 0 for the past) |
 | 2026-12-11 | Next timer armed inside the callback at the absolute cycle (unsigned delay wraps when already due), not returned as the callback value | simavr calls a returned due cycle at once, before other due timers; arming keeps the global timer order of one timer per input. Check: 30 bytes, 20 levels, input in the past, `discard`: old and new bridge give byte-identical stdout and stderr |
 | 2026-12-11 | Timer left as is when the first entry does not change | re-registering at the same cycle would move it behind other timers of that cycle |
-| 2026-12-11 | Tests drive `downloads/simavr/mspice-emu-simavr` over its line protocol | the bug is in the C program; exact cycles, no protocol stops in between. Pin test with own firmware `cli/tests/avr/pin_echo.c` (PD2 to PB0), built by the test with the fetched avr-gcc |
+| 2026-12-11 | Tests drive `downloads/simavr/lohuwika-emu-simavr` over its line protocol | the bug is in the C program; exact cycles, no protocol stops in between. Pin test with own firmware `cli/tests/avr/pin_echo.c` (PD2 to PB0), built by the test with the fetched avr-gcc |
 | 2026-12-11 | C1 run ends 400000 cycles after the last input | simavr 1.7's receiver always counts a parity bit (`avr_uart_baud_write`: 11 bits per byte), so 200 back-to-back 8N1 bytes are echoed about 1640 cycles per byte late; simavr's model is out of scope (noted, not changed) |
 
 ## Rejected approaches
@@ -34,7 +34,7 @@ tests passed (limits unchanged, regression guard).
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --locked -p mspice-emu --test avr` (after the fix) | `test result: ok. 22 passed; 0 failed` |
+| `cargo test --locked -p lohuwika-emu --test avr` (after the fix) | `test result: ok. 22 passed; 0 failed` |
 | `cargo test --workspace --locked --no-fail-fast` (branch up to date with `origin/dev`) | all ok except `esp32.rs`, `rtl.rs`, `stm32.rs`: `EMU008` only (QEMU, Verilator, Renode not fetched in this worktree; CI runs them) |
 | Docker `rust:1.100` `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0 |
 

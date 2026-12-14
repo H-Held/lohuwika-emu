@@ -16,7 +16,7 @@
 ## Goal
 
 simavr 1.7's own UART model always counts a parity bit (11 bits per byte),
-also for 8N1. Back-to-back 8N1 input from MSpice therefore runs ahead of
+also for 8N1. Back-to-back 8N1 input from LoHuWiKa therefore runs ahead of
 simavr's receiver: in 030's 200-byte test the firmware's echoes fall about
 1640 cycles per byte behind, and the test has to run 400000 cycles past the
 last input. With a long stream the receiver can overrun (bytes lost without

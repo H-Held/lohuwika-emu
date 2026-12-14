@@ -60,4 +60,4 @@ The engine sends one `uart` message with many bytes in one `input`, so
 ## Decisions and assumptions
 
 - 2026-12-11: found and reproduced by cleanup 029 (protocol driven directly
-  through `downloads/simavr/mspice-emu-simavr`).
+  through `downloads/simavr/lohuwika-emu-simavr`).

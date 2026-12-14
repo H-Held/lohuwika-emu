@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
-// mspice-emu driver for a Verilated RTL design (emu#008). Built per design
+// lohuwika-emu driver for a Verilated RTL design (emu#008). Built per design
 // by bridge/src/rtl.rs with `verilator --cc --exe --build --prefix Vtop`,
-// together with the generated port table `mspice_ports.h`. Linked with the
+// together with the generated port table `lohuwika_ports.h`. Linked with the
 // Verilator runtime (used under its Artistic-2.0 option).
 //
 // Line protocol of bridge/src/line_child.rs on stdout/stdin, times in ps:
 //
-//   to mspice-emu:   ready | edge <ps> <port> <0|1> | stopped <ps>
+//   to lohuwika-emu:   ready | edge <ps> <port> <0|1> | stopped <ps>
 //                    <event|horizon> | error <code> <text>
-//   from mspice-emu: run <ps> | pin <ps> <port> <0|1> | discard <ps> | quit
+//   from lohuwika-emu: run <ps> | pin <ps> <port> <0|1> | discard <ps> | quit
 //
 // Time: the driver owns the clock. The clock port is 1 at 0 ps and toggles
 // every `half` ps (argv[1]): falling edges at odd, rising edges at even
@@ -33,7 +33,7 @@
 
 #include "Vtop.h"
 #include "verilated.h"
-#include "mspice_ports.h"
+#include "lohuwika_ports.h"
 
 namespace {
 
@@ -65,8 +65,8 @@ void say(const char *format, ...)
 
 int in_port(const char *name)
 {
-	for (int i = 0; i < MSPICE_N_IN; i++)
-		if (strcmp(name, mspice_in_names[i]) == 0)
+	for (int i = 0; i < LOHUWIKA_N_IN; i++)
+		if (strcmp(name, lohuwika_in_names[i]) == 0)
 			return i;
 	return -1;
 }
@@ -89,11 +89,11 @@ int main(int argc, char **argv)
 	// $display and Verilator messages go to the log.
 	int fd = dup(1);
 	if (fd < 0 || dup2(2, 1) < 0 || !(proto = fdopen(fd, "w"))) {
-		perror("mspice-rtl: stdout");
+		perror("lohuwika-rtl: stdout");
 		return 1;
 	}
 	if (argc != 2) {
-		say("error EMU015 usage: mspice-rtl <half period in ps>");
+		say("error EMU015 usage: lohuwika-rtl <half period in ps>");
 		return 1;
 	}
 	const uint64_t half = number(argv[1], argv[1]);
@@ -103,11 +103,11 @@ int main(int argc, char **argv)
 	auto context = std::make_unique<VerilatedContext>();
 	auto top = std::make_unique<Vtop>(context.get());
 	int clock = 1;
-	MSPICE_CLOCK(top) = clock;
-	for (int i = 0; i < MSPICE_N_IN; i++)
-		mspice_set_in(top.get(), i, 0);
+	LOHUWIKA_CLOCK(top) = clock;
+	for (int i = 0; i < LOHUWIKA_N_IN; i++)
+		lohuwika_set_in(top.get(), i, 0);
 
-	int levels[MSPICE_N_OUT > 0 ? MSPICE_N_OUT : 1] = {0};
+	int levels[LOHUWIKA_N_OUT > 0 ? LOHUWIKA_N_OUT : 1] = {0};
 	std::list<Input> pending;
 	// Last clock edge done: index (edge k at k * half); -1: not even the
 	// state at 0 ps evaluated yet.
@@ -147,7 +147,7 @@ int main(int argc, char **argv)
 			// Inputs due at this edge, in arrival order.
 			for (auto it = pending.begin(); it != pending.end();) {
 				if (it->time <= t) {
-					mspice_set_in(top.get(), it->port, it->level);
+					lohuwika_set_in(top.get(), it->port, it->level);
 					it = pending.erase(it);
 				} else {
 					++it;
@@ -155,19 +155,19 @@ int main(int argc, char **argv)
 			}
 			if (done >= 0) {
 				clock = !clock;
-				MSPICE_CLOCK(top) = clock;
+				LOHUWIKA_CLOCK(top) = clock;
 			}
 			top->eval();
 			done++;
 			if (context->gotFinish())
 				fail("EMU026", "design called $finish at " + std::to_string(t) + " ps");
 			bool changed = false;
-			for (int i = 0; i < MSPICE_N_OUT; i++) {
-				int level = mspice_get_out(top.get(), i);
+			for (int i = 0; i < LOHUWIKA_N_OUT; i++) {
+				int level = lohuwika_get_out(top.get(), i);
 				if (level != levels[i]) {
 					levels[i] = level;
 					changed = true;
-					say("edge %" PRIu64 " %s %d", t, mspice_out_names[i], level);
+					say("edge %" PRIu64 " %s %d", t, lohuwika_out_names[i], level);
 				}
 			}
 			if (changed) {

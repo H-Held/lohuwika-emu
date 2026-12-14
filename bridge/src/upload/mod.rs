@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Firmware upload over the ESP ROM serial bootloader (emu#023), as the
 //! host behind a USB-UART bridge does it with esptool: classic DTR/RTS

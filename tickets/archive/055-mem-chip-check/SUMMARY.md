@@ -57,7 +57,7 @@ Local: rustc/clippy 1.97.0 (CI pins 1.100.0, not installed here). Not Docker.
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | ok, no warnings (1.97.0) |
 | `cargo deny check` | `advisories ok, bans ok, licenses ok, sources ok` |
 | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` | all ok: 28 binaries, 307 passed, 0 failed, 4 ignored |
-| `cargo test --release --locked -p mspice-emu --test esp32 -- mem:: validation_runtime --skip speed_slow --test-threads 4` | `FAILED. 32 passed; 1 failed; 8 ignored` - only `mem::speed_medium::mem_equals_idf_size`: `No module named esp_idf_size` (local Python without the module, not this change) |
+| `cargo test --release --locked -p lohuwika-emu --test esp32 -- mem:: validation_runtime --skip speed_slow --test-threads 4` | `FAILED. 32 passed; 1 failed; 8 ignored` - only `mem::speed_medium::mem_equals_idf_size`: `No module named esp_idf_size` (local Python without the module, not this change) |
 | same, `gap_mem_refuses` alone, 3 runs | 0.02 s each (class medium: needs the example build) |
 
 Not run: `speed_slow` (`nvs_rewrites_and_sector_erases_keep_working`, does

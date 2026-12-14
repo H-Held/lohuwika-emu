@@ -9,8 +9,8 @@ yet (numbers to assign, see [Gaps](#gaps)).
 
 ## Firmware `validate`
 
-One source for both chips: `examples/components/mspice_validate`
-(commands and output format in `include/mspice_validate.h`). Projects:
+One source for both chips: `examples/components/lohuwika_validate`
+(commands and output format in `include/lohuwika_validate.h`). Projects:
 
 | Project | Image | Settings on top of `examples/<chip>/sdkconfig.defaults` |
 |---|---|---|
@@ -18,7 +18,7 @@ One source for both chips: `examples/components/mspice_validate`
 | `examples/esp32s3/validate/octal` | `downloads/examples/esp32s3/validate/octal.bin` | same, octal PSRAM (`*r8` S3 modules) |
 | `examples/<chip>/validate/bootlog` | `downloads/examples/<chip>/validate/bootlog.bin` | same, ESP-IDF log level INFO in bootloader and app |
 
-Built by `sh scripts/build-examples-esp32.sh`. Includes `mspice_mem`
+Built by `sh scripts/build-examples-esp32.sh`. Includes `lohuwika_mem`
 ([memory.md](memory.md)), so `--module` and `--mem-report` give the heap
 report too.
 
@@ -36,14 +36,14 @@ report too.
 Test client: sends commands as `uart` input. An early stop (a TX byte)
 discards input bytes after it (protocol); the test sends them again.
 
-## Results (2026-12-13, Docker `mspice-emu-build`, release build)
+## Results (2026-12-13, Docker `lohuwika-emu-build`, release build)
 
 Commands:
 
 ```sh
 sh scripts/build-examples-esp32.sh
-cargo test --release --locked -p mspice-emu --test esp32 validation_runtime -- --test-threads 4
-cargo test --release --locked -p mspice-emu --test esp32 validation_runtime -- --ignored   # gap tests: fail
+cargo test --release --locked -p lohuwika-emu --test esp32 validation_runtime -- --test-threads 4
+cargo test --release --locked -p lohuwika-emu --test esp32 validation_runtime -- --ignored   # gap tests: fail
 ```
 
 Result: 15 passed, 10 ignored (gap tests). Since emu#055: 9 ignored (G7
@@ -91,9 +91,9 @@ Bytes, `MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT`, after boot:
 Tests: `heap_flash_and_psram_follow_the_module`,
 `psram_of_the_other_mode_is_not_found`.
 
-### 2. Memory fill of `validate` (`mspice-emu mem`)
+### 2. Memory fill of `validate` (`lohuwika-emu mem`)
 
-`mspice-emu mem downloads/examples/<chip>/build-validate/validate.elf --module <m>`
+`lohuwika-emu mem downloads/examples/<chip>/build-validate/validate.elf --module <m>`
 (validate includes Wi-Fi, NVS, esp_timer, PSRAM driver):
 
 | Region | ESP32 (esp32-wroom-32e-n4) used / total | ESP32-S3 (esp32-s3-wroom-1-n8r2) used / total |
@@ -156,7 +156,7 @@ Test: `nvs_rewrites_and_sector_erases_keep_working` (`speed_slow`).
 
 Cause of G3, G4: QEMU's UART empties the TX FIFO at once (FIFO never
 full, `TXFIFO_CNT` 0); the bridge then times the bytes on the line and keeps
-at most 1024 waiting (`qemu/hooks/mspice_emu_core.c`, `TX_QUEUE`). Firmware
+at most 1024 waiting (`qemu/hooks/lohuwika_emu_core.c`, `TX_QUEUE`). Firmware
 never waits for the UART. Nothing is lost below 1024 waiting bytes.
 
 Tests: `esp_rom_printf_in_an_isr_works`, `printf_in_an_isr_aborts`,

@@ -11,7 +11,7 @@
 
 ## Result
 
-- Renode portable as child process; endpoint `renode/MspiceEndpoint.cs`
+- Renode portable as child process; endpoint `renode/LoHuWiKaEndpoint.cs`
   (compiled by Renode at start) connects back over 127.0.0.1 and speaks the
   line protocol of `bridge/src/line_child.rs`.
 - Own models `renode/Stm32Timer.cs`, `Stm32Adc.cs`, `Stm32Usart.cs`.
@@ -44,7 +44,7 @@
 | Command | Result |
 |---|---|
 | `cargo test --workspace --release --locked` (Linux, all emulators built) | all passed (stm32: 22 tests) |
-| `cargo test -p mspice-emu --test stm32 -- speed_medium` with 2 slots | 17 passed, 144 s |
+| `cargo test -p lohuwika-emu --test stm32 -- speed_medium` with 2 slots | 17 passed, 144 s |
 | `cargo fmt --all --check`; clippy Linux and `--target x86_64-pc-windows-gnu` | pass |
 | Negative: Renode timer in the F4 platform; PWM high time 300 us expected; old target list | tests fail as expected |
 
@@ -63,4 +63,4 @@ exact, ADC 1.65 V -> 2048, UART bit time 104187500 ps (9598 baud).
 ## Open points
 
 - Windows: `scripts/fetch-stm32.ps1` and the `renode.exe` path not run.
-- 010 needs MSpice#043 and the 008 merge.
+- 010 needs LoHuWiKa#043 and the 008 merge.

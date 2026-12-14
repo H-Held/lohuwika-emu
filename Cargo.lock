@@ -18,14 +18,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "mspice-emu"
+name = "lohuwika-emu"
 version = "0.0.0"
 dependencies = [
- "mspice-emu-bridge",
+ "lohuwika-emu-bridge",
 ]
 
 [[package]]
-name = "mspice-emu-bridge"
+name = "lohuwika-emu-bridge"
 version = "0.0.0"
 dependencies = [
  "miniz_oxide",
@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "mspice-emu-hygiene"
+name = "lohuwika-emu-hygiene"
 version = "0.0.0"
 
 [[package]]

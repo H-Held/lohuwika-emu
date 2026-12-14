@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! `power` messages (emu#028): codec and receiver rules against the
-//! conformance vectors of MSpice `docs/protocol/conformance/power.jsonl`
-//! (copied verbatim, MSpice `dev` a6ac6aa), endpoint rules with the
+//! conformance vectors of LoHuWiKa `docs/protocol/conformance/power.jsonl`
+//! (copied verbatim, LoHuWiKa `dev` a6ac6aa), endpoint rules with the
 //! scripted target and with a fake adapter that reports a change after the
 //! horizon.
 
@@ -15,12 +15,12 @@ mod client;
 use std::io::Cursor;
 
 use client::Client;
-use mspice_emu_bridge::protocol::item::{Item, from_json};
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::item::{Item, from_json};
+use lohuwika_emu_bridge::protocol::{
     Encoding, Endpoint, Failure, Hello, Message, Mode, PinInfo, PinMapping, Pinmap, Power, Role,
     StopReason, TargetInfo, decode, encode,
 };
-use mspice_emu_bridge::{Adapter, Error, Level, PowerEvent, SimTime, Stop};
+use lohuwika_emu_bridge::{Adapter, Error, Level, PowerEvent, SimTime, Stop};
 
 const VECTORS: &str = include_str!("conformance/power.jsonl");
 
@@ -56,7 +56,7 @@ fn uint(item: &Item) -> u64 {
 }
 
 fn json(item: &Item) -> String {
-    mspice_emu_bridge::protocol::item::to_json(item)
+    lohuwika_emu_bridge::protocol::item::to_json(item)
 }
 
 fn target() -> TargetInfo {

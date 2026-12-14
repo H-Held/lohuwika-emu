@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Targets `esp32s3` (emu#006) and `esp32` (emu#021): the Espressif QEMU
-//! fork with the mspice-emu bridge (`qemu/hooks/`, `qemu/patches/`, built
+//! fork with the lohuwika-emu bridge (`qemu/hooks/`, `qemu/patches/`, built
 //! by `scripts/build-qemu.sh`) runs as a child process. The bridge object
-//! `mspice-emu` speaks the line protocol of [`crate::line_child`] on
+//! `lohuwika-emu` speaks the line protocol of [`crate::line_child`] on
 //! stdin/stdout, times in ps. [`Chip`] holds what differs per chip.
 //!
 //! Time: `-icount shift=2,sleep=off,align=off`. Every instruction takes
@@ -218,7 +218,7 @@ fn module_flash(
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path =
-        std::env::temp_dir().join(format!("mspice-emu-flash-{}-{n}.bin", std::process::id()));
+        std::env::temp_dir().join(format!("lohuwika-emu-flash-{}-{n}.bin", std::process::id()));
     data.resize(flash as usize, 0xFF);
     let copy = FlashCopy(path.clone());
     File::create(&path)
@@ -335,7 +335,7 @@ pub struct Qemu {
 impl Qemu {
     /// Starts QEMU for `chip` with the flash image `firmware` and waits for
     /// `ready`. `module`: flash and PSRAM size (emu#022); `None`: flash of
-    /// the image size, no PSRAM. With `wifi` the device `mspice-wifi` is
+    /// the image size, no PSRAM. With `wifi` the device `lohuwika-wifi` is
     /// added and its messages run through the Wi-Fi world (emu#025).
     pub fn start(
         chip: &'static Chip,
@@ -381,9 +381,9 @@ impl Qemu {
             args.extend(["-L", dir]);
         }
         let object = if wifi.is_some() {
-            "mspice-emu,id=mspice,wifi=on"
+            "lohuwika-emu,id=lohuwika,wifi=on"
         } else {
-            "mspice-emu,id=mspice"
+            "lohuwika-emu,id=lohuwika"
         };
         args.extend(["-drive", &drive, "-icount", &icount, "-object", object]);
         args.extend(psram.iter().map(String::as_str));
@@ -475,7 +475,7 @@ impl Adapter for Qemu {
         } else {
             self.child.advance(until)?
         };
-        // UART0 TX: `mspice_mem` report lines (emu#022 R4).
+        // UART0 TX: `lohuwika_mem` report lines (emu#022 R4).
         if let Stop::Uart(uart) = &stop
             && self
                 .chip
@@ -679,7 +679,7 @@ mod tests {
         );
 
         let dir =
-            std::env::temp_dir().join(format!("mspice-emu-flash-test-{}", std::process::id()));
+            std::env::temp_dir().join(format!("lohuwika-emu-flash-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let image = dir.join("four.bin");
         std::fs::write(&image, vec![0xE9u8; 4 << 20]).unwrap();

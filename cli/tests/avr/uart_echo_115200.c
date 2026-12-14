@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // Test firmware (emu#042): 115200 baud 8N1 with U2X0 (UBRR0 = 16, 136
 // cycles per bit, 117647 baud), echoes every received byte. Built by

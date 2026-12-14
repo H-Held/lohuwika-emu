@@ -8,7 +8,7 @@ bridge (`bridge/src/wifi/`).
 ## Use
 
 ```sh
-mspice-emu serve --target esp32s3 --firmware wifi_http.bin \
+lohuwika-emu serve --target esp32s3 --firmware wifi_http.bin \
     --radio examples/esp32s3-wifi-http/cosim.toml [--radio-node board]
 ```
 
@@ -33,7 +33,7 @@ hardware. No Wi-Fi blob, no PHY calibration.
 ```toml
 [[radio.ap]]
 id = "ap1"              # radio node id, default ap<k> (k from 1)
-ssid = "mspice-lab"     # 1 to 32 bytes, required
+ssid = "lohuwika-lab"     # 1 to 32 bytes, required
 psk = "emulated-psk"    # 8 to 63 printable ASCII; missing or "": open
 channel = 6             # Wi-Fi 1..13, required
 position = [0, 0, 2]    # m, required
@@ -100,12 +100,12 @@ Disconnect reasons (`wifi_err_reason_t`):
   timeouts) and gives frames to the firmware at their time. Runs are
   deterministic: same files, same seed, same `advance` calls, same output.
 
-## Firmware link (mspice-wifi device)
+## Firmware link (lohuwika-wifi device)
 
 Mailbox device at the Wi-Fi MAC address of the chip (ESP32 `0x3ff73000`,
 ESP32-S3 `0x60033000`), interrupt source 0 (`ETS_WIFI_MAC_INTR_SOURCE`),
-added by `-object mspice-emu,id=mspice,wifi=on` (QEMU patch 0013).
-Registers: [qemu/hooks/mspice_wifi.h](../qemu/hooks/mspice_wifi.h).
+added by `-object lohuwika-emu,id=lohuwika,wifi=on` (QEMU patch 0013).
+Registers: [qemu/hooks/lohuwika_wifi.h](../qemu/hooks/lohuwika_wifi.h).
 Messages (binary, little endian): [bridge/src/wifi/msg.rs](../bridge/src/wifi/msg.rs);
 on the QEMU line protocol `wifi <ps> <hex>` both ways.
 

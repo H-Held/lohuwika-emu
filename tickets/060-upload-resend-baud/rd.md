@@ -18,7 +18,7 @@
 `UsbUart` (`bridge/src/upload/port.rs`) remembers the host bytes it gave to
 UART0 RX in `sent` as `(time, byte)`. `discard_inputs_after` drops them in
 the emulator and sends them again, each with `baud: 115_200`. After
-`CHANGE_BAUDRATE` (`mspice-emu upload --baud` other than 115200) the host
+`CHANGE_BAUDRATE` (`lohuwika-emu upload --baud` other than 115200) the host
 sends at the new baud, so bytes sent again get a frame time 8 times too
 long (921600) and overlap; the chip gets them later or garbled than without
 the rollback. Found by review; not reproduced yet.

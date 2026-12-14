@@ -1,21 +1,21 @@
 # cli
 
-Command line tool `mspice-emu`. Licence: GPL-2.0-or-later.
+Command line tool `lohuwika-emu`. Licence: GPL-2.0-or-later.
 
 ```sh
-cargo run --release --locked -p mspice-emu -- list-targets
-cargo run --release --locked -p mspice-emu -- demo
-cargo run --release --locked -p mspice-emu -- serve --target scripted --encoding json
+cargo run --release --locked -p lohuwika-emu -- list-targets
+cargo run --release --locked -p lohuwika-emu -- demo
+cargo run --release --locked -p lohuwika-emu -- serve --target scripted --encoding json
 ```
 
 ## serve
 
-`mspice-emu serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]`
-serves one engine over the draft protocol (MSpice `docs/protocol/DRAFT.md`,
+`lohuwika-emu serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]`
+serves one engine over the draft protocol (LoHuWiKa `docs/protocol/DRAFT.md`,
 version 0), then exits.
 
 - `--firmware`: Intel HEX or ELF; needed by `atmega328p`. Run from the
-  repository root (the bridge program is `downloads/simavr/mspice-emu-simavr`).
+  repository root (the bridge program is `downloads/simavr/lohuwika-emu-simavr`).
 
 - Address: `tcp:127.0.0.1:<port>`, `tcp:[::1]:<port>` (loopback only),
   `unix:<path>` (not Windows), `pipe:<name>` (Windows, `\\.\pipe\<name>`).
@@ -25,12 +25,12 @@ version 0), then exits.
   protocol error (sent or received), `EMU027` if the client closes without
   `bye`.
 
-## Version as JSON (contract for mspice-studio)
+## Version as JSON (contract for lohuwika-studio)
 
-`mspice-emu --version --json` prints exactly one line to stdout, exit 0:
+`lohuwika-emu --version --json` prints exactly one line to stdout, exit 0:
 
 ```json
-{"name":"mspice-emu","version":"0.0.0","protocol":{"min":0,"max":0}}
+{"name":"lohuwika-emu","version":"0.0.0","protocol":{"min":0,"max":0}}
 ```
 
 - Key order is fixed: `name`, `version`, `protocol` (`min`, `max`).
@@ -51,7 +51,7 @@ status: `available`, `not built` (fetch script not run) or `planned`.
 ```sh
 sh scripts/fetch-avr.sh            # simavr 1.7, avr-gcc 15.2.0; builds the bridge program
 sh scripts/build-examples-avr.sh   # blink, pwm, adc, uart_echo into downloads/examples/avr/
-cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
+cargo run --release --locked -p lohuwika-emu -- serve --target atmega328p \
     --firmware downloads/examples/avr/blink.hex --encoding json
 ```
 
@@ -74,7 +74,7 @@ cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
 sh scripts/fetch-esp32.sh            # QEMU esp-develop-9.2.2-20261109 source, ESP-IDF v6.1.1,
                                      # xtensa-esp-elf; builds QEMU with qemu/patches (about 3 min)
 sh scripts/build-examples-esp32.sh   # blink, ledc, uart_echo, idle, panic, gpio_bank1, uart_route into downloads/examples/esp32s3/
-cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
+cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
     --firmware downloads/examples/esp32s3/blink.bin --encoding json
 ```
 
@@ -133,7 +133,7 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   `DTR`, `RTS` (mode `out`, idle high, low = asserted) for the auto-reset
   circuit in the netlist, TXD/RXD wired to UART0. Stdout first line
   `serial port on <address>`.
-- `mspice-emu upload <image> --port <address> [--baud <n>]` hands a flash
+- `lohuwika-emu upload <image> --port <address> [--baud <n>]` hands a flash
   image (offset 0) to that port. The endpoint runs esptool's ROM path in
   simulated time: classic reset (RTS low; after 100 ms DTR low, RTS high;
   after 50 ms DTR high), `SYNC` (1000 ms), `CHANGE_BAUDRATE` (not at
@@ -155,7 +155,7 @@ Same QEMU and scripts as `esp32s3`; `scripts/fetch-esp32.sh` also runs
 
 ```sh
 sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle, missing_pins into downloads/examples/esp32/
-cargo run --release --locked -p mspice-emu -- serve --target esp32 \
+cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
     --firmware downloads/examples/esp32/blink.bin --encoding json
 ```
 
@@ -185,7 +185,7 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32 \
 ### Modules and memory (emu#022)
 
 `--module <name>` with `esp32`, `esp32s3`: flash and PSRAM size of a module
-variant (`mspice-emu modules`); `mspice-emu mem <elf> --module <name>`:
+variant (`lohuwika-emu modules`); `lohuwika-emu mem <elf> --module <name>`:
 static use per region; runtime heap and stack report at the end of `serve`.
 See [docs/memory.md](../docs/memory.md).
 
@@ -194,14 +194,14 @@ See [docs/memory.md](../docs/memory.md).
 ```sh
 sh scripts/fetch-stm32.sh            # Renode 1.17.1 portable, Arm GNU Toolchain 15.2.Rel1
 sh scripts/build-examples-stm32.sh   # blink, pwm, adc, uart_echo into downloads/examples/stm32/{f4,g0}/
-cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
+cargo run --release --locked -p lohuwika-emu -- serve --target stm32f4 \
     --firmware downloads/examples/stm32/f4/blink.elf --encoding json
 ```
 
 - Chips: STM32F407 (`stm32f4`, Cortex-M4) and STM32G071 (`stm32g0`,
   Cortex-M0+) on Renode's shipped platforms plus the own platform files,
   models and endpoint in `renode/`. Renode runs headless as a child process;
-  the endpoint connects back to `mspice-emu` over TCP on 127.0.0.1.
+  the endpoint connects back to `lohuwika-emu` over TCP on 127.0.0.1.
 - Firmware: ELF for the chip's core (`Tag_CPU_arch` v7-M/v7E-M for F4,
   v6-M/v6S-M for G0). Checked before Renode starts.
 - Time: 16 MHz HSI, one instruction per cycle; `resolution_ps` 1. Timers,
@@ -228,7 +228,7 @@ cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
 
 ```sh
 sh scripts/fetch-verilator.sh        # Verilator 5.054 from source into downloads/verilator/install/
-cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
+cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
     --design examples/rtl/blink.v --pins examples/rtl/blink.pins \
     --clock-hz 50000000 --encoding json
 ```
@@ -291,7 +291,7 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |
 | `EMU054` | `upload`: image file cannot be read | 1 |
 | `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
-| `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
+| `P0001` to `P0013` | Protocol error (texts: LoHuWiKa `docs/protocol/DRAFT.md`) | 1 |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a
 loopback address`, `cannot listen on '<address>': <os error>` (exit 2).

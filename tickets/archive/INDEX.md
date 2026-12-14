@@ -32,7 +32,7 @@
 | 042 | simavr 1.7 UART counts a parity bit for every frame | done | 2026-12-11 | dev | [042](042-simavr-uart-parity-bit/SUMMARY.md) |
 | 038 | ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported | done | 2026-12-11 | dev | [038](038-esp32s3-gpio-bank1-outputs/SUMMARY.md) |
 | 040 | ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing | done | 2026-12-11 | dev | [040](040-uart1-pin-routing/SUMMARY.md) |
-| 039 | After mspice-emu upload QEMU ends with EMU010 instead of booting the new firmware | done | 2026-12-11 | dev | [039](039-upload-hard-reset-boots/SUMMARY.md) |
+| 039 | After lohuwika-emu upload QEMU ends with EMU010 instead of booting the new firmware | done | 2026-12-11 | dev | [039](039-upload-hard-reset-boots/SUMMARY.md) |
 | 022 | ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report | done | 2026-12-11 | dev | [022](022-esp32-memory-model/SUMMARY.md) |
 | 044 | ESP32: a write to a GPIO the chip does not have ends the session | done | 2026-12-11 | dev | [044](044-esp32-missing-pin-write/SUMMARY.md) |
 | 045 | ESP32 and ESP32-S3 validation suite against the datasheets | done | 2026-12-13 | dev | [045](045-esp32-validation-suite/SUMMARY.md) |

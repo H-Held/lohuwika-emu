@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # ESP32 and ESP32-S3 module variants (emu#022). `serve --module`, `mem`,
 # `modules`. One module per line; columns separated by spaces:

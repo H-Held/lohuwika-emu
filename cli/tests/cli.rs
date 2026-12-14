@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 /// Runs the real binary. Kills it and fails after 10 s.
 fn run(args: &[&str]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -112,13 +112,13 @@ fn help_shows_every_command() {
     // commands `modules` and `mem` (emu#022 R1, R3, R4).
     // TC-025-2: and `--radio`, `--radio-node` for esp32 and esp32s3
     // (emu#025 R2).
-    let help = "Usage: mspice-emu <command>\n\
+    let help = "Usage: lohuwika-emu <command>\n\
                 \n\
                 Commands:\n\
                 \x20 list-targets           Show all targets and their status\n\
                 \x20 demo [--target <id>]   Run a demo and print its pin events (default: scripted)\n\
                 \x20 serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]\n\
-                \x20                        Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)\n\
+                \x20                        Serve one engine over the draft protocol (LoHuWiKa docs/protocol/DRAFT.md)\n\
                 \x20                        firmware: Intel HEX or ELF (atmega328p), flash image (esp32, esp32s3), ELF (stm32f4, stm32g0)\n\
                 \x20                        rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware\n\
                 \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
@@ -127,7 +127,7 @@ fn help_shows_every_command() {
                 \x20                        board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port\n\
                 \x20                        esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;\n\
                 \x20                        --module or --mem-report <file.json> print the memory report of the firmware\n\
-                \x20                        (mspice_mem component) at the end, --mem-report also writes it as JSON\n\
+                \x20                        (lohuwika_mem component) at the end, --mem-report also writes it as JSON\n\
                 \x20                        esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the\n\
                 \x20                        simulated radio medium ([radio], [[radio.node]], [[radio.ap]])\n\
                 \x20                        esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]\n\
@@ -191,14 +191,14 @@ fn rejects_wrong_arguments() {
         assert_error(
             args,
             2,
-            &format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
+            &format!("error EMU006: {reason}; see 'lohuwika-emu --help'\n"),
         );
     }
 }
 
 fn version_json_line() -> String {
     format!(
-        "{{\"name\":\"mspice-emu\",\"version\":\"{}\",\"protocol\":{{\"min\":0,\"max\":0}}}}\n",
+        "{{\"name\":\"lohuwika-emu\",\"version\":\"{}\",\"protocol\":{{\"min\":0,\"max\":0}}}}\n",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -211,7 +211,7 @@ fn version_json_prints_one_line() {
     assert_ok(&["--version", "--json"], &line);
     assert_ok(
         &["--version"],
-        &format!("mspice-emu {}\n", env!("CARGO_PKG_VERSION")),
+        &format!("lohuwika-emu {}\n", env!("CARGO_PKG_VERSION")),
     );
 }
 
@@ -243,7 +243,7 @@ fn version_json_matches_cli_readme_example() {
     let expected = version_json_line();
     assert_eq!(
         example, expected,
-        "cli/README.md example differs from `mspice-emu --version --json`"
+        "cli/README.md example differs from `lohuwika-emu --version --json`"
     );
 }
 
@@ -259,7 +259,7 @@ fn version_json_rejects_wrong_arguments() {
         assert_error(
             args,
             2,
-            &format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
+            &format!("error EMU006: {reason}; see 'lohuwika-emu --help'\n"),
         );
     }
 }
@@ -268,7 +268,7 @@ fn version_json_rejects_wrong_arguments() {
 fn version_json_rejects_closed_stdout() {
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
-    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .args(["--version", "--json"])
         .stdin(Stdio::null())
         .stdout(writer)
@@ -298,7 +298,7 @@ fn radio_options_are_for_esp32_targets_only() {
             2,
             &format!(
                 "error EMU006: '--radio' is for targets esp32 and esp32s3, not '{target}'; \
-                 see 'mspice-emu --help'\n"
+                 see 'lohuwika-emu --help'\n"
             ),
         );
     }

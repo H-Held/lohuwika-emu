@@ -15,7 +15,7 @@
 
 ## Goal
 
-The chip has ADC1/ADC2 (ESP32 18 channels, S3 20), DAC (ESP32 GPIO25, GPIO26) and touch. The target offers no `adc` mode. Also: ADC2 not usable with Wi-Fi on (ESP32), overvoltage clamps (MSpice#135).
+The chip has ADC1/ADC2 (ESP32 18 channels, S3 20), DAC (ESP32 GPIO25, GPIO26) and touch. The target offers no `adc` mode. Also: ADC2 not usable with Wi-Fi on (ESP32), overvoltage clamps (LoHuWiKa#135).
 
 ## Requirements
 

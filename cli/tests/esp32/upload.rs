@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#023 on the `esp32s3` target: chip enable `EN`, strapping pins,
 //! ROM download mode. Part of the `esp32` test binary (CI job `emulators`
@@ -15,14 +15,14 @@
 mod arguments {
     use crate::common::{finish, spawn_in};
 
-    fn mspice_emu(args: &[&str]) -> (Option<i32>, String, String) {
+    fn lohuwika_emu(args: &[&str]) -> (Option<i32>, String, String) {
         finish(spawn_in(&super::speed_medium_root(), args))
     }
 
     #[test]
     fn unreadable_image_is_emu054() {
         let (code, _, stderr) =
-            mspice_emu(&["upload", "no-such-image.bin", "--port", "tcp:127.0.0.1:9"]);
+            lohuwika_emu(&["upload", "no-such-image.bin", "--port", "tcp:127.0.0.1:9"]);
         assert_eq!(code, Some(1));
         assert_eq!(
             stderr,
@@ -38,7 +38,7 @@ mod arguments {
             .local_addr()
             .unwrap()
             .port();
-        let (code, _, stderr) = mspice_emu(&[
+        let (code, _, stderr) = lohuwika_emu(&[
             "upload",
             "Cargo.toml",
             "--port",
@@ -79,11 +79,11 @@ mod arguments {
             (&["upload", "a.bin", "b.bin"], "unexpected argument 'b.bin'"),
         ];
         for (args, reason) in cases {
-            let (code, _, stderr) = mspice_emu(args);
+            let (code, _, stderr) = lohuwika_emu(args);
             assert_eq!(code, Some(2), "{args:?}");
             assert_eq!(
                 stderr,
-                format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
+                format!("error EMU006: {reason}; see 'lohuwika-emu --help'\n"),
                 "{args:?}"
             );
         }
@@ -91,7 +91,7 @@ mod arguments {
 
     #[test]
     fn serial_is_for_esp32s3_only() {
-        let (code, _, stderr) = mspice_emu(&[
+        let (code, _, stderr) = lohuwika_emu(&[
             "serve",
             "--target",
             "scripted",
@@ -101,9 +101,9 @@ mod arguments {
         assert_eq!(code, Some(2));
         assert_eq!(
             stderr,
-            "error EMU006: '--serial' is for target esp32s3, not 'scripted'; see 'mspice-emu --help'\n"
+            "error EMU006: '--serial' is for target esp32s3, not 'scripted'; see 'lohuwika-emu --help'\n"
         );
-        let (code, _, stderr) = mspice_emu(&[
+        let (code, _, stderr) = lohuwika_emu(&[
             "serve",
             "--target",
             "esp32s3",
@@ -129,7 +129,7 @@ mod speed_medium {
 
     use crate::client::{Client, STEP};
     use crate::common::{finish, read_listening, spawn_in};
-    use mspice_emu_bridge::protocol::{Encoding, Message};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;
@@ -343,7 +343,7 @@ mod speed_medium {
     }
 }
 
-/// R2 to R5: `serve --serial` and `mspice-emu upload` with a test engine
+/// R2 to R5: `serve --serial` and `lohuwika-emu upload` with a test engine
 /// that models the board's two-transistor auto-reset circuit.
 mod speed_medium_upload {
     use std::io::Read;
@@ -352,7 +352,7 @@ mod speed_medium_upload {
 
     use crate::client::{Client, Got, STEP};
     use crate::common::{finish, spawn_in};
-    use mspice_emu_bridge::protocol::{Encoding, Message, Uart};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message, Uart};
 
     const MS: u64 = 1_000_000_000;
     const US: u64 = 1_000_000;
@@ -415,7 +415,7 @@ mod speed_medium_upload {
         (child, client, serial)
     }
 
-    /// `mspice-emu upload`; returns after its first line (request sent).
+    /// `lohuwika-emu upload`; returns after its first line (request sent).
     fn upload(image: &str, serial: &str, baud: &str) -> Child {
         let mut child = spawn_in(
             &super::speed_medium_root(),
@@ -603,7 +603,7 @@ mod speed_medium_upload {
         .unwrap();
         let used = image.iter().rposition(|byte| *byte != 0xFF).unwrap() + 1;
         let path = std::env::temp_dir().join(format!(
-            "mspice-emu-upload-{}-{name}.bin",
+            "lohuwika-emu-upload-{}-{name}.bin",
             std::process::id()
         ));
         std::fs::write(&path, &image[..used.next_multiple_of(4096)]).unwrap();
@@ -760,7 +760,7 @@ mod speed_medium_upload {
     #[test]
     fn image_larger_than_the_flash_is_emu052() {
         let path =
-            std::env::temp_dir().join(format!("mspice-emu-upload-{}-big.bin", std::process::id()));
+            std::env::temp_dir().join(format!("lohuwika-emu-upload-{}-big.bin", std::process::id()));
         std::fs::write(&path, vec![0u8; (4 << 20) + 1]).unwrap();
         let (child, client, serial) = serve("blink");
         let uploader = upload(&path.display().to_string(), &serial, "115200");

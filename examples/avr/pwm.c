@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // pwm (emu#005 R3): Timer0 fast PWM 8 bit, prescale 64, OCR0A = 64,
 // non-inverting output OC0A (PD6). Period 256 * 64 = 16384 cycles

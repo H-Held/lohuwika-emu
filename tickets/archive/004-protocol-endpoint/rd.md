@@ -2,21 +2,21 @@
 
 - Status: done
 - Difficulty: hard (wire format, three transports, time rules, no-hang guarantees)
-- Task: E0 (reference endpoint; conformance suite and final protocol stay with MSpice SIL-00)
+- Task: E0 (reference endpoint; conformance suite and final protocol stay with LoHuWiKa SIL-00)
 - Requested by: Henry
 - Locked by: none
 - Base: dev
 - Branch: ticket/004-protocol-endpoint
 - Merge into: dev
-- Needs: MSpice#004: protocol draft merged on MSpice dev (`docs/protocol/DRAFT.md`: framing, messages, time model, error codes)
-- Related: emu#003, emu#002, MSpice SIL-01
+- Needs: LoHuWiKa#004: protocol draft merged on LoHuWiKa dev (`docs/protocol/DRAFT.md`: framing, messages, time model, error codes)
+- Related: emu#003, emu#002, LoHuWiKa SIL-01
 - Decision: none
 - Version impact: Y
 
 ## Goal
 
-`mspice-emu serve` speaks the draft protocol over a socket and drives the
-scripted microcontroller. Studio and MSpice can test against it before any
+`lohuwika-emu serve` speaks the draft protocol over a socket and drives the
+scripted microcontroller. Studio and LoHuWiKa can test against it before any
 real emulator exists. Also the shared code for all emulator tickets: child
 process start, missing-file error, clean shutdown.
 
@@ -33,7 +33,7 @@ below are new. The draft wins on every conflict.
   pipe (Windows only). Selected by `--listen tcp:127.0.0.1:<port>`,
   `unix:<path>`, `pipe:<name>`. A non-loopback TCP address: `error EMU006:
   listen address '<addr>' is not a loopback address`, exit 2.
-- R3: `mspice-emu serve --target <id> [--listen <spec>] [--encoding cbor|json]`
+- R3: `lohuwika-emu serve --target <id> [--listen <spec>] [--encoding cbor|json]`
   runs handshake, `pinmap`, then `advance`/`stopped`/`edge` for the `scripted`
   target with the rules of the draft (never back in time, early stop at the
   first event, events in order). `hello` carries values from `bridge::version`
@@ -51,7 +51,7 @@ below are new. The draft wins on every conflict.
 - R6: Dependencies only if needed. Allowed: `cbor4ii` (MIT, verify), a
   Windows API crate for pipes (`windows-sys`, MIT OR Apache-2.0, verify).
   `cargo deny check` passes. `ciborium` stays rejected. Each new crate gets a
-  `THIRD_PARTY.md` row. `mspice-emu-hygiene check .` passes.
+  `THIRD_PARTY.md` row. `lohuwika-emu-hygiene check .` passes.
 - R7: Tests use a test client inside `bridge/tests`. Test client and endpoint
   use the same code only for framing, never for rule checks.
 
@@ -74,12 +74,12 @@ below are new. The draft wins on every conflict.
 - Real emulators (emu#005 to #008). Peripheral models (EMU-01 to 04).
 - Checkpoint/restore behaviour (E4): messages exist, endpoint answers the
   draft's "not supported" error.
-- Conformance suite and final protocol (MSpice SIL-00).
+- Conformance suite and final protocol (LoHuWiKa SIL-00).
 
 ## Decisions and assumptions
 
 - 2026-12-03: all work is against the draft. Final protocol needs Henry's
-  decision in MSpice. A draft change means a follow-up ticket here.
+  decision in LoHuWiKa. A draft change means a follow-up ticket here.
 - 2026-12-03: local codes `EMU008` to `EMU010` are shared by all emulator
   tickets. Ranges: emu#005 `EMU011` to `EMU014`, emu#006 `EMU015` to `EMU018`,
   emu#007 `EMU019` to `EMU022`, emu#008 `EMU023` to `EMU026`.

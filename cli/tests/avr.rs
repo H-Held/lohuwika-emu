@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Target `atmega328p` (emu#005) through `mspice-emu serve`: simavr bridge,
+//! Target `atmega328p` (emu#005) through `lohuwika-emu serve`: simavr bridge,
 //! example firmware, protocol. Needs `sh scripts/fetch-avr.sh` and
 //! `sh scripts/build-examples-avr.sh`; without them the tests fail with the
 //! `EMU008` text (R9), they are not skipped.
@@ -23,7 +23,7 @@ mod common;
 use client::{Client, Got, STEP};
 use common::{finish, spawn_in};
 #[cfg(target_os = "linux")]
-use mspice_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
+use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
 
 #[cfg(target_os = "linux")]
 /// One CPU cycle at 16 MHz.
@@ -175,8 +175,8 @@ fn event_list(firmware: &str, pins: &[(&str, &str)], end: u64) -> Vec<Message> {
 
 #[test]
 fn missing_build_is_emu008() {
-    // Empty folder: no downloads/simavr/mspice-emu-simavr (C2, C19).
-    let dir = std::env::temp_dir().join(format!("mspice-emu-avr-{}", std::process::id()));
+    // Empty folder: no downloads/simavr/lohuwika-emu-simavr (C2, C19).
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-avr-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let child = spawn_in(
         &dir,
@@ -188,7 +188,7 @@ fn missing_build_is_emu008() {
     assert_eq!(stdout, "");
     assert_eq!(
         stderr,
-        "error EMU008: target 'atmega328p' needs 'downloads/simavr/mspice-emu-simavr'; \
+        "error EMU008: target 'atmega328p' needs 'downloads/simavr/lohuwika-emu-simavr'; \
          run scripts/fetch-avr.sh\n"
     );
 }
@@ -206,10 +206,10 @@ fn missing_firmware_option_is_emu006() {
 
 #[test]
 fn list_targets_status_follows_the_build() {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-list-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-list-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let status = |dir: &Path| {
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(dir)
             .arg("list-targets")
             .output()
@@ -223,7 +223,7 @@ fn list_targets_status_follows_the_build() {
     };
     let before = status(&dir);
     std::fs::create_dir_all(dir.join("downloads/simavr")).unwrap();
-    std::fs::write(dir.join("downloads/simavr/mspice-emu-simavr"), b"").unwrap();
+    std::fs::write(dir.join("downloads/simavr/lohuwika-emu-simavr"), b"").unwrap();
     let after = status(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     // TC-007-1: wider id and emulator columns since rtl_verilator (emu#008)
@@ -267,7 +267,7 @@ mod speed_medium {
     #[test]
     fn serve_starts_and_stops_the_bridge_program() {
         // C1
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(root())
             .arg("list-targets")
             .output()
@@ -281,9 +281,9 @@ mod speed_medium {
         );
         let (child, mut client) = serve(&firmware("blink.hex"));
         let bridge = children(child.id());
-        assert_eq!(bridge.len(), 1, "one mspice-emu-simavr child");
+        assert_eq!(bridge.len(), 1, "one lohuwika-emu-simavr child");
         let cmdline = std::fs::read_to_string(format!("/proc/{}/cmdline", bridge[0])).unwrap();
-        assert!(cmdline.contains("mspice-emu-simavr"), "{cmdline}");
+        assert!(cmdline.contains("lohuwika-emu-simavr"), "{cmdline}");
         client.pinmap_modes("atmega328p", &[("PB1", "out")]);
         close(client, child);
         assert!(
@@ -605,7 +605,7 @@ mod speed_medium {
     /// Format and start distance in bit times of the two bytes that
     /// `uart_parity` sends back to back with parity mode `upm`.
     fn two_bytes(upm: u8) -> (String, u64) {
-        let dir = std::env::temp_dir().join(format!("mspice-emu-031-{}-{upm}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-031-{}-{upm}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let elf = build_uart_parity(upm, &dir);
         let events = event_list(&elf, &[("PD1", "out")], 5 * MS);
@@ -720,7 +720,7 @@ mod speed_medium {
     #[test]
     fn bad_firmware_is_emu011() {
         // C12
-        let dir = std::env::temp_dir().join(format!("mspice-emu-fw-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-fw-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let text = dir.join("notes.txt");
         std::fs::write(&text, "not firmware\n").unwrap();
@@ -784,7 +784,7 @@ mod speed_medium {
     fn elf_device_name_without_nul_is_emu011() {
         // emu#014: device name in `.note.gnu.avr.deviceinfo` runs to the
         // section end without NUL: bad firmware, no read past the section.
-        let dir = std::env::temp_dir().join(format!("mspice-emu-nonul-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-nonul-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let elf = dir.join("blink.elf");
         let built = build_blink("atmega328p", &elf);
@@ -841,7 +841,7 @@ mod speed_medium {
 
     // ------------------------------------------------ bridge program (emu#030)
 
-    /// Line protocol output of `downloads/simavr/mspice-emu-simavr`.
+    /// Line protocol output of `downloads/simavr/lohuwika-emu-simavr`.
     struct BridgeRun {
         /// `uart` lines: (cycle, byte).
         uart: Vec<(u64, u8)>,
@@ -859,7 +859,7 @@ mod speed_medium {
     fn bridge_run(firmware: &str, inputs: &[String], end: u64) -> BridgeRun {
         use std::io::{BufRead, BufReader, Read, Write};
         use std::process::Stdio;
-        let mut child = Command::new(root().join("downloads/simavr/mspice-emu-simavr"))
+        let mut child = Command::new(root().join("downloads/simavr/lohuwika-emu-simavr"))
             .current_dir(root())
             .arg(firmware)
             .stdin(Stdio::piped())
@@ -983,7 +983,7 @@ mod speed_medium {
     #[test]
     fn pin_100_pending_levels_all_reach_the_firmware() {
         // emu#030 C2: 100 levels on PD2, the firmware copies PD2 to PB0.
-        let dir = std::env::temp_dir().join(format!("mspice-emu-030-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-030-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let elf = build_test_firmware("pin_echo", &dir);
         let levels: Vec<(u64, u8)> = (0..100u64)
@@ -1079,7 +1079,7 @@ mod speed_medium {
     }
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("mspice-emu-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

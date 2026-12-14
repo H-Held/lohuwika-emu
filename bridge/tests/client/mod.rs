@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Engine-side test client. Shares only the framing and message codec with
 //! the endpoint (R7). Every rule check here (states, time order, horizon,
@@ -13,7 +13,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::{
     ByeReason, Encoding, FrameBuffer, Hello, Message, PinMapping, Pinmap, Role, StopReason, decode,
     encode,
 };
@@ -191,7 +191,7 @@ impl Client {
     /// an undecodable frame whose type needs a capability that was not
     /// agreed: the rule text.
     fn not_agreed(&self, payload: &[u8]) -> Option<String> {
-        use mspice_emu_bridge::protocol::item::{Item, from_cbor, from_json};
+        use lohuwika_emu_bridge::protocol::item::{Item, from_cbor, from_json};
         let item = match self.encoding {
             Encoding::Json => from_json(payload).ok()?,
             Encoding::Cbor => from_cbor(payload).ok()?,
@@ -232,7 +232,7 @@ impl Client {
         Message::Hello(Hello {
             role: Role::Engine,
             protocol,
-            software: ("mspice-test".to_string(), "0.0.0".to_string()),
+            software: ("lohuwika-test".to_string(), "0.0.0".to_string()),
             capabilities: capabilities.iter().map(|cap| (*cap).to_string()).collect(),
             timeout_ms: Some(10_000),
             selected: None,
@@ -380,8 +380,8 @@ impl Client {
                     self.send(&reply);
                 }
                 Message::Edge { t, pin, .. }
-                | Message::Uart(mspice_emu_bridge::protocol::Uart { t, pin, .. })
-                | Message::Pwm(mspice_emu_bridge::protocol::Pwm { t, pin, .. }) => {
+                | Message::Uart(lohuwika_emu_bridge::protocol::Uart { t, pin, .. })
+                | Message::Pwm(lohuwika_emu_bridge::protocol::Pwm { t, pin, .. }) => {
                     let kind = message.type_name();
                     if !self.out_pins.contains(pin) {
                         return Err(format!("rule: '{kind}' on pin '{pin}' not mapped as 'out'"));
@@ -413,7 +413,7 @@ impl Client {
                     last = *t;
                     events.push(message);
                 }
-                Message::Power(mspice_emu_bridge::protocol::Power { t, .. }) => {
+                Message::Power(lohuwika_emu_bridge::protocol::Power { t, .. }) => {
                     // DRAFT.md 9.14: an output event without a pin.
                     if !self.agreed.iter().any(|cap| cap == "power") {
                         return Err(

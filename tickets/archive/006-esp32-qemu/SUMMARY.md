@@ -14,7 +14,7 @@
 - Scripts: `fetch-esp32.sh` (ESP-IDF v6.1.1, xtensa-esp-elf
   esp-15.2.0_20251204), `build-qemu.sh` (QEMU esp-develop-9.2.2-20261109,
   pinned), `build-examples-esp32.sh` (Python packages pinned).
-- C ABI `bridge/include/mspice_emu.h` (ABI 1); `qemu/hooks/`; patches 0001
+- C ABI `bridge/include/lohuwika_emu.h` (ABI 1); `qemu/hooks/`; patches 0001
   (GPIO, UART, unimp, LEDC, QAPI), 0002 (system timer drift), 0003 (RMT
   above the catch-all, EMU017), 0004 (fixed core turns).
 - Rust: `line_child.rs` (line protocol shared with simavr), `qemu.rs`

@@ -11,10 +11,10 @@ Parts:
 |---|---|---|
 | A: pin functions, module vs bare chip, module sizes | `bridge/src/qemu_reference.rs` (fast), `cli/tests/esp32/validation_pins.rs` (medium, QEMU) | this file |
 | B: firmware at run time: heap, memory fill, NVS wear, ISR + serial, compute limits, start-up, Wi-Fi | `examples/esp32*/validate`, `cli/tests/esp32/validation_runtime.rs` | [esp32-validation-runtime.md](esp32-validation-runtime.md) |
-| C: power-on and electrical faults (hot plug, back-powering, ADC overvoltage, brown-out, Wi-Fi current peak) | MSpice repo, ticket MSpice#135 | MSpice `docs/esp32-power-faults.md` |
+| C: power-on and electrical faults (hot plug, back-powering, ADC overvoltage, brown-out, Wi-Fi current peak) | LoHuWiKa repo, ticket LoHuWiKa#135 | LoHuWiKa `docs/esp32-power-faults.md` |
 
 Electrical faults are part C on purpose: the emulator runs firmware, it has
-no voltages. The circuit engine (MSpice) has them.
+no voltages. The circuit engine (LoHuWiKa) has them.
 
 ## Sources and assumptions
 
@@ -38,7 +38,7 @@ no voltages. The circuit engine (MSpice) has them.
 
 ## Results (2026-12-13, Docker Ubuntu 24.04, release build)
 
-Fast reference tests: `cargo test --release --locked -p mspice-emu-bridge --lib reference`
+Fast reference tests: `cargo test --release --locked -p lohuwika-emu-bridge --lib reference`
 
 ```text
 test result: ok. 17 passed; 0 failed; 4 ignored; 0 measured; 67 filtered out
@@ -70,7 +70,7 @@ no `out` on input-only pads, no `adc` outside ADC channels, no pin outside
 the pad set (`no_pin_offers_a_mode_the_chip_cannot_have`). Found: only the
 module pins of emu#049 (target offers what the module takes).
 
-QEMU tests: `cargo test --release --locked -p mspice-emu --test esp32 validation_pins`
+QEMU tests: `cargo test --release --locked -p lohuwika-emu --test esp32 validation_pins`
 ```text
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 96 filtered out; finished in 15.98s
 ```
@@ -93,4 +93,4 @@ All 20 modules start with `blink`; their pin list equals the bare chip (gap emu#
 | emu#055 | `mem` takes ESP32 ELF with S3 module | B |
 | emu#056 | 4 ns per instruction, not cycle accurate | B |
 | emu#025 | Wi-Fi: `esp_wifi_start` fails on `dev` (in progress) | B |
-| MSpice#070 | no part ratings: abs-max limits are `.check` lines in the netlist; no damage model | C |
+| LoHuWiKa#070 | no part ratings: abs-max limits are `.check` lines in the netlist; no damage model | C |

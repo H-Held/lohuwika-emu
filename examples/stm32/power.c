@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // Power states (emu#028): WFI until the SysTick interrupt after 1 ms
 // (`sleep`), AHB prescaler 2 (core clock 8 MHz), then Stop mode (SLEEPDEEP,
 // F4: PWR_CR.PDDS = 0, G0: PWR_CR1.LPMS = Stop 0) without a wake-up source.
-// mspice-emu reports `cpu` `run` 16 MHz -> `sleep` -> `run` 16 MHz ->
+// lohuwika-emu reports `cpu` `run` 16 MHz -> `sleep` -> `run` 16 MHz ->
 // `run` 8 MHz -> `stop`. In the emulator the CPU keeps its speed.
 
 #include "regs.h"

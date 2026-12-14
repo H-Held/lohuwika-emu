@@ -23,7 +23,7 @@
 
 - 2026-12-09, decision
   [2026-12-09-008](../../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md)
-  (Henry): Verilator runtime as Artistic-2.0, `mspice-rtl` never passed on;
+  (Henry): Verilator runtime as Artistic-2.0, `lohuwika-rtl` never passed on;
   `$finish` is EMU026; `available` on Linux only (macOS `planned` too);
   shared CI job `emulators`; all output events at `t_e` before `stopped`;
   id `rtl_verilator` everywhere.
@@ -60,4 +60,4 @@ EMU026.
 ## Open points
 
 - 019: RTL on Windows without own build (needs a Windows machine).
-- 010 needs MSpice#043.
+- 010 needs LoHuWiKa#043.

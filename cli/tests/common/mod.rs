@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Helpers for the tests that run `mspice-emu serve` as a process
+//! Helpers for the tests that run `lohuwika-emu serve` as a process
 //! (`serve.rs`, `avr.rs`). Needs `mod client;` in the including test.
 
 // clippy.toml covers only test functions, not their helpers.
@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 
 use crate::client::STEP;
 
-/// Starts `mspice-emu` with `args` in `dir`, stdout and stderr piped.
+/// Starts `lohuwika-emu` with `args` in `dir`, stdout and stderr piped.
 pub fn spawn_in(dir: &Path, args: &[&str]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .current_dir(dir)
         .args(args)
         .stdin(Stdio::null())
@@ -74,8 +74,8 @@ pub fn finish(mut child: Child) -> (Option<i32>, String, String) {
 
 /// `power` messages of `messages` as trace lines (emu#028):
 /// `<t> <domain> <state> [<clock_hz>] [detail=<text>]`.
-pub fn power_lines(messages: &[mspice_emu_bridge::protocol::Message]) -> Vec<String> {
-    use mspice_emu_bridge::protocol::{Message, Power};
+pub fn power_lines(messages: &[lohuwika_emu_bridge::protocol::Message]) -> Vec<String> {
+    use lohuwika_emu_bridge::protocol::{Message, Power};
     messages
         .iter()
         .filter_map(|message| match message {

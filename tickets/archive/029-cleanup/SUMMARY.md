@@ -65,7 +65,7 @@ Full table with file, kind, finding and result: see the report. Short form:
 | Command | Result |
 |---|---|
 | `cargo test --workspace --release --locked --no-fail-fast` (Linux, local simavr build, no QEMU/Renode build) | 210 passed, 31 failed: `esp32.rs` 14 and `stm32.rs` 17, which need the emulator builds (same on base: 209 passed, 32 failed incl. the stale-bridge AVR test) |
-| `cargo test --release --locked -p mspice-emu --test avr` | 16 passed |
+| `cargo test --release --locked -p lohuwika-emu --test avr` | 16 passed |
 | `cargo fmt --all --check`; clippy Rust 1.100 in Docker `-D warnings` | pass |
 | Negative: fix of 013 / 014 taken out (temporary) | `rejects_destination_with_trailing_slash`, `elf_device_name_without_nul_is_emu011` fail |
 

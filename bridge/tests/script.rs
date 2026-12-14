@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-use mspice_emu_bridge::{Level, PinEvent, PowerEvent, Script, SimTime};
+use lohuwika_emu_bridge::{Level, PinEvent, PowerEvent, Script, SimTime};
 
 fn event(ps: u64, pin: &str, level: Level) -> PinEvent {
     PinEvent {

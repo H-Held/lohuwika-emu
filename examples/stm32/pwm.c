@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // pwm (emu#007 R3): TIM3 CH1 PWM mode 1 on PA6. Prescaler 15 (1 MHz tick),
 // ARR 999, CCR1 250: 1 kHz, 25 % duty, high first.

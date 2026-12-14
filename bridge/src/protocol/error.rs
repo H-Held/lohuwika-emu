@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::fmt;
 
-/// Protocol error codes of MSpice `docs/protocol/DRAFT.md` section 10.
+/// Protocol error codes of LoHuWiKa `docs/protocol/DRAFT.md` section 10.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
     P0001,

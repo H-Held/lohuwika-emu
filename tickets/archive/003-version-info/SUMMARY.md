@@ -1,9 +1,9 @@
 # 003 - Summary
 
 - Result: done. `bridge/src/version.rs` holds `EMU_VERSION`, `PROTOCOL_MIN`,
-  `PROTOCOL_MAX` (both 0 = MSpice protocol draft) with a const assertion;
-  `mspice-emu --version --json` prints
-  `{"name":"mspice-emu","version":"0.0.0","protocol":{"min":0,"max":0}}`.
+  `PROTOCOL_MAX` (both 0 = LoHuWiKa protocol draft) with a const assertion;
+  `lohuwika-emu --version --json` prints
+  `{"name":"lohuwika-emu","version":"0.0.0","protocol":{"min":0,"max":0}}`.
   README has a compatibility table; `cli/README.md` documents the JSON contract.
 - Merged into: `dev`
 - Version impact: Y
@@ -13,7 +13,7 @@
 
 | When | What | Why |
 |---|---|---|
-| 2026-12-07 | Protocol range 0..0 | MSpice#004 defines protocol version 0 (draft) |
+| 2026-12-07 | Protocol range 0..0 | LoHuWiKa#004 defines protocol version 0 (draft) |
 | 2026-12-07 | JSON built with `format!`, no serde | fixed keys; no new third-party crate |
 | 2026-12-07 | README cell: `N` if min = max, else `MIN..MAX` | rd leaves the format open |
 | 2026-12-07 | `#[allow(clippy::absurd_extreme_comparisons)]` on the const assertion only | `0 <= MAX` is always true while MIN is 0; assertion guards later changes |

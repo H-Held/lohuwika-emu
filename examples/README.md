@@ -43,6 +43,6 @@ code; the build replaces ESP-IDF's `esp_wifi` with the shim
 `scripts/build-examples-esp32.sh`. See [docs/wifi.md](../docs/wifi.md).
 
 `esp32s3-upload/` (emu#023): auto-reset circuit of an ESP32-S3 board
-(USB-UART DTR/RTS, two NPN, EN with and without RC delay) as MSpice
+(USB-UART DTR/RTS, two NPN, EN with and without RC delay) as LoHuWiKa
 netlists with the co-simulation pin map, for `serve --serial` and
-`mspice-emu upload`. See its README.
+`lohuwika-emu upload`. See its README.

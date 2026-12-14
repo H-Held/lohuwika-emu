@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Hook ABI (emu#006 R4): the bridge core of the QEMU patches
-//! (`qemu/hooks/mspice_emu_core.c`) with a plain C test host
+//! (`qemu/hooks/lohuwika_emu_core.c`) with a plain C test host
 //! (`tests/abi/host.c`) instead of QEMU, built here with the system C
 //! compiler `cc`. A device model with another ABI number than
-//! `MSPICE_EMU_ABI` (1) is refused with `EMU016`.
+//! `LOHUWIKA_EMU_ABI` (1) is refused with `EMU016`.
 
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -29,7 +29,7 @@ fn host(abi: i32) -> PathBuf {
 /// Like [`host`], with extra `-D` defines; `name` keeps the builds apart.
 fn host_with(abi: i32, name: &str, defines: &[&str]) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "mspice-emu-abi-{}-{abi}-{name}",
+        "lohuwika-emu-abi-{}-{abi}-{name}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
@@ -43,7 +43,7 @@ fn host_with(abi: i32, name: &str, defines: &[&str]) -> PathBuf {
         .arg(repo.join("bridge/include"))
         .arg("-I")
         .arg(repo.join("qemu/hooks"))
-        .arg(repo.join("qemu/hooks/mspice_emu_core.c"))
+        .arg(repo.join("qemu/hooks/lohuwika_emu_core.c"))
         .arg(repo.join("bridge/tests/abi/host.c"))
         .arg("-o")
         .arg(&out)
@@ -273,7 +273,7 @@ fn bad_rx_line_is_emu015() {
     }
 }
 
-/// emu#028: `mspice_emu_power` stops the run like an output, but only
+/// emu#028: `lohuwika_emu_power` stops the run like an output, but only
 /// after `power 1`; `power 0` switches it off again.
 #[test]
 fn power_states_after_power_on_only() {

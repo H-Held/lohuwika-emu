@@ -12,7 +12,7 @@
 
 | When | What | Why |
 |---|---|---|
-| 2026-12-13 | Hook `mspice_emu_flash_erase` added to ABI 1 without a new number | Same rule as the input functions: old models still work. |
+| 2026-12-13 | Hook `lohuwika_emu_flash_erase` added to ABI 1 without a new number | Same rule as the input functions: old models still work. |
 | 2026-12-13 | Counter in the core, limit by the line `endurance <n> <warn\|error>` before the first run | Plain C core stays testable by the ABI host; no QEMU option needed. |
 | 2026-12-13 | Report only, data stay correct | A test needs the report; stuck bits would need a fault model per flash chip. |
 | 2026-12-13 | EMU045, EMU046 from the memory range EMU040 to EMU049 | Range reserved by 022. |
@@ -21,8 +21,8 @@
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release --locked -p mspice-emu-bridge --test abi` | `ok. 11 passed` (4 new) |
-| `cargo test --release --locked -p mspice-emu --test esp32 -- flash_endurance flash_below` | `ok. 5 passed` |
+| `cargo test --release --locked -p lohuwika-emu-bridge --test abi` | `ok. 11 passed` (4 new) |
+| `cargo test --release --locked -p lohuwika-emu --test esp32 -- flash_endurance flash_below` | `ok. 5 passed` |
 | full run: see 045 SUMMARY | all ok |
 
 ## Test changes

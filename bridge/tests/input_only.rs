@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Input-only pins in `pinmap` (emu#021, ESP32 GPIO34 to GPIO39): `out` on
 //! such a pin is `P0010` with the reason of the adapter, with a fake
@@ -11,10 +11,10 @@
 mod client;
 
 use client::Client;
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::{
     Code, Endpoint, Failure, Message, Mode, PinInfo, PinMapping, Pinmap, State, TargetInfo,
 };
-use mspice_emu_bridge::{Adapter, Error, Level, PinCaps, SimTime, Stop};
+use lohuwika_emu_bridge::{Adapter, Error, Level, PinCaps, SimTime, Stop};
 
 /// `GPIO2` output, `GPIO3` UART input, `GPIO34` input-only without modes.
 struct FakeChip {

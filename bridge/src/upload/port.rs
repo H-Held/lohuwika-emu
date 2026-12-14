@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Virtual USB-UART bridge of an ESP32-S3 board (emu#023 R2, R3): output
 //! pins `DTR` and `RTS` for the engine's auto-reset circuit, TXD/RXD
 //! wired to UART0 (GPIO44/GPIO43) inside the endpoint, and a TCP port
-//! where `mspice-emu upload` hands in an image.
+//! where `lohuwika-emu upload` hands in an image.
 //!
 //! Port protocol (one upload per connection, lines end with `\n`):
-//! client sends `mspice-emu-upload 1 <baud> <size>` and `<size>` image
+//! client sends `lohuwika-emu-upload 1 <baud> <size>` and `<size>` image
 //! bytes; the endpoint answers `step <ps> <text>` lines, then `done <ps>`
 //! or `error <code> <text>`.
 
@@ -23,7 +23,7 @@ use crate::{Adapter, Error, Level, PinCaps, PinEvent, SimTime, Stop, UartEvent};
 /// UART0 of the ESP32-S3 (ESP-IDF default pins).
 const CHIP_TX: &str = "GPIO43";
 const CHIP_RX: &str = "GPIO44";
-pub const HEADER: &str = "mspice-emu-upload 1";
+pub const HEADER: &str = "lohuwika-emu-upload 1";
 /// Time to read the request after the connection (the client sends it at
 /// once; the run does not wait longer for a stuck client).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);

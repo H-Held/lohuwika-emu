@@ -9,7 +9,7 @@
 - Branch: ticket/009-avr-pwm-message
 - Merge into: dev
 - Needs: emu#005: AVR target with simavr on `dev`
-- Related: MSpice#041
+- Related: LoHuWiKa#041
 - Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md) point 1 (Henry: 1A, `pwm` later)
 - Version impact: Y
 
@@ -53,7 +53,7 @@ makes the run long.
 
 ## Out of scope
 
-- `pulses` message. Other targets (006 to 008 have own tickets). Engine side in MSpice.
+- `pulses` message. Other targets (006 to 008 have own tickets). Engine side in LoHuWiKa.
 
 ## Decisions and assumptions
 

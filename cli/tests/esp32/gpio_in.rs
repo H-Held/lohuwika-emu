@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#046 on the `esp32` and `esp32s3` targets: every GPIO is an input.
 //! Module of `esp32.rs` (CI job `emulators`). Firmware
-//! `examples/<chip>/gpio_in` (source `examples/components/mspice_gpio_in`):
+//! `examples/<chip>/gpio_in` (source `examples/components/lohuwika_gpio_in`):
 //! six input pins, one per interrupt type (rising, falling, any edge, high
 //! level, rising on a pin of bank 1, none); each interrupt prints
 //! `irq <gpio> <level> <mask>` on UART0, mask bit i = level of pin i read
@@ -14,7 +14,7 @@ mod speed_medium {
 
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
-    use mspice_emu_bridge::protocol::{Encoding, Message};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
     const MS: u64 = 1_000_000_000;
     const PS_PER_S: u64 = 1_000_000_000_000;
@@ -27,7 +27,7 @@ mod speed_medium {
         id: &'static str,
         /// UART0 TX.
         tx: &'static str,
-        /// Pin index 0 to 5 of `mspice_gpio_in.h`.
+        /// Pin index 0 to 5 of `lohuwika_gpio_in.h`.
         pins: [&'static str; 6],
     }
 

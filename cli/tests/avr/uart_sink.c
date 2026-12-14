@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // Test firmware (emu#042): receiver on at 115200 baud 8N1 (as
 // uart_echo_115200.c), never reads UDR0, so the RX FIFO overruns. Built by

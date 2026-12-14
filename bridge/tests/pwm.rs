@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! PWM output of the endpoint (emu#006 R6): `pwm` message with agreed
 //! capability `pwm`, otherwise `edge` messages at the PWM times, with a fake
@@ -13,10 +13,10 @@ mod client;
 use std::sync::{Arc, Mutex};
 
 use client::Client;
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::{
     Endpoint, Message, Mode, PinInfo, PinMapping, Pinmap, Polarity, Pwm, StopReason, TargetInfo,
 };
-use mspice_emu_bridge::{Adapter, Error, Level, PinCaps, PinEvent, PwmEvent, SimTime, Stop};
+use lohuwika_emu_bridge::{Adapter, Error, Level, PinCaps, PinEvent, PwmEvent, SimTime, Stop};
 
 /// PWM on `LED` at 100 ps (period 40 ps, high `high` ps), plain edge on
 /// `LED` at 500 ps (ends the PWM). Records every `advance` limit.

@@ -7,25 +7,25 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
 `downloads/esp32/qemu/`.
 
 - `hooks/`: new files copied into `hw/misc/` of the QEMU source.
-  - `mspice_emu_core.c`/`.h`: bridge core, plain C, line protocol to
-    `mspice-emu` (see the header). Also built by `bridge/tests/abi.rs` with a
+  - `lohuwika_emu_core.c`/`.h`: bridge core, plain C, line protocol to
+    `lohuwika-emu` (see the header). Also built by `bridge/tests/abi.rs` with a
     C test host.
-  - `mspice_emu_qemu.c`: user-creatable object `mspice-emu` (`-object
-    mspice-emu,id=mspice`): time, timer and stdio for the core; needs
+  - `lohuwika_emu_qemu.c`: user-creatable object `lohuwika-emu` (`-object
+    lohuwika-emu,id=lohuwika`): time, timer and stdio for the core; needs
     `-icount`.
   - `esp32s3_ledc.c`/`.h`: LEDC model (8 channels, 4 timers) that reports
     PWM through the GPIO matrix.
-  - `mspice_esp32_ledc.c`/`.h`: ESP32 LEDC model (high and low speed, 8
+  - `lohuwika_esp32_ledc.c`/`.h`: ESP32 LEDC model (high and low speed, 8
     channels and 4 timers each), same way; replaces `misc.esp32.ledc` in
     the `esp32` machine (emu#021).
-  - `mspice_esp32_uart.c`/`.h`: ESP32 UART subclass with the hooks (TX bit
+  - `lohuwika_esp32_uart.c`/`.h`: ESP32 UART subclass with the hooks (TX bit
     time from `UART_CLKDIV` and the APB or REF_TICK clock, RX) (emu#021).
-  - `mspice_wifi.c`/`.h`: Wi-Fi mailbox device `mspice-wifi` for the
+  - `lohuwika_wifi.c`/`.h`: Wi-Fi mailbox device `lohuwika-wifi` for the
     `esp_wifi` shim (emu#025, [docs/wifi.md](../docs/wifi.md)); added to the
-    `esp32` or `esp32s3` machine by `-object mspice-emu,id=mspice,wifi=on`.
-  - `mspice_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
+    `esp32` or `esp32s3` machine by `-object lohuwika-emu,id=lohuwika,wifi=on`.
+  - `lohuwika_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
     halting WAITI, `active` with the CPU clock at the wake-up or a clock
-    change; reported only after `power 1` from `mspice-emu`
+    change; reported only after `power 1` from `lohuwika-emu`
     (`docs/power.md`).
 - `patches/` (applied in order with `patch -p1`):
   - `0001`: hooks in GPIO (edges, output matrix), UART (TX bit time, RX,
@@ -56,7 +56,7 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     unreported.
   - `0008`: UART pins of the ESP32-S3 GPIO matrix (emu#040): the GPIO model
     keeps `GPIO_FUNCn_IN_SEL_CFG` and reports the TX and RX pins of UART0
-    and UART1 to the bridge (`mspice_emu_uart_route`) at reset and after
+    and UART1 to the bridge (`lohuwika_emu_uart_route`) at reset and after
     each change; the core then names the pins in its `uart` lines and
     takes RX bytes by pin (`rx` line).
   - `0009`: ESP32-S3 flash cache (emu#039): a page mapped into the cache's
@@ -65,14 +65,14 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     booted after an `upload` ran the old firmware's code in the same run
     (panic loop, `EMU010`).
   - `0010`: power states (emu#028): WAITI and the end of its halt call
-    `mspice_emu_cpu.c`; the ESP32-S3 clock model takes the CPU clock from
+    `lohuwika_emu_cpu.c`; the ESP32-S3 clock model takes the CPU clock from
     writes to `SYSTEM_SYSCLK_CONF` and `SYSTEM_CPU_PER_CONF` (reads keep
     the reset values).
   - `0011`: the pin mask of `0007` for the ESP32 (emu#044): the missing
     GPIO24, GPIO28 to GPIO31 are never reported.
   - `0012`: flash wear (emu#050): the SPI flash model `m25p80` reports
-    every erase to the bridge (`mspice_emu_flash_erase`).
-  - `0013`: builds `mspice_wifi.c`; QAPI property `wifi` of `mspice-emu`
+    every erase to the bridge (`lohuwika_emu_flash_erase`).
+  - `0013`: builds `lohuwika_wifi.c`; QAPI property `wifi` of `lohuwika-emu`
     (emu#025). Number 0010 belongs to emu#028, 0012 to emu#050.
   - `0014`: every GPIO is an input (emu#046): the engine's level (`input`
     line) reaches `GPIO_IN`/`GPIO_IN1` of pins without output enable; GPIO
@@ -83,7 +83,7 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     0010 and 0013 belong to emu#028 and emu#025.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
-- The hook ABI for device models: `bridge/include/mspice_emu.h`
-  (`MSPICE_EMU_ABI` 1).
+- The hook ABI for device models: `bridge/include/lohuwika_emu.h`
+  (`LOHUWIKA_EMU_ABI` 1).
 
 All files here: GPL-2.0-or-later, no code from `simavr/`.

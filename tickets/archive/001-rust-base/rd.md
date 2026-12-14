@@ -9,7 +9,7 @@
 - Branch: ticket/001-rust-base
 - Merge into: dev
 - Needs: none
-- Related: MSpice#004
+- Related: LoHuWiKa#004
 - Decision: none (Henry, 2026-11-29)
 - Version impact: Y
 
@@ -20,7 +20,7 @@ microcontroller. Emulators and the protocol connect to it later.
 
 ## Requirements
 
-- R1: `bridge/` (`mspice-emu-bridge`) has one target list: `scripted`
+- R1: `bridge/` (`lohuwika-emu-bridge`) has one target list: `scripted`
   (available), `esp32s3`, `atmega328p`, `stm32f4`, `stm32g0` (planned). Unknown
   target: `EMU001`. Planned target: cannot be started, `EMU002`.
 - R2: Adapter trait with pins, current time, pin level and `advance`. `advance`
@@ -29,7 +29,7 @@ microcontroller. Emulators and the protocol connect to it later.
   `EMU003`. Time backwards: `EMU004`. Both leave the state unchanged.
 - R3: The scripted microcontroller reads a text script. Invalid script:
   `EMU005` with line number and reason.
-- R4: `cli/` (`mspice-emu`) has `list-targets` and `demo [--target <id>]`. Wrong
+- R4: `cli/` (`lohuwika-emu`) has `list-targets` and `demo [--target <id>]`. Wrong
   arguments: `EMU006`, exit code 2. Other errors: exit code 1. Errors go to
   stderr, stdout stays empty for `EMU001` to `EMU006`. Output that cannot be
   written: `EMU007`, no panic.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#020 on the `esp32s3` target: firmware of the product example
 //! `examples/esp32s3/demo`. Module of `esp32.rs` (CI job `emulators`).
@@ -17,7 +17,7 @@ mod speed_medium {
 
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
-    use mspice_emu_bridge::protocol::{Encoding, Message};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;

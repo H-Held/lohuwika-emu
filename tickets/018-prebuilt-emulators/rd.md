@@ -9,7 +9,7 @@
 - Branch: ticket/018-prebuilt-emulators
 - Merge into: dev
 - Needs: emu#006, emu#007, emu#008 merged
-- Related: emu#019 (RTL on Windows), MSpice#053 (main installer), eda#006, emu#020 (package also ships `examples/bin/esp32s3-demo.elf`, Henry 2026-12-09)
+- Related: emu#019 (RTL on Windows), LoHuWiKa#053 (main installer), eda#006, emu#020 (package also ships `examples/bin/esp32s3-demo.elf`, Henry 2026-12-09)
 - Decision: [2026-12-09-008-rtl-licence-ci-finish](../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md) point 1 (licence and link matrix)
 - Version impact: Y
 
@@ -18,21 +18,21 @@
 The project is public and meant for everybody. A user must not build QEMU,
 simavr, Renode or Verilator from source or run a `fetch` script. emu provides
 a ready package per platform that the main installer offers as the optional
-part "emu" (by checkbox). Only `mspice-rtl` is still built on the user's
-machine, automatically by `mspice-emu serve`, because it depends on the user's
+part "emu" (by checkbox). Only `lohuwika-rtl` is still built on the user's
+machine, automatically by `lohuwika-emu serve`, because it depends on the user's
 design.
 
 ## Requirements
 
 - R1: A script `scripts/package.sh` (Linux x64) and `scripts/package.ps1`
   (Windows x64) builds one archive per platform:
-  `mspice-emu-<version>-<platform>.zip`. Contents:
+  `lohuwika-emu-<version>-<platform>.zip`. Contents:
 
   | Part | Linux x64 | Windows x64 |
   |---|---|---|
-  | `mspice-emu` | yes | yes |
+  | `lohuwika-emu` | yes | yes |
   | QEMU (Espressif fork with `qemu/` patches) | yes | cross-built with MinGW-w64 (R8) |
-  | `mspice-emu-simavr` | yes | no (`atmega328p` not built on Windows, as today) |
+  | `lohuwika-emu-simavr` | yes | no (`atmega328p` not built on Windows, as today) |
   | Renode portable (with its .NET runtime) | yes | yes |
   | Verilator (program and `include/` runtime sources, no `*_dbg` binaries) | yes | no (emu#019) |
   | Example firmware of `examples/` (blink, adc) per target | yes | yes |
@@ -47,18 +47,18 @@ design.
 - R3: Licence duties for every shipped part, per the matrix in decision
   2026-12-09-008 point 1: licence texts in `licenses/` inside the archive;
   complete corresponding source (including the patches in `qemu/` and
-  `simavr/bridge.c`) as a second archive `mspice-emu-<version>-source.zip`
-  next to it, and a written offer in `licenses/SOURCE.md`. `mspice-emu-simavr`
+  `simavr/bridge.c`) as a second archive `lohuwika-emu-<version>-source.zip`
+  next to it, and a written offer in `licenses/SOURCE.md`. `lohuwika-emu-simavr`
   is shipped under GPL-3.0 terms.
 - R4: `THIRD_PARTY.md`: the column "Used as" says per row "shipped in the
   package" or "not shipped: ..." (emu#008 added "not shipped" to every row;
   the hygiene check keeps 5 columns). Rows that the package ships say so;
-  the Verilator note then refers only to `mspice-rtl`.
-- R5: `mspice-rtl` is never part of the package or of the source archive.
+  the Verilator note then refers only to `lohuwika-rtl`.
+- R5: `lohuwika-rtl` is never part of the package or of the source archive.
 - R6: The package has a version and SHA-256 per file (`manifest.json` in the
   archive root), so the main installer can check it (PRODUCT_PLAN
-  "Installer", MSpice#053 R2).
-- R7: Program lookup: `mspice-emu` finds every program relative to its own
+  "Installer", LoHuWiKa#053 R2).
+- R7: Program lookup: `lohuwika-emu` finds every program relative to its own
   executable (`<exe dir>/emulators/...`, layout in `docs/`), and falls back
   to `downloads/` in the repository (development). Today the paths are fixed
   relative to the working directory (`downloads/...`); a package started
@@ -73,15 +73,15 @@ design.
   `not built` on Windows and a decision file says why.
 - R9: `rtl_verilator` on Linux needs `perl`, `make` and a C++ compiler on
   the user's machine (Verilator's `bin/verilator` is a Perl script and builds
-  `mspice-rtl` with make and g++). `list-targets` names the missing program;
+  `lohuwika-rtl` with make and g++). `list-targets` names the missing program;
   `docs/` and the installer text list the system requirement.
 - R10: The package does not ship the ESP32-S3 ROM image
   (`esp32s3_rev0_rom.bin`) until its redistribution terms are settled
-  (Henry, 2026-12-09). `mspice-emu` gets it on the first `esp32s3` start:
+  (Henry, 2026-12-09). `lohuwika-emu` gets it on the first `esp32s3` start:
   - Download into a temporary file in the cache folder, check its SHA-256
     (pinned in the source), and only on success move it into the cache:
-    Linux `$XDG_CACHE_HOME/mspice-emu` (`~/.cache/mspice-emu` when unset),
-    Windows `%LOCALAPPDATA%\mspice-emu\cache`. A failed or interrupted
+    Linux `$XDG_CACHE_HOME/lohuwika-emu` (`~/.cache/lohuwika-emu` when unset),
+    Windows `%LOCALAPPDATA%\lohuwika-emu\cache`. A failed or interrupted
     download leaves no partial ROM behind.
   - `ESP32S3_ROM_PATH=<file>` overrides the download (offline use, CI). The
     SHA-256 check runs for this file too.
@@ -112,11 +112,11 @@ design.
 
 ## Out of scope
 
-- The main installer itself (MSpice repository, own ticket).
+- The main installer itself (LoHuWiKa repository, own ticket).
 - RTL on Windows (emu#019).
 - macOS package (RTL `planned` there; other targets: later ticket).
 - The legal question "GPL parts next to Commons Clause parts in one
-  installer" (MSpice `docs/OPEN_QUESTIONS.md`): must be settled before the
+  installer" (LoHuWiKa `docs/OPEN_QUESTIONS.md`): must be settled before the
   first release; this ticket only builds the emu package.
 
 ## Decisions and assumptions

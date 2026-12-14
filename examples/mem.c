@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // mem (emu#022 C3, C4, C7): one source for examples/esp32/mem and
 // examples/esp32s3/mem. Prints on UART0
 //   flash <n> MB          size of the flash chip (JEDEC ID)
 //   psram <n> MB | none   PSRAM found at boot
 // then takes 100 KiB of internal RAM in 10 blocks of 10 KiB and, with
-// PSRAM, 1 MiB of it, keeps both and waits. The mspice_mem component
+// PSRAM, 1 MiB of it, keeps both and waits. The lohuwika_mem component
 // reports the heap and stack high-water marks.
 
 #include <string.h>
@@ -17,11 +17,11 @@
 #include "esp_heap_caps.h"
 #include "esp_psram.h"
 #include "esp_rom_sys.h"
-#include "mspice_mem.h"
+#include "lohuwika_mem.h"
 
 void app_main(void)
 {
-	mspice_mem_start();
+	lohuwika_mem_start();
 	uint32_t flash = 0;
 	esp_flash_get_physical_size(NULL, &flash);
 	esp_rom_printf("flash %u MB\n", (unsigned)(flash >> 20));

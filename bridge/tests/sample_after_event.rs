@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#015: a `Sample` that follows output events in the same advance is sent
 //! to the engine, and the run goes on after the `value` (fake adapter).
@@ -13,10 +13,10 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use client::Client;
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::{
     Endpoint, Message, Mode, PinInfo, PinMapping, Pinmap, State, StopReason, TargetInfo, Uart,
 };
-use mspice_emu_bridge::{Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent};
+use lohuwika_emu_bridge::{Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent};
 
 /// What the fake adapter saw.
 #[derive(Debug, Default)]

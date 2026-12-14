@@ -42,7 +42,7 @@ the firmware wears a sector out: as warning or as error.
 
 ## Affected areas
 
-- `bridge/include/mspice_emu.h` (`mspice_emu_flash_erase`, ABI 1 without new number), `qemu/hooks/mspice_emu_core.c`, `qemu/patches/0012-flash-erase-count.patch`, `bridge/src/{error,line_child,qemu,target,lib}.rs`, `cli/src/commands.rs`, `cli/README.md`, tests `bridge/tests/abi.rs`, `cli/tests/esp32/validation_runtime.rs`.
+- `bridge/include/lohuwika_emu.h` (`lohuwika_emu_flash_erase`, ABI 1 without new number), `qemu/hooks/lohuwika_emu_core.c`, `qemu/patches/0012-flash-erase-count.patch`, `bridge/src/{error,line_child,qemu,target,lib}.rs`, `cli/src/commands.rs`, `cli/README.md`, tests `bridge/tests/abi.rs`, `cli/tests/esp32/validation_runtime.rs`.
 
 ## Out of scope
 

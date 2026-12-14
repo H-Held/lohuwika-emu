@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! ESP32 and ESP32-S3 module variants (emu#022 R1): memory sizes per
 //! module from `bridge/data/esp32-modules.txt`, built into the program.
@@ -200,7 +200,7 @@ mod tests {
         assert_eq!(error.code(), "EMU041");
         assert_eq!(
             error.to_string(),
-            "unknown module 'nope'; see 'mspice-emu modules'"
+            "unknown module 'nope'; see 'lohuwika-emu modules'"
         );
         // Names are exact: no case folding.
         assert_eq!(

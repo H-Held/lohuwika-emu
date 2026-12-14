@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! GNU ld link map (emu#022 R3): memory regions ("Memory Configuration")
 //! and output sections with their input sections. Same reading rules as

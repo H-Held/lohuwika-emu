@@ -20,7 +20,7 @@
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release --locked -p mspice-emu-bridge` | 87 passed (3 of 4 new tests failed before the fix) |
+| `cargo test --release --locked -p lohuwika-emu-bridge` | 87 passed (3 of 4 new tests failed before the fix) |
 | CI `ticket/015-sample-after-output-event` | green: Linux, macOS, Windows, emulators, deny |
 
 ## Test changes

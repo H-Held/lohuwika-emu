@@ -6,17 +6,17 @@ high-water marks of the running firmware.
 
 ## Modules
 
-`mspice-emu modules [--json]` lists the variants of
+`lohuwika-emu modules [--json]` lists the variants of
 `bridge/data/esp32-modules.txt`: name, chip, internal SRAM, RTC FAST, RTC
 SLOW (KiB), PSRAM (MiB, `quad` or `octal`), flash (MiB). Names are exact,
 lower case, e.g. `esp32-s3-wroom-1-n8r2`. New module: one line there.
 
-Unknown name: `error EMU041: unknown module '<name>'; see 'mspice-emu modules'`.
+Unknown name: `error EMU041: unknown module '<name>'; see 'lohuwika-emu modules'`.
 
 ## serve --module
 
 ```sh
-mspice-emu serve --target esp32s3 --firmware downloads/examples/esp32s3/mem.bin \
+lohuwika-emu serve --target esp32s3 --firmware downloads/examples/esp32s3/mem.bin \
     --module esp32-s3-wroom-1-n8r2 --mem-report report.json
 ```
 
@@ -50,13 +50,13 @@ stack: main task min free <n> bytes
 ```
 
 The values come from the firmware. It needs the ESP-IDF component
-`examples/components/mspice_mem` and calls `mspice_mem_start()` first in
+`examples/components/lohuwika_mem` and calls `lohuwika_mem_start()` first in
 `app_main` (example: `examples/mem.c`, built as `examples/esp32*/mem`). The
 component's idle hook prints a line on UART0 at most every 10 ms when a
-value changed (format in `examples/components/mspice_mem/include/mspice_mem.h`).
+value changed (format in `examples/components/lohuwika_mem/include/lohuwika_mem.h`).
 Minimums are ESP-IDF's high-water marks (`heap_caps_get_minimum_free_size`,
 `uxTaskGetStackHighWaterMark`): "at start" from the first line (at
-`mspice_mem_start()`, includes the ESP-IDF start-up), "min free" from the
+`lohuwika_mem_start()`, includes the ESP-IDF start-up), "min free" from the
 last line; "drop" is what the app took on top. The same lines appear on a real board's serial console.
 
 - Firmware without the component: `heap: not reported (firmware lacks hooks)`,
@@ -69,7 +69,7 @@ last line; "drop" is what the app took on top. The same lines appear on a real b
 ## mem
 
 ```sh
-mspice-emu mem build/app.elf --module esp32-s3-wroom-1-n8 [--map <file>] [--partitions <file>] [--json]
+lohuwika-emu mem build/app.elf --module esp32-s3-wroom-1-n8 [--map <file>] [--partitions <file>] [--json]
 ```
 
 Static use from the ESP-IDF build folder: `<name>.elf`, `<name>.map` and

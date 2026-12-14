@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Write;
 
-use mspice_emu_bridge::module::find_module;
-use mspice_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
-use mspice_emu_bridge::session::{self, SessionEnd};
-use mspice_emu_bridge::transport::{ListenSpec, Listener};
-use mspice_emu_bridge::{
+use lohuwika_emu_bridge::module::find_module;
+use lohuwika_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
+use lohuwika_emu_bridge::session::{self, SessionEnd};
+use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
+use lohuwika_emu_bridge::{
     EMU_VERSION, Error, FlashEndurance, SimTime, StartOptions, Stop, TARGETS, Target, start,
     version_json,
 };
 
 const HELP: &str = "\
-Usage: mspice-emu <command>
+Usage: lohuwika-emu <command>
 
 Commands:
   list-targets           Show all targets and their status
   demo [--target <id>]   Run a demo and print its pin events (default: scripted)
   serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]
-                         Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
+                         Serve one engine over the draft protocol (LoHuWiKa docs/protocol/DRAFT.md)
                          firmware: Intel HEX or ELF (atmega328p), flash image (esp32, esp32s3), ELF (stm32f4, stm32g0)
                          rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
@@ -30,7 +30,7 @@ Commands:
                          board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port
                          esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;
                          --module or --mem-report <file.json> print the memory report of the firmware
-                         (mspice_mem component) at the end, --mem-report also writes it as JSON
+                         (lohuwika_mem component) at the end, --mem-report also writes it as JSON
                          esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the
                          simulated radio medium ([radio], [[radio.node]], [[radio.ap]])
                          esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]
@@ -92,7 +92,7 @@ impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bridge(error) => error.fmt(f),
-            Self::Arguments(reason) => write!(f, "{reason}; see 'mspice-emu --help'"),
+            Self::Arguments(reason) => write!(f, "{reason}; see 'lohuwika-emu --help'"),
             Self::Listen(reason) => f.write_str(reason),
             Self::Output(error) => write!(f, "cannot write output: {error}"),
             Self::Protocol(error) => f.write_str(&error.text),
@@ -126,7 +126,7 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
     match args.as_slice() {
         [] => Err(CliError::Arguments("missing command".to_string())),
         ["--help"] => Ok(out.write_all(HELP.as_bytes())?),
-        ["--version"] => Ok(writeln!(out, "mspice-emu {EMU_VERSION}")?),
+        ["--version"] => Ok(writeln!(out, "lohuwika-emu {EMU_VERSION}")?),
         ["--version", "--json"] => Ok(writeln!(out, "{}", version_json())?),
         ["--version", "--json", extra, ..] => Err(CliError::Arguments(format!(
             "unexpected argument '{extra}'"
@@ -322,9 +322,9 @@ fn flash_endurance(
     Ok(Some(FlashEndurance { cycles, error }))
 }
 
-/// `mspice-emu modules` (emu#022 R1).
+/// `lohuwika-emu modules` (emu#022 R1).
 fn modules(json: bool, out: &mut impl Write) -> Result<(), CliError> {
-    let modules = mspice_emu_bridge::module::modules();
+    let modules = lohuwika_emu_bridge::module::modules();
     if json {
         let all: Vec<String> = modules.iter().map(|m| m.json()).collect();
         writeln!(out, "[{}]", all.join(","))?;
@@ -368,7 +368,7 @@ fn modules(json: bool, out: &mut impl Write) -> Result<(), CliError> {
     Ok(())
 }
 
-/// `mspice-emu mem` (emu#022 R3, R5).
+/// `lohuwika-emu mem` (emu#022 R3, R5).
 fn mem(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut elf = None;
     let mut module = None;
@@ -411,10 +411,10 @@ fn mem(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let module = find_module(module)?;
     let map = map.map(std::path::Path::new);
     let partitions = partitions.map(std::path::Path::new);
-    let report = mspice_emu_bridge::mem::static_report(
+    let report = lohuwika_emu_bridge::mem::static_report(
         std::path::Path::new(elf),
         module,
-        &mspice_emu_bridge::mem::Inputs { map, partitions },
+        &lohuwika_emu_bridge::mem::Inputs { map, partitions },
     )?;
     if json {
         writeln!(out, "{}", report.json())?;
@@ -447,7 +447,7 @@ fn serial_port(
     Ok(std::sync::Arc::new(listener))
 }
 
-/// `mspice-emu upload` (emu#023 R3): hands the image to the serial port of
+/// `lohuwika-emu upload` (emu#023 R3): hands the image to the serial port of
 /// a served esp32s3 and prints its steps.
 fn upload(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut image = None;
@@ -505,7 +505,7 @@ fn upload(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         .map_err(|error| port_error(format!("cannot connect to '{port}': {error}")))?;
     let mut request = format!(
         "{} {baud} {}\n",
-        mspice_emu_bridge::upload::port::HEADER,
+        lohuwika_emu_bridge::upload::port::HEADER,
         data.len()
     )
     .into_bytes();
@@ -659,7 +659,7 @@ mod tests {
     fn writes_to_working_output() {
         let mut out = Vec::new();
         run(["--version".into()].into_iter(), &mut out).unwrap();
-        assert_eq!(String::from_utf8(out).unwrap(), "mspice-emu 0.0.0\n");
+        assert_eq!(String::from_utf8(out).unwrap(), "lohuwika-emu 0.0.0\n");
     }
 
     #[test]
@@ -694,7 +694,7 @@ mod tests {
         assert_eq!(error.exit_code(), 2);
         assert_eq!(
             error.to_string(),
-            "argument 1 is not valid Unicode; see 'mspice-emu --help'"
+            "argument 1 is not valid Unicode; see 'lohuwika-emu --help'"
         );
         assert!(out.is_empty());
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! IPv4 side of a simulated access point (emu#025): ARP and ping for its
 //! own address, a DHCP server (addresses .100 to .199 of its /24) and the
