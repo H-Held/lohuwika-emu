@@ -67,8 +67,8 @@ mod speed_medium {
 
     /// Output events up to `end` in horizons of at most `step`.
     /// Advances to `end` in `step` slices. Each GPIO4 input of `inputs` is
-    /// sent only in the slice that contains its time: an edge after the
-    /// granted horizon is P0007.
+    /// sent when `t_acc` has reached its time: an edge after the granted
+    /// horizon is P0007, one after an early stop is dropped.
     fn run(
         client: &mut Client,
         end: u64,
@@ -79,14 +79,19 @@ mod speed_medium {
         inputs.sort_unstable();
         let mut inputs = inputs.into_iter().peekable();
         while client.accepted_time() < end {
-            let until = (client.accepted_time() + step).min(end);
-            while let Some((t, level)) = inputs.next_if(|&(t, _)| t <= until) {
-                assert!(t > client.accepted_time(), "test bug: input before t_acc");
+            // An early stop (output event) drops inputs after it (DRAFT.md
+            // section 7): run up to each input's time, send it at `t_acc`.
+            while let Some((t, level)) = inputs.next_if(|&(t, _)| t <= client.accepted_time()) {
+                assert!(t == client.accepted_time(), "test bug: input before t_acc");
                 client.send(&Message::Edge {
                     t,
                     pin: "GPIO4".to_string(),
                     level,
                 });
+            }
+            let mut until = (client.accepted_time() + step).min(end);
+            if let Some(&(t, _)) = inputs.peek() {
+                until = until.min(t);
             }
             for message in client.advance(until).unwrap() {
                 if !matches!(message, Message::Stopped { .. }) {

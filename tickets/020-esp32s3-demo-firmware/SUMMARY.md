@@ -60,3 +60,13 @@ None (new tests only).
   remove `#[ignore]` from `demo_btn_after_rising_edge_on_gpio4`,
   `demo_falling_edge_on_gpio4_is_no_btn` and the gap test in
   `cli/tests/esp32/demo.rs`. Firmware GPIO4 ISR code untested until then.
+
+## Check with 046 (2026-12-14)
+
+Temp merge of `ticket/046-esp32-gpio-inputs`, ignores removed: all 3 demo
+tests pass (`demo_toggles_gpio2_and_sends_ticks`,
+`demo_btn_after_rising_edge_on_gpio4`, `demo_falling_edge_on_gpio4_is_no_btn`).
+Needed a helper fix (commits 43ff743, next one): the endpoint drops inputs
+after an early stop (DRAFT.md section 7), so `run()` sends each GPIO4 edge
+at `t_acc`. After 046 is on `dev`: merge `dev`, remove the two ignores and
+`gap_046_gpio4_has_no_input_mode` (Test-Change), then merge.
