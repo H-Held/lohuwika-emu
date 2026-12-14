@@ -5,9 +5,10 @@
 # Usage: sh scripts/build-examples-esp32.sh   (after scripts/fetch-esp32.sh)
 #
 # Builds the ESP-IDF projects of examples/esp32s3/ (blink, ledc, uart_echo,
-# idle, panic, gpio_bank1, uart_route, mem) and examples/esp32/ (blink, ledc,
+# idle, panic, gpio_bank1, uart_route, mem), examples/esp32/ (blink, ledc,
 # uart_echo, idle; emu#021; mem, emu#022; missing_pins, emu#044; validate,
-# validate/bootlog for both and validate/octal for esp32s3, emu#045)
+# validate/bootlog for both and validate/octal for esp32s3, emu#045) and
+# examples/esp32s3-wifi-http/ for both chips as wifi_http (emu#025)
 # with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
 #   downloads/examples/esp32s3/<name>.bin   (4 MB flash image for QEMU)
 #   downloads/examples/esp32/<name>.bin
@@ -51,19 +52,28 @@ PATH=$tc:$py/bin:$PATH
 export PATH
 
 # build <chip> <names>: examples/<chip>/<name> into downloads/examples/<chip>/.
+# A <name> of the form <dir>=<name> builds the project examples/<dir> with
+# its own sdkconfig.defaults after the chip's (emu#025: esp32s3-wifi-http).
 build() {
     chip=$1
     shift
     out=$root/downloads/examples/$chip
     mkdir -p "$out"
     for name in "$@"; do
+        src=examples/$chip/$name
+        case $name in
+        *=*)
+            src=examples/${name%%=*}
+            name=${name#*=}
+            ;;
+        esac
         build=$out/build-$name
-        # Settings of the project itself (mem: PSRAM) after the shared ones.
+        # Settings of the project itself (mem: PSRAM, wifi_http) after the shared ones.
         defaults=$root/examples/$chip/sdkconfig.defaults
-        [ -f "examples/$chip/$name/sdkconfig.defaults" ] \
-            && defaults="$defaults;$root/examples/$chip/$name/sdkconfig.defaults"
+        [ -f "$src/sdkconfig.defaults" ] \
+            && defaults="$defaults;$root/$src/sdkconfig.defaults"
         # Python dependencies: pinned above (idf.py sets the same flag after its check).
-        cmake -G Ninja -S "examples/$chip/$name" -B "$build" -DIDF_TARGET="$chip" \
+        cmake -G Ninja -S "$src" -B "$build" -DIDF_TARGET="$chip" \
             -DSDKCONFIG="$build/sdkconfig" \
             -DSDKCONFIG_DEFAULTS="$defaults" \
             -DPYTHON="$py/bin/python" -DPYTHON_DEPS_CHECKED=1 >"$build.log" 2>&1 \
@@ -73,10 +83,12 @@ build() {
             -o "$out/$name.bin" @flash_args) >>"$build.log" 2>&1 \
             || fail "BUILD001: $name: no flash image, see downloads/examples/$chip/build-$name.log"
     done
-    printf 'build-examples-esp32: downloads/examples/%s/{%s}.bin\n' "$chip" "$(echo "$@" | tr ' ' ',')"
+    printf 'build-examples-esp32: downloads/examples/%s/{%s}.bin\n' "$chip" \
+        "$(echo "$@" | sed 's/[^ ]*=//g' | tr ' ' ',')"
 }
 # validate/octal (octal PSRAM), validate/bootlog (ESP-IDF boot log on): images
 # downloads/examples/<chip>/validate/<name>.bin.
 mkdir -p downloads/examples/esp32s3/validate downloads/examples/esp32/validate
-build esp32s3 blink ledc uart_echo idle panic gpio_bank1 uart_route mem power validate validate/octal validate/bootlog
-build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog
+build esp32s3 blink ledc uart_echo idle panic gpio_bank1 uart_route mem power validate validate/octal \
+    validate/bootlog esp32s3-wifi-http=wifi_http
+build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog esp32s3-wifi-http=wifi_http

@@ -28,6 +28,9 @@ use common::{finish, spawn_in};
 // Target `esp32` (emu#021).
 #[path = "esp32/classic.rs"]
 mod classic;
+// Wi-Fi on the simulated radio medium (emu#025).
+#[path = "esp32/wifi.rs"]
+mod wifi;
 
 // Modules and memory reports (emu#022).
 #[path = "esp32/mem.rs"]

@@ -9,6 +9,10 @@
  * With FIXTURE_INPUT (emu#023) it also takes the engine inputs and prints
  * each as "in <now> <pin|EN|START> <level>".
  *
+ * With FIXTURE_WIFI (emu#025) it prints each Wi-Fi message as
+ * "wrx <now> <len> <first byte>" and sends it back with the first byte
+ * plus 1.
+ *
  * With FIXTURE_UART (emu#040) it is a UART model instead of the pin
  * toggle: UART1 routed to TX GPIO3 and GPIO46, RX GPIO46; at 1000 ps it
  * sends 'A' on UART1 and 'B' on UART0 (not routed); at 2000 ps it moves
@@ -72,6 +76,19 @@ static void fixture_input(void *opaque, unsigned pin, int level)
 }
 #endif
 
+#ifdef FIXTURE_WIFI
+static void fixture_wifi(void *opaque, const uint8_t *msg, size_t len)
+{
+	(void)opaque;
+	static uint8_t back[MSPICE_EMU_WIFI_MAX];
+	printf("wrx %llu %zu %u\n", (unsigned long long)now, len, msg[0]);
+	fflush(stdout);
+	memcpy(back, msg, len);
+	back[0]++;
+	mspice_emu_wifi_tx(&fixture, back, len);
+}
+#endif
+
 #ifdef FIXTURE_UART
 static void fixture_rx(void *opaque, uint8_t byte)
 {
@@ -114,6 +131,10 @@ int main(void)
 #ifdef FIXTURE_INPUT
 	if (mspice_emu_input_handler(&fixture, fixture_input, NULL) != 0)
 		return 3;
+#endif
+#ifdef FIXTURE_WIFI
+	if (mspice_emu_wifi_rx_handler(&fixture, fixture_wifi, NULL) != 0)
+		return 4;
 #endif
 #ifdef FIXTURE_UART
 	static const unsigned uart1 = 1;

@@ -20,6 +20,9 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     the `esp32` machine (emu#021).
   - `mspice_esp32_uart.c`/`.h`: ESP32 UART subclass with the hooks (TX bit
     time from `UART_CLKDIV` and the APB or REF_TICK clock, RX) (emu#021).
+  - `mspice_wifi.c`/`.h`: Wi-Fi mailbox device `mspice-wifi` for the
+    `esp_wifi` shim (emu#025, [docs/wifi.md](../docs/wifi.md)); added to the
+    `esp32` or `esp32s3` machine by `-object mspice-emu,id=mspice,wifi=on`.
   - `mspice_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
     halting WAITI, `active` with the CPU clock at the wake-up or a clock
     change; reported only after `power 1` from `mspice-emu`
@@ -67,6 +70,10 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     the reset values).
   - `0011`: the pin mask of `0007` for the ESP32 (emu#044): the missing
     GPIO24, GPIO28 to GPIO31 are never reported.
+  - `0012`: flash wear (emu#050): the SPI flash model `m25p80` reports
+    every erase to the bridge (`mspice_emu_flash_erase`).
+  - `0013`: builds `mspice_wifi.c`; QAPI property `wifi` of `mspice-emu`
+    (emu#025). Number 0010 belongs to emu#028, 0012 to emu#050.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`

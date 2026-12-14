@@ -29,6 +29,11 @@ pub struct StartOptions {
     /// `esp32`, `esp32s3`: module variant with flash and PSRAM size
     /// (emu#022). Other targets refuse a module (`EMU042`).
     pub module: Option<&'static crate::module::Module>,
+    /// `esp32`, `esp32s3`: co-simulation file with `[radio]` and
+    /// `[[radio.ap]]` (emu#025): Wi-Fi on the simulated medium.
+    pub radio: Option<PathBuf>,
+    /// Radio node of this endpoint; default: the only `[[radio.node]]`.
+    pub radio_node: Option<String>,
     /// `esp32`, `esp32s3`: erase endurance per 4 KiB flash sector
     /// (emu#050). `None`: erases are not limited.
     pub flash_endurance: Option<FlashEndurance>,
@@ -205,10 +210,24 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
         .ok_or_else(|| Error::NeedsFirmware {
             target: chip.id.to_string(),
         })?;
+    let wifi = match &options.radio {
+        Some(path) => Some(crate::qemu::Wifi::load(
+            path,
+            options.radio_node.as_deref(),
+        )?),
+        None if options.radio_node.is_some() => {
+            return Err(Error::Radio {
+                code: "EMU072",
+                text: "'--radio-node' needs '--radio <file>'".to_string(),
+            });
+        }
+        None => None,
+    };
     let qemu = Box::new(Qemu::start(
         chip,
         firmware,
         options.module,
+        wifi,
         options.flash_endurance,
     )?);
     let Some(listener) = &options.serial else {

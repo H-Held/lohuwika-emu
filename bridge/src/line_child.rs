@@ -69,6 +69,8 @@ pub(crate) struct LineChild {
     sample_open: bool,
     /// `ready` was read: an exit is a crash during the run.
     ready: bool,
+    /// `wifi <t> <hex>` lines of the runs (emu#025): (ps, hex).
+    wifi: VecDeque<(u64, String)>,
 }
 
 impl std::fmt::Debug for LineChild {
@@ -160,6 +162,7 @@ impl LineChild {
             running: None,
             sample_open: false,
             ready: false,
+            wifi: VecDeque::new(),
         };
         let line = child.read_line()?;
         if line == "ready" {
@@ -326,6 +329,12 @@ impl LineChild {
                         }));
                     }
                 }
+                Some("wifi") => {
+                    // emu#025: the run stops after it (`stopped <t> event`).
+                    let t: u64 = self.number(fields.next(), &line)?;
+                    let hex = fields.next().unwrap_or("").to_string();
+                    self.wifi.push_back((t * unit, hex));
+                }
                 Some("power") => {
                     let t: u64 = self.number(fields.next(), &line)?;
                     let domain = fields.next().unwrap_or("").to_string();
@@ -407,6 +416,11 @@ impl LineChild {
         }
         self.send(&format!("run {}", self.units(until)))?;
         self.finish_run(until)
+    }
+
+    /// `wifi` lines of the runs so far: (time in ps, hex message).
+    pub fn take_wifi(&mut self) -> Vec<(u64, String)> {
+        self.wifi.drain(..).collect()
     }
 
     /// Closes the open sample; `Err` if none is open.

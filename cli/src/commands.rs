@@ -31,6 +31,8 @@ Commands:
                          esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;
                          --module or --mem-report <file.json> print the memory report of the firmware
                          (mspice_mem component) at the end, --mem-report also writes it as JSON
+                         esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the
+                         simulated radio medium ([radio], [[radio.node]], [[radio.ap]])
                          esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]
                          reports the first erase past <cycles> of a 4 KiB flash sector:
                          warning EMU045 (warn, default) or error EMU046 (error, ends the session)
@@ -164,6 +166,8 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut serial = None;
     let mut module = None;
     let mut mem_report = None;
+    let mut radio = None;
+    let mut radio_node = None;
     let mut endurance = None;
     let mut endurance_action = None;
     let mut rest = options.iter();
@@ -181,6 +185,8 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             "--pins" => &mut pins,
             "--clock-hz" => &mut clock_hz,
             "--serial" => &mut serial,
+            "--radio" => &mut radio,
+            "--radio-node" => &mut radio_node,
             other => {
                 return Err(CliError::Arguments(format!(
                     "unexpected argument '{other}'"
@@ -219,6 +225,11 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         None => None,
         Some(address) => Some(serial_port(address, target, out)?),
     };
+    if (radio.is_some() || radio_node.is_some()) && !matches!(target, "esp32" | "esp32s3") {
+        return Err(CliError::Arguments(format!(
+            "'--radio' is for targets esp32 and esp32s3, not '{target}'"
+        )));
+    }
     let options = StartOptions {
         module,
         firmware: firmware.map(std::path::PathBuf::from),
@@ -226,6 +237,8 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         pins: pins.map(std::path::PathBuf::from),
         clock_hz,
         serial,
+        radio: radio.map(std::path::PathBuf::from),
+        radio_node: radio_node.map(str::to_string),
         flash_endurance,
     };
     let mut endpoint = Endpoint::for_target_with(target, &options)?;
