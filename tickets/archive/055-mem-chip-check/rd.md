@@ -1,10 +1,10 @@
 # 055 - `mem`: refuse an ESP32 ELF with an ESP32-S3 module
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/055-mem-chip-check
 - Merge into: dev

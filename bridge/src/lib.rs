@@ -29,11 +29,14 @@ pub mod transport;
 mod types;
 pub mod upload;
 mod version;
+pub mod wifi;
 
 pub use adapter::{Adapter, Stop, Stopper};
 pub use error::Error;
 pub use script::Script;
 pub use scripted::ScriptedMcu;
 pub use target::{FlashEndurance, StartOptions, TARGETS, Target, find_target, start, start_with};
-pub use types::{Level, PinCaps, PinEvent, PwmEvent, SampleRequest, SimTime, UartEvent};
+pub use types::{
+    Level, PinCaps, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, UartEvent,
+};
 pub use version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN, protocol_range, version_json};

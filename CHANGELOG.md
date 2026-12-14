@@ -78,6 +78,24 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ESP-IDF component `examples/components/mspice_mem` with
   `serve --module` or `--mem-report <file>`; example `mem`;
   `docs/memory.md`; `EMU040` to `EMU044`. (Y)
+- Wi-Fi for `esp32` and `esp32s3` on the radio medium (emu#025):
+  `serve --radio <cosim.toml> [--radio-node <id>]`, simulated access points
+  `[[radio.ap]]` (open or WPA2-PSK, DHCP, ARP, ping, user-mode NAT for TCP
+  and UDP), 802.11 MAC in the bridge (scan, join, 4-way handshake, ACK and
+  retries, rate by RSSI, beacon timeout, ESP-IDF disconnect reasons);
+  `esp_wifi` shim component `examples/components/esp_wifi/` over the QEMU
+  device `mspice-wifi` (patch 0013, line `wifi <ps> <hex>`, hook ABI
+  `mspice_emu_wifi_tx`); example `examples/esp32s3-wifi-http/`;
+  `Medium::set_position`; `docs/wifi.md`; `EMU070` to `EMU072`. (Y)
+- Power states (emu#028): message `power` (MSpice DRAFT.md 9.14) with the
+  capability `power` in `hello` of all endpoints with a CPU; held after the
+  horizon with its time. simavr: `SLEEP` with SMCR.SM; Renode STM32: WFI,
+  SLEEPDEEP, PWR stop/standby (G0 stop0/stop1/shutdown), RCC core clock;
+  QEMU: WAITI idle and wake-up of core 0, ESP32-S3 CPU clock (patch 0010,
+  ABI function `mspice_emu_power`, line command `power <0|1>`); script
+  statement `power`; example firmware `examples/avr/sleep.c`,
+  `examples/stm32/power.c`, `examples/esp32s3/power`; trace files
+  `cli/tests/traces/*.power`; `docs/power.md`. (Y)
 - ESP32 and ESP32-S3 validation suite (emu#045): own datasheet pin table
   checked against both targets and all 20 modules, example firmware
   `validate` with run-time tests (heap, memory fill, NVS, ISR and printf,
@@ -98,9 +116,16 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   once, test helpers in the AVR and fetch tests; no behaviour change. Review
   report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
   (Z)
+- Cleanup after emu#021 to 050 (emu#057): upload host counts its data
+  blocks once; no behaviour change. Review report
+  `docs/reviews/2026-12-14-057-cleanup.md`, bug tickets 059 to 061. (Z)
 
 ### Fixed
 
+- `mem`: an ESP32 ELF with an ESP32-S3 module gives `EMU011` (`firmware
+  '<elf>' is not for esp32s3`), as the reverse; before: exit 0 and an S3
+  table. Rule: a linker region outside the module chip's memory types
+  refuses the ELF (emu#055, gap G7 of emu#045). (Y)
 - simavr bridge: pending UART bytes and input levels wait in one queue per
   kind with one simavr timer each; up to 4096 of each reach the firmware
   (before: inputs beyond the 64 simavr timers were lost and the firmware's

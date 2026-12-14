@@ -13,6 +13,7 @@
 //! pwm <t> <channel> <pin> <period_ps> <high_ps> <1|0>
 //! uart <t> <pin> <bit time in units> <format> <byte>
 //! sample <t> <pin>
+//! power <t> <domain> <state> <clock_hz, 0: none> [<detail>]
 //! stopped <t> <event|horizon>
 //! log <code> <text>
 //! error <code> <text>
@@ -26,7 +27,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::child::ChildProcess;
-use crate::{Error, Level, PinEvent, PwmEvent, SampleRequest, SimTime, Stop, UartEvent};
+use crate::{
+    Error, Level, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, Stop, UartEvent,
+};
 
 /// How one emulator program writes times and pins.
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +69,8 @@ pub(crate) struct LineChild {
     sample_open: bool,
     /// `ready` was read: an exit is a crash during the run.
     ready: bool,
+    /// `wifi <t> <hex>` lines of the runs (emu#025): (ps, hex).
+    wifi: VecDeque<(u64, String)>,
 }
 
 impl std::fmt::Debug for LineChild {
@@ -157,6 +162,7 @@ impl LineChild {
             running: None,
             sample_open: false,
             ready: false,
+            wifi: VecDeque::new(),
         };
         let line = child.read_line()?;
         if line == "ready" {
@@ -165,6 +171,12 @@ impl LineChild {
         } else {
             Err(child.unexpected(&line))
         }
+    }
+
+    /// Reports `event` before anything of the program (the power state
+    /// at reset, emu#028).
+    pub fn report_first(&mut self, event: PowerEvent) {
+        self.queue.push_front(Stop::Power(event));
     }
 
     /// `time` in units of the pipe (rounded down).
@@ -317,6 +329,36 @@ impl LineChild {
                         }));
                     }
                 }
+                Some("wifi") => {
+                    // emu#025: the run stops after it (`stopped <t> event`).
+                    let t: u64 = self.number(fields.next(), &line)?;
+                    let hex = fields.next().unwrap_or("").to_string();
+                    self.wifi.push_back((t * unit, hex));
+                }
+                Some("power") => {
+                    let t: u64 = self.number(fields.next(), &line)?;
+                    let domain = fields.next().unwrap_or("").to_string();
+                    let state = fields.next().unwrap_or("").to_string();
+                    let clock_hz: u64 = self.number(fields.next(), &line)?;
+                    let detail: Vec<&str> = fields.collect();
+                    let detail = (!detail.is_empty()).then(|| detail.join(" "));
+                    let bad = |text: &str, max: usize| text.is_empty() || text.len() > max;
+                    if bad(&domain, 32)
+                        || bad(&state, 32)
+                        || detail.as_ref().is_some_and(|text| text.len() > 64)
+                    {
+                        return Err(Error::Emulator {
+                            text: format!("bad line from '{}': '{line}'", self.wire.program),
+                        });
+                    }
+                    self.queue.push_back(Stop::Power(PowerEvent {
+                        time: SimTime::from_ps(t * unit),
+                        domain,
+                        state,
+                        clock_hz: (clock_hz > 0).then_some(clock_hz),
+                        detail,
+                    }));
+                }
                 Some("sample") => {
                     let t: u64 = self.number(fields.next(), &line)?;
                     let pin = (self.wire.pin_name)(fields.next().unwrap_or(""));
@@ -346,6 +388,7 @@ impl LineChild {
             Some(Stop::Event(event)) => event.time <= until,
             Some(Stop::Uart(uart)) => uart.time <= until,
             Some(Stop::Pwm(pwm)) => pwm.time <= until,
+            Some(Stop::Power(power)) => power.time <= until,
             _ => false,
         };
         match self.queue.pop_front() {
@@ -373,6 +416,11 @@ impl LineChild {
         }
         self.send(&format!("run {}", self.units(until)))?;
         self.finish_run(until)
+    }
+
+    /// `wifi` lines of the runs so far: (time in ps, hex message).
+    pub fn take_wifi(&mut self) -> Vec<(u64, String)> {
+        self.wifi.drain(..).collect()
     }
 
     /// Closes the open sample; `Err` if none is open.
@@ -535,6 +583,39 @@ mod tests {
     }
 
     #[test]
+    fn power_line_becomes_a_power_stop() {
+        // emu#028: domain, state, clock (0: none) and an optional detail.
+        let mut child = start(
+            "echo ready; read cmd; echo 'power 4 cpu light_sleep 0'; \
+             echo 'power 4 radio tx 0 tx_power_dbm=20'; echo 'power 4 cpu active 80000000'; \
+             echo 'stopped 4 event'; read cmd; echo 'stopped 10 horizon'; read cmd",
+        )
+        .unwrap();
+        let mut stops = Vec::new();
+        for _ in 0..4 {
+            stops.push(child.advance(SimTime::from_ps(10)).unwrap());
+        }
+        let power = |state: &str, domain: &str, clock_hz, detail: Option<&str>| {
+            Stop::Power(PowerEvent {
+                time: SimTime::from_ps(4),
+                domain: domain.to_string(),
+                state: state.to_string(),
+                clock_hz,
+                detail: detail.map(str::to_string),
+            })
+        };
+        assert_eq!(
+            stops,
+            [
+                power("light_sleep", "cpu", None, None),
+                power("tx", "radio", None, Some("tx_power_dbm=20")),
+                power("active", "cpu", Some(80_000_000), None),
+                Stop::Reached(SimTime::from_ps(10)),
+            ]
+        );
+    }
+
+    #[test]
     fn routed_uart_line_gives_one_event_per_pin() {
         // emu#040: pins after the byte; without them the UART number.
         let mut child = start(
@@ -557,6 +638,24 @@ mod tests {
                 (7, "1".to_string(), baud, vec![66]),
             ]
         );
+    }
+
+    #[test]
+    fn power_line_with_an_empty_or_long_field_is_emu015() {
+        for line in [
+            "power 4 cpu",
+            "power 4 cpu active",
+            "power 4 cpu active x",
+            "power 4 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa active 0",
+            "power 4 cpu sssssssssssssssssssssssssssssssss 0",
+            "power 4 radio tx 0 ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        ] {
+            let mut child =
+                start(&format!("echo ready; read cmd; echo '{line}'; read cmd")).unwrap();
+            let error = child.advance(SimTime::from_ps(10)).unwrap_err();
+            assert_eq!(error.code(), "EMU015", "{line}");
+            assert_eq!(error.to_string(), format!("bad line from 'sh': '{line}'"));
+        }
     }
 
     #[test]

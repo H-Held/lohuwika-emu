@@ -168,6 +168,63 @@ fn inputs_without_a_handler_start_nothing() {
     assert_eq!(code, Some(0));
 }
 
+#[test]
+fn wifi_messages_reach_the_model_at_their_time_and_go_back() {
+    // emu#025: `wifi <ps> <hex>` both ways; pending like other inputs,
+    // after pins at the same time; `discard` drops later ones.
+    let host = host_with(1, "wifi", &["FIXTURE_WIFI", "FIXTURE_INPUT"]);
+    let long = "ab".repeat(1600);
+    let (lines, code) = run(
+        &host,
+        &format!(
+            "wifi 1500 01ff\ninput 1500 EN 1\nwifi 700 {long}\nwifi 2300 0700\n\
+             discard 2000\nrun 2500\nrun 2500\nrun 2500\nrun 2500\nrun 2500\nquit\n"
+        ),
+    );
+    let back = format!("wifi 700 ac{}", "ab".repeat(1599));
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "in 0 START 1",
+            "wrx 700 1600 171",
+            &back,
+            "stopped 700 event",
+            "edge 1000 2 1",
+            "stopped 1000 event",
+            "in 1500 EN 1",
+            "wrx 1500 2 1",
+            "wifi 1500 02ff",
+            "stopped 1500 event",
+            "edge 2000 2 0",
+            "stopped 2000 event",
+            "stopped 2500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_wifi_line_is_emu015() {
+    // Negative: odd hex, not hex, empty, too long (1601 bytes).
+    let long = "00".repeat(1601);
+    for message in ["123", "zz", "", long.as_str()] {
+        let host = host_with(1, "badwifi", &["FIXTURE_WIFI"]);
+        let line = format!("wifi 10 {message}");
+        let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
+        let shown: String = line.chars().take(60).collect();
+        assert_eq!(
+            lines,
+            [
+                "ready".to_string(),
+                format!("error EMU015 unknown command '{shown}'")
+            ],
+            "{message}"
+        );
+        assert_eq!(code, Some(1), "{message}");
+    }
+}
+
 /// emu#040: a routed UART names its TX pins after the byte, from the next
 /// byte on; RX bytes by pin reach the UART that listens there at their
 /// time, else `EMU013` once per pin. A UART without route keeps its number;
@@ -203,6 +260,56 @@ fn routed_uart_follows_its_pins() {
 fn bad_rx_line_is_emu015() {
     for line in ["rx 10 1024 1", "rx 10 3 256", "rx 10 3"] {
         let host = host_with(1, "badrx", &["FIXTURE_UART"]);
+        let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
+        assert_eq!(
+            lines,
+            [
+                "ready".to_string(),
+                format!("error EMU015 unknown command '{line}'")
+            ],
+            "{line}"
+        );
+        assert_eq!(code, Some(1), "{line}");
+    }
+}
+
+/// emu#028: `mspice_emu_power` stops the run like an output, but only
+/// after `power 1`; `power 0` switches it off again.
+#[test]
+fn power_states_after_power_on_only() {
+    let host = host_with(1, "power", &["FIXTURE_POWER"]);
+    let (lines, code) = run(
+        &host,
+        "run 1500\nrun 1500\npower 1\nrun 2500\nrun 2500\nrun 3500\nrun 3500\n\
+         power 0\nrun 4500\nrun 4500\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "edge 1000 2 1",
+            "stopped 1000 event",
+            "stopped 1500 horizon",
+            "edge 2000 2 0",
+            "stopped 2000 event",
+            "power 2000 cpu idle 0 waiti",
+            "stopped 2000 event",
+            "edge 3000 2 1",
+            "stopped 3000 event",
+            "power 3000 cpu active 80000000",
+            "stopped 3000 event",
+            "edge 4000 2 0",
+            "stopped 4000 event",
+            "stopped 4500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_power_command_is_emu015() {
+    for line in ["power 2", "power", "power x"] {
+        let host = host_with(1, "badpower", &["FIXTURE_POWER"]);
         let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
         assert_eq!(
             lines,

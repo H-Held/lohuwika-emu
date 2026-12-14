@@ -19,7 +19,9 @@ use crate::child::require_files;
 use crate::line_child::{LineChild, Wire};
 use crate::mem::{RunReport, Watch};
 use crate::module::{Module, PsramMode};
-use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
+use crate::radio::{AccessPoint, RadioConfig, RadioError};
+use crate::wifi::World;
+use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
 pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
@@ -65,6 +67,9 @@ pub struct Chip {
     /// QEMU data folders (`-L`), searched in this order.
     data_dirs: &'static [&'static str],
     uart_tx_pin: fn(&str) -> String,
+    /// CPU clock from reset as the QEMU machine sets it up (emu#028);
+    /// `None`: not modelled.
+    clock_hz: Option<u64>,
 }
 
 /// ESP32-S3 (emu#006). No GPIO22 to GPIO25 on this chip; then the chip
@@ -90,6 +95,9 @@ pub static ESP32S3: Chip = Chip {
     roms: &[ROM],
     data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32s3_uart_tx_pin,
+    // SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF at reset of the QEMU
+    // clock model: PLL, CPU 80 MHz.
+    clock_hz: Some(80_000_000),
 };
 
 /// ESP32 (emu#021). Pins of ESP-IDF's `SOC_GPIO_VALID_GPIO_MASK`; GPIO34 to
@@ -117,6 +125,8 @@ pub static ESP32: Chip = Chip {
     roms: &ESP32_ROMS,
     data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
+    // The ESP32 machine has no clock tree model.
+    clock_hz: None,
 };
 
 fn gpio_name(field: &str) -> String {
@@ -239,6 +249,78 @@ fn psram_args(module: Option<&Module>) -> Vec<String> {
     }
 }
 
+/// Wi-Fi of one QEMU endpoint on the simulated medium (emu#025): the
+/// world with this endpoint's radio node, the simulated access points and
+/// idle other nodes.
+pub struct Wifi {
+    world: World,
+    node: String,
+}
+
+impl std::fmt::Debug for Wifi {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Wifi").field("node", &self.node).finish()
+    }
+}
+
+fn radio_options(text: String) -> Error {
+    Error::Radio {
+        code: "EMU072",
+        text,
+    }
+}
+
+impl Wifi {
+    /// Reads `[radio]` and `[[radio.ap]]` of the co-simulation file
+    /// `path`. `node`: radio node of this endpoint; `None`: the only
+    /// `[[radio.node]]`.
+    pub fn load(path: &Path, node: Option<&str>) -> Result<Self, Error> {
+        let text = std::fs::read_to_string(path).map_err(|error| RadioError::Read {
+            path: path.display().to_string(),
+            reason: error.to_string(),
+        })?;
+        let config = RadioConfig::parse(&text)?.unwrap_or_default();
+        let aps = AccessPoint::parse(&text)?;
+        let node = match node {
+            Some(node) => node.to_string(),
+            None => match config.nodes.as_slice() {
+                [only] => only.id.clone(),
+                nodes => {
+                    return Err(radio_options(format!(
+                        "'{}' has {} radio nodes; choose one with '--radio-node <id>'",
+                        path.display(),
+                        nodes.len()
+                    )));
+                }
+            },
+        };
+        let world = World::new(config, aps, &[node.as_str()])?;
+        let mut wifi = Self { world, node };
+        wifi.warn();
+        Ok(wifi)
+    }
+
+    fn warn(&mut self) {
+        for (code, text) in self.world.take_warnings() {
+            eprintln!("warning {code}: {text}");
+        }
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
+        .collect()
+}
+
 #[derive(Debug)]
 pub struct Qemu {
     chip: &'static Chip,
@@ -247,16 +329,19 @@ pub struct Qemu {
     _flash: Option<FlashCopy>,
     module: Option<&'static Module>,
     watch: Watch,
+    wifi: Option<Wifi>,
 }
 
 impl Qemu {
     /// Starts QEMU for `chip` with the flash image `firmware` and waits for
     /// `ready`. `module`: flash and PSRAM size (emu#022); `None`: flash of
-    /// the image size, no PSRAM.
+    /// the image size, no PSRAM. With `wifi` the device `mspice-wifi` is
+    /// added and its messages run through the Wi-Fi world (emu#025).
     pub fn start(
         chip: &'static Chip,
         firmware: &Path,
         module: Option<&'static Module>,
+        wifi: Option<Wifi>,
         endurance: Option<crate::target::FlashEndurance>,
     ) -> Result<Self, Error> {
         let files: Vec<&Path> = std::iter::once(PROGRAM)
@@ -295,14 +380,12 @@ impl Qemu {
         for dir in chip.data_dirs {
             args.extend(["-L", dir]);
         }
-        args.extend([
-            "-drive",
-            &drive,
-            "-icount",
-            &icount,
-            "-object",
-            "mspice-emu,id=mspice",
-        ]);
+        let object = if wifi.is_some() {
+            "mspice-emu,id=mspice,wifi=on"
+        } else {
+            "mspice-emu,id=mspice"
+        };
+        args.extend(["-drive", &drive, "-icount", &icount, "-object", object]);
         args.extend(psram.iter().map(String::as_str));
         let wire = Wire {
             program: PROGRAM,
@@ -311,6 +394,8 @@ impl Qemu {
             uart_pin: chip.uart_tx_pin,
         };
         let mut child = LineChild::start(wire, args, chip.pins)?;
+        // emu#028: the CPU runs from reset; QEMU reports the changes.
+        child.report_first(PowerEvent::cpu(SimTime::default(), "active", chip.clock_hz));
         if let Some(endurance) = endurance {
             // emu#050: before the first run; the core counts every erase.
             let action = if endurance.error { "error" } else { "warn" };
@@ -322,7 +407,48 @@ impl Qemu {
             _flash: flash_copy,
             module,
             watch: Watch::default(),
+            wifi,
         })
+    }
+
+    /// `advance` with Wi-Fi: QEMU stops at every time the world needs;
+    /// firmware messages go to the world, its events back as pending
+    /// `wifi` inputs at their time.
+    fn advance_wifi(&mut self, until: SimTime) -> Result<Stop, Error> {
+        loop {
+            let Some(wifi) = &mut self.wifi else {
+                return self.child.advance(until);
+            };
+            let now = self.child.now().as_ps();
+            let target = match wifi.world.next_event() {
+                Some(t) if t < until.as_ps() => SimTime::from_ps(t.max(now + 1)),
+                _ => until,
+            };
+            let stop = self.child.advance(target)?;
+            let reached = self.child.now().as_ps();
+            for (time, text) in self.child.take_wifi() {
+                match unhex(&text) {
+                    Some(bytes) => wifi.world.command(&wifi.node, time, &bytes)?,
+                    None => eprintln!("warning EMU071: wifi line from QEMU is no hex: '{text}'"),
+                }
+            }
+            wifi.world.run_until(reached.max(wifi.world.now()))?;
+            wifi.warn();
+            let mut lines = Vec::new();
+            for output in wifi.world.take_events() {
+                if output.node == wifi.node {
+                    let time = output.time_ps.max(reached);
+                    lines.push(format!("wifi {time} {}", hex(&output.event.encode())));
+                }
+            }
+            for line in lines {
+                self.child.send(&line)?;
+            }
+            match stop {
+                Stop::Reached(_) if reached < until.as_ps() => {}
+                other => return Ok(other),
+            }
+        }
     }
 }
 
@@ -344,7 +470,11 @@ impl Adapter for Qemu {
     }
 
     fn advance(&mut self, until: SimTime) -> Result<Stop, Error> {
-        let stop = self.child.advance(until)?;
+        let stop = if self.wifi.is_some() {
+            self.advance_wifi(until)?
+        } else {
+            self.child.advance(until)?
+        };
         // UART0 TX: `mspice_mem` report lines (emu#022 R4).
         if let Stop::Uart(uart) = &stop
             && self
@@ -391,7 +521,13 @@ impl Adapter for Qemu {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["pwm".to_string(), "uart".to_string()]
+        vec!["power".to_string(), "pwm".to_string(), "uart".to_string()]
+    }
+
+    /// WAITI changes often (FreeRTOS idle): QEMU reports power states only
+    /// when the engine wants them.
+    fn enable_power(&mut self) -> Result<(), Error> {
+        self.child.send("power 1")
     }
 
     fn input_uart(&mut self, uart: &UartEvent) -> Result<(), Error> {

@@ -20,6 +20,13 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     the `esp32` machine (emu#021).
   - `mspice_esp32_uart.c`/`.h`: ESP32 UART subclass with the hooks (TX bit
     time from `UART_CLKDIV` and the APB or REF_TICK clock, RX) (emu#021).
+  - `mspice_wifi.c`/`.h`: Wi-Fi mailbox device `mspice-wifi` for the
+    `esp_wifi` shim (emu#025, [docs/wifi.md](../docs/wifi.md)); added to the
+    `esp32` or `esp32s3` machine by `-object mspice-emu,id=mspice,wifi=on`.
+  - `mspice_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
+    halting WAITI, `active` with the CPU clock at the wake-up or a clock
+    change; reported only after `power 1` from `mspice-emu`
+    (`docs/power.md`).
 - `patches/` (applied in order with `patch -p1`):
   - `0001`: hooks in GPIO (edges, output matrix), UART (TX bit time, RX,
     receiver off), unimplemented devices (`EMU017`), machine (LEDC), build
@@ -57,8 +64,16 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     it translated from the page's old content. Without it the firmware
     booted after an `upload` ran the old firmware's code in the same run
     (panic loop, `EMU010`).
+  - `0010`: power states (emu#028): WAITI and the end of its halt call
+    `mspice_emu_cpu.c`; the ESP32-S3 clock model takes the CPU clock from
+    writes to `SYSTEM_SYSCLK_CONF` and `SYSTEM_CPU_PER_CONF` (reads keep
+    the reset values).
   - `0011`: the pin mask of `0007` for the ESP32 (emu#044): the missing
     GPIO24, GPIO28 to GPIO31 are never reported.
+  - `0012`: flash wear (emu#050): the SPI flash model `m25p80` reports
+    every erase to the bridge (`mspice_emu_flash_erase`).
+  - `0013`: builds `mspice_wifi.c`; QAPI property `wifi` of `mspice-emu`
+    (emu#025). Number 0010 belongs to emu#028, 0012 to emu#050.
   - `0014`: every GPIO is an input (emu#046): the engine's level (`input`
     line) reaches `GPIO_IN`/`GPIO_IN1` of pins without output enable; GPIO
     interrupts (`GPIO_PINn` type and enable, `GPIO_STATUS`/`STATUS1` with

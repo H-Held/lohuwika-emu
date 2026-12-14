@@ -208,7 +208,10 @@ pub fn static_report(
         layout::ESP32S3
     };
     let layout = layout::usage(&map, &sections, types);
-    if !layout.unplaced.is_empty() || layout.usage.is_empty() {
+    if !layout::foreign_regions(&map, types).is_empty()
+        || !layout.unplaced.is_empty()
+        || layout.usage.is_empty()
+    {
         return Err(Error::Firmware {
             text: format!("firmware '{shown}' is not for {}", module.chip),
         });
@@ -481,6 +484,70 @@ mod tests {
             module(),
             "EMU044",
             format!("partition table '{}' has no app partition", table.display()),
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn esp32_firmware_needs_an_esp32_module() {
+        // emu#055: ESP32 ELF with RTC FAST and RTC SLOW regions. Both are
+        // known on the ESP32-S3 too, so the overflow rule placed the IRAM
+        // and DRAM sections between them (exit 0 before the fix).
+        let dir = std::env::temp_dir().join(format!("mspice-emu-mem-esp32-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("partition_table")).unwrap();
+        let elf = elf::build(&[
+            (
+                ".iram0.text",
+                elf::SHT_PROGBITS,
+                elf::SHF_ALLOC,
+                0x4008_0000,
+                0x100,
+            ),
+            (".dram0.bss", 8, elf::SHF_ALLOC, 0x3FFB_0000, 0x40),
+            (
+                ".rtc.data",
+                elf::SHT_PROGBITS,
+                elf::SHF_ALLOC,
+                0x3FF8_0000,
+                0x10,
+            ),
+        ]);
+        std::fs::write(dir.join("app.elf"), elf).unwrap();
+        let map = "Memory Configuration\n\nName Origin Length Attributes\n\
+            iram0_0_seg 0x40080000 0x20000 xr\n\
+            dram0_0_seg 0x3ffb0000 0x2c200 rw\n\
+            rtc_data_seg 0x3ff80000 0x1ff0 rw\n\
+            rtc_slow_seg 0x50000000 0x1fe8 rw\n\
+            *default* 0x0 0xffffffff\n\n\
+            Linker script and memory map\n\n\
+            .iram0.text     0x40080000      0x100\n \
+            .text 0x40080000 0x100 a.o\n\n\
+            .dram0.bss      0x3ffb0000       0x40\n \
+            .bss 0x3ffb0000 0x40 a.o\n\n\
+            .rtc.data       0x3ff80000       0x10\n \
+            .data 0x3ff80000 0x10 a.o\n\n";
+        std::fs::write(dir.join("app.map"), map).unwrap();
+        let table = partition::build(&[("factory", 0, 0, 0x10000, 0x10_0000)]);
+        std::fs::write(dir.join("partition_table/partition-table.bin"), table).unwrap();
+        let elf = dir.join("app.elf");
+        // Positive: ESP32 module.
+        let report = static_report(
+            &elf,
+            find_module("esp32-wroom-32e-n4").unwrap(),
+            &Inputs::default(),
+        )
+        .unwrap();
+        let names: Vec<&str> = report.regions.iter().map(|u| u.name).collect();
+        assert_eq!(names, ["DRAM", "IRAM", "RTC FAST"]);
+        // Negative: ESP32-S3 module.
+        let error = static_report(&elf, module(), &Inputs::default()).unwrap_err();
+        assert_eq!(
+            (error.code(), error.to_string()),
+            (
+                "EMU011",
+                format!("firmware '{}' is not for esp32s3", elf.display())
+            )
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
