@@ -8,13 +8,13 @@ Binding for every AI tool. Read before changing anything:
 4. [docs/TESTING.md](docs/TESTING.md)
 5. [README.md](README.md), [docs/PLAN.md](docs/PLAN.md)
 
-The protocol is specified in the MSpice repository (`docs/protocol/`, task
+The protocol is specified in the LoHuWiKa repository (`docs/protocol/`, task
 SIL-00); never change the message set here without changing it there first.
 
 ## Henry's orders of 2026-12-11
 
-Same text in all four repositories (MSpice, mspice-studio, mspice-emu,
-mspice-eda) on their `dev` and `main` branches. Where this section differs
+Same text in all four repositories (LoHuWiKa, lohuwika-studio, lohuwika-emu,
+lohuwika-eda) on their `dev` and `main` branches. Where this section differs
 from WORKFLOW.md, this section wins.
 
 ### For everyone
@@ -58,7 +58,7 @@ other people and their AIs follow the normal rules.
 - **Small deviations from a ticket** (texts, names, order, another way to the
   same result): no question. Record them in `SUMMARY.md`.
 - **Releases on `main`.** Dennis and his AI may merge `dev` into `main` and set
-  the release tag for a release, following `docs/RELEASING.md` in MSpice, only
+  the release tag for a release, following `docs/RELEASING.md` in LoHuWiKa, only
   after all tests pass. Version 1.0.0 stays Henry's decision. Never force-push,
   never delete a permanent branch.
 

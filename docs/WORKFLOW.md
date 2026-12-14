@@ -1,10 +1,10 @@
 # Workflow for people and AI agents
 
-Binding for MSpice, mspice-emu, mspice-studio, mspice-eda. Same file in every
-repository and on every permanent branch. Master copy: MSpice, branch `dev`.
+Binding for LoHuWiKa, lohuwika-emu, lohuwika-studio, lohuwika-eda. Same file in every
+repository and on every permanent branch. Master copy: LoHuWiKa, branch `dev`.
 Any AI tool. No skill or plugin needed.
 
-Paths below start at the repository root. mspice-eda maps paths and branches in
+Paths below start at the repository root. lohuwika-eda maps paths and branches in
 its own `AGENTS.md`. "Henry" = project owner, GitHub `H-Held`.
 
 Contents: [Caveman style](#caveman-style) · [Branches](#branches) ·
@@ -59,7 +59,7 @@ session. For files the person must say so explicitly.
 |---|---|---|
 | `main` | Stable state, version tags | Only Henry, or his AI on his explicit order |
 | `dev` | Integration. Only valid place for tickets, locks, decisions | Team members with write access and their AIs |
-| `rust` (MSpice only) | Rust rewrite until MSpice#002 is done | Team members with write access and their AIs |
+| `rust` (LoHuWiKa only) | Rust rewrite until LoHuWiKa#002 is done | Team members with write access and their AIs |
 | `ticket/NNN-slug` | One ticket | Lock holder |
 | `ticket/NNN-slug--part` | Part of a ticket. `--`, because Git cannot store `ticket/NNN-slug/part` next to `ticket/NNN-slug` | Lock holder and helpers |
 
@@ -74,7 +74,7 @@ session. For files the person must say so explicitly.
 - **Never** force-push or delete a permanent branch.
 - **Outside contributors** use pull requests. Only team members with write
   access merge directly.
-- **Rule changes:** first `MSpice/dev`, then the other repositories. Other
+- **Rule changes:** first `LoHuWiKa/dev`, then the other repositories. Other
   permanent branches get them by merge, never by force-push. Only Henry brings
   them to `main`. See [Protected files](#protected-files).
 
@@ -224,7 +224,7 @@ positive **and** one negative test. Otherwise no merge.
   tester and reviewer check that both exist.
 - **Docs-only ticket:** for example, valid links pass and a deliberately broken
   link is found.
-- **Old tests:** MSpice#003 finds and fills missing pairs after the Rust
+- **Old tests:** LoHuWiKa#003 finds and fills missing pairs after the Rust
   takeover. For new and changed tests the rule applies now.
 
 ### Time classes
@@ -289,9 +289,9 @@ do not ask about them. They do not belong in the public repositories.
 
 - A change needs Henry's order or a file in `decisions/closed/`. The commit
   names it with the trailer `Decision: <file or "Henry, YYYY-MM-DD">`.
-- **Rust rewrite exception:** work on MSpice#001 may change these files, except
+- **Rust rewrite exception:** work on LoHuWiKa#001 may change these files, except
   licence files. It may not widen licence permissions. Henry's AI shows him
-  these changes before MSpice#002.
+  these changes before LoHuWiKa#002.
 - **Follow-up check:** Henry's AI shows him changes to these files since the
   last check. It stores the last checked commit per repository locally.
   Changes without permission become a question in `decisions/open/`.
@@ -307,12 +307,12 @@ the team. No shared credentials. No tokens in a repository.
 ## Versions
 
 - Annotated tags `vX.Y.Z`, only on `main`, only after passing tests, only by
-  Henry or his AI on his explicit order. mspice-eda: `mspice-eda-vX.Y.Z` on
+  Henry or his AI on his explicit order. lohuwika-eda: `lohuwika-eda-vX.Y.Z` on
   `mspice-eda/10.0`.
 - **X:** completely new or fundamentally changed. **Y:** new feature. **Z:** bug
   fix or docs.
 - The highest impact since the last tag counts. Positions to its right become 0.
 - Before 1.0, breaking changes raise Y.
-- Henry decides the first tag (D8 in MSpice `docs/OPEN_QUESTIONS.md`) and 1.0.0.
+- Henry decides the first tag (D8 in LoHuWiKa `docs/OPEN_QUESTIONS.md`) and 1.0.0.
 - Every ticket names its `Version impact`. Every entry under `[Unreleased]` in
   `CHANGELOG.md` names its impact too.

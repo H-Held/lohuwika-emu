@@ -1,6 +1,6 @@
-# mspice-emu
+# lohuwika-emu
 
-Firmware-in-the-loop for [MSpice](https://github.com/H-Held/MSpice): runs
+Firmware-in-the-loop for [LoHuWiKa](https://github.com/H-Held/lohuwika): runs
 microcontroller firmware (ESP32, AVR, STM32) in emulators and couples it to
 the circuit simulation over an open protocol.
 
@@ -9,7 +9,7 @@ the circuit simulation over an open protocol.
 ## Why a separate repository
 
 The emulators this project builds on (QEMU, simavr) are licensed under the
-GPL. Code that links them or is merged into them must be GPL as well. MSpice
+GPL. Code that links them or is merged into them must be GPL as well. LoHuWiKa
 itself uses a different licence, so the two only talk over a socket and are
 developed in separate repositories.
 
@@ -23,7 +23,7 @@ developed in separate repositories.
 | [renode/](renode/) | Renode platforms and endpoint (STM32) | GPL-2.0-or-later |
 | [examples/](examples/) | Test firmware | GPL-2.0-or-later |
 
-The protocol specification lives in the MSpice repository so that other
+The protocol specification lives in the LoHuWiKa repository so that other
 emulators and hardware adapters can implement it under any licence.
 
 ## Licence
@@ -34,6 +34,6 @@ provided without warranty; the authors accept no liability for its use.
 
 ## Contributing
 
-Same rules as MSpice: positive and negative tests for every change, English,
+Same rules as LoHuWiKa: positive and negative tests for every change, English,
 commits signed off with `git commit -s`. See [AGENTS.md](AGENTS.md), [workflow](docs/WORKFLOW.md),
 [product plan](docs/PRODUCT_PLAN.md), [tickets](tickets/README.md).

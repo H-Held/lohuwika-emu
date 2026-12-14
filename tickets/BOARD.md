@@ -12,7 +12,7 @@ None.
 
 ## Waiting (and why)
 
-None. New feature tickets get `Needs: MSpice#002`. Exceptions:
+None. New feature tickets get `Needs: LoHuWiKa#002`. Exceptions:
 [product plan](../docs/PRODUCT_PLAN.md#order).
 
 ## Stale locks
