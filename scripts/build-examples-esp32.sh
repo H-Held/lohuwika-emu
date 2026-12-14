@@ -80,3 +80,6 @@ build() {
 mkdir -p downloads/examples/esp32s3/validate downloads/examples/esp32/validate
 build esp32s3 blink ledc uart_echo idle panic gpio_bank1 uart_route mem validate validate/octal validate/bootlog
 build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog
+# gpio_in (emu#046): GPIO inputs and interrupts, both chips.
+build esp32s3 gpio_in
+build esp32 gpio_in

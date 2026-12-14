@@ -289,8 +289,9 @@ mod speed_medium {
 
     #[test]
     fn output_on_gpio34_to_gpio39_is_p0010() {
-        // C2, R1: input-only pins; `in` is not offered either (no GPIO input
-        // model, as on esp32s3); GPIO33 is an output.
+        // C2, R1: input-only pins refuse `out`; GPIO33 is an output.
+        // emu#046 (TC-046-1): `in` on GPIO36 accepted now (was P0010, no
+        // GPIO input model then).
         for (pin, mode, text) in [
             (
                 "GPIO34",
@@ -301,11 +302,6 @@ mod speed_medium {
                 "GPIO39",
                 "out",
                 "invalid value for 'pin' in 'pinmap': GPIO39 is input-only on esp32",
-            ),
-            (
-                "GPIO36",
-                "in",
-                "invalid value for 'pins[0].mode' in 'pinmap': mode 'in' not offered by pin 'GPIO36'",
             ),
             ("GPIO24", "out", "unknown pin 'GPIO24' for target 'esp32'"),
         ] {
@@ -318,7 +314,10 @@ mod speed_medium {
             assert_eq!(exit, Some(1), "{pin}");
         }
         let (child, mut client) = serve(&firmware("blink"), &[]);
-        client.pinmap_modes("esp32", &[("GPIO33", "out"), ("GPIO3", "in")]);
+        client.pinmap_modes(
+            "esp32",
+            &[("GPIO33", "out"), ("GPIO3", "in"), ("GPIO36", "in")],
+        );
         client.advance(MS).unwrap();
         close(client, child);
     }

@@ -59,7 +59,7 @@ With `-- --ignored`: the 4 gap tests fail, as expected.
 | Every flash size 4/8/16 MiB x PSRAM 0/2/8 MiB per chip | exists | selectable | pass |
 | PSRAM mode | ESP32 quad only; S3 r8 octal | same | pass |
 | ESP32 8 MiB PSRAM | 4 MiB mapped, rest himem | 4 MiB | pass (himem not modelled) |
-| Every GPIO is an input | yes | only `EN`, strapping, UART RX | **gap emu#046** |
+| Every GPIO is an input | yes | same: `in` on every pad, level in `GPIO_IN`/`GPIO_IN1` and GPIO interrupts | pass (emu#046 closed) |
 | ADC channels (ESP32 18, S3 20) | `adc` | none | **gap emu#047** |
 | DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#047** |
 | ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | none | **gap emu#048** |
@@ -81,7 +81,7 @@ All 20 modules start with `blink`; their pin list equals the bare chip (gap emu#
 
 | Ticket | Gap | Part |
 |---|---|---|
-| emu#046 | GPIO input only on `EN`, strapping, UART RX | A |
+| emu#046 (closed) | was: GPIO input only on `EN`, strapping, UART RX. Now every pad | A |
 | emu#047 | no ADC, DAC, touch | A |
 | emu#048 | ESP32: no `EN`, no strapping | A |
 | emu#049 | module flash/PSRAM pins still offered | A |
