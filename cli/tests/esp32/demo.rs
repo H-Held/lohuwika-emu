@@ -15,7 +15,7 @@
 mod speed_medium {
     use std::process::Child;
 
-    use crate::client::{Client, STEP};
+    use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
     use mspice_emu_bridge::protocol::{Encoding, Message};
 
