@@ -10,9 +10,7 @@
 //! The 20 ms run starts 0.5 ms before the first GPIO2 edge: the firmware
 //! starts after the boot (about 41 ms), not at 0.
 //!
-//! GPIO4 input: the target offers mode `in` only on `EN`, strapping and UART
-//! RX pins (gap emu#046). The `btn` tests are ignored until then; a test of
-//! today's behaviour shows the change.
+//! GPIO4 input: mode `in` on every GPIO since emu#046.
 
 mod speed_medium {
     use std::process::Child;
@@ -235,42 +233,6 @@ mod speed_medium {
     }
 
     #[test]
-    fn gap_046_gpio4_has_no_input_mode() {
-        // Today's behaviour (gap emu#046): `pinmap` with GPIO4 `in` is
-        // refused, so the `btn` tests below cannot run yet.
-        let mut child = spawn_in(
-            &crate::root(),
-            &[
-                "serve",
-                "--target",
-                "esp32s3",
-                "--firmware",
-                FIRMWARE,
-                "--encoding",
-                "json",
-            ],
-        );
-        let Ok(spec) = read_listening(&mut child) else {
-            let (code, _, stderr) = finish(child);
-            panic!("serve did not start (exit {code:?}): {stderr}");
-        };
-        let mut client = Client::connect(&spec, Encoding::Json);
-        client.hello_with(&["uart"]);
-        client.pinmap_modes("esp32s3", &[("GPIO2", "out"), ("GPIO4", "in")]);
-        let (code, text) = client.expect_error(STEP);
-        let (exit, _, _) = finish(child);
-        assert_eq!(
-            (code.as_str(), text.as_str()),
-            (
-                "P0010",
-                "invalid value for 'pins[1].mode' in 'pinmap': mode 'in' not offered by pin 'GPIO4'"
-            )
-        );
-        assert_eq!(exit, Some(1));
-    }
-
-    #[test]
-    #[ignore = "gap emu#046: GPIO4 has no mode in"]
     fn demo_btn_after_rising_edge_on_gpio4() {
         // C3 (R4): GPIO4 high at t0 + 5 ms, low again 1 ms later: exactly one
         // "btn" line, after 5 ms.
@@ -291,7 +253,6 @@ mod speed_medium {
     }
 
     #[test]
-    #[ignore = "gap emu#046: GPIO4 has no mode in"]
     fn demo_falling_edge_on_gpio4_is_no_btn() {
         // C7 (R1): GPIO4 high from the start (before the firmware), low at
         // t0 + 5 ms: a falling edge only, no "btn".
