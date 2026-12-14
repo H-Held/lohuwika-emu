@@ -85,10 +85,9 @@ impl UsbUart {
         if self.job.is_some() {
             return;
         }
-        let Ok((stream, _)) = self.listener.accept() else {
+        let Ok((mut stream, _)) = self.listener.accept() else {
             return;
         };
-        let mut stream = stream;
         match self.request(&stream) {
             Ok(mut host) => {
                 host.start(self.inner.now().as_ps());
