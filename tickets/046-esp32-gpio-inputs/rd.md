@@ -1,10 +1,10 @@
 # 046 - Every GPIO of ESP32 and ESP32-S3 offers mode `in`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (QEMU GPIO input model for GPIO_IN registers)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/046-esp32-gpio-inputs
 - Merge into: dev
