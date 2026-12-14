@@ -268,7 +268,7 @@ Host time, median of 3 runs, test alone, Docker on the development PC:
 | `boot_log_at_info_ends_the_session_with_emu015` | 0.6 | medium (needs QEMU build, as all QEMU tests of `esp32.rs`) |
 | `boot_order_reset_reason_and_time_to_app_main` | 1.4 | medium (same reason) |
 | `memory_fill_of_validate` | 0.1 | medium (needs the example build, as `mem.rs`) |
-| `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` | below 0.1 (emu#055, estimate: one `mem` call, half of `memory_fill_of_validate`'s negative part) | medium (same reason) |
+| `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` | 0.02 (emu#055, local release build, not Docker) | medium (same reason) |
 | `printf_flood_inside_the_bridge_queue_is_line_timed` | 1.8 | medium (same reason) |
 | `printf_flood_past_the_bridge_queue_ends_the_session` | 1.5 | medium (same reason) |
 | `psram_of_the_other_mode_is_not_found` | 1.6 | medium (same reason) |
