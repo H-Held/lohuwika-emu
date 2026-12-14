@@ -5,12 +5,15 @@
 # Usage: sh scripts/build-examples-esp32.sh   (after scripts/fetch-esp32.sh)
 #
 # Builds the ESP-IDF projects of examples/esp32s3/ (blink, ledc, uart_echo,
-# idle, panic, gpio_bank1, uart_route, mem) and examples/esp32/ (blink, ledc,
-# uart_echo, idle; emu#021; mem, emu#022; missing_pins, emu#044; validate,
-# validate/bootlog for both and validate/octal for esp32s3, emu#045)
+# idle, panic, gpio_bank1, uart_route, mem; demo, emu#020) and examples/esp32/
+# (blink, ledc, uart_echo, idle; emu#021; mem, emu#022; missing_pins,
+# emu#044; validate, validate/bootlog for both and validate/octal for
+# esp32s3, emu#045)
 # with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
 #   downloads/examples/esp32s3/<name>.bin   (4 MB flash image for QEMU)
 #   downloads/examples/esp32/<name>.bin
+# and the ELF of the product example (emu#020: CI artifact, emu#018 package)
+#   downloads/examples/esp32s3/esp32s3-demo.elf
 # The Python packages of ESP-IDF come from PyPI in the exact versions of
 # examples/esp32s3/python-requirements.txt (venv downloads/esp32/python).
 # Needs: python3 with venv, cmake, ninja.
@@ -78,5 +81,7 @@ build() {
 # validate/octal (octal PSRAM), validate/bootlog (ESP-IDF boot log on): images
 # downloads/examples/<chip>/validate/<name>.bin.
 mkdir -p downloads/examples/esp32s3/validate downloads/examples/esp32/validate
-build esp32s3 blink ledc uart_echo idle panic gpio_bank1 uart_route mem validate validate/octal validate/bootlog
+build esp32s3 blink ledc uart_echo demo idle panic gpio_bank1 uart_route mem validate validate/octal validate/bootlog
+cp downloads/examples/esp32s3/build-demo/esp32s3-demo.elf downloads/examples/esp32s3/esp32s3-demo.elf \
+    || fail "BUILD001: demo: no ELF, see downloads/examples/esp32s3/build-demo.log"
 build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog

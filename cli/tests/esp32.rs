@@ -723,6 +723,12 @@ mod route;
 #[path = "esp32/missing_pins.rs"]
 mod missing_pins;
 
+// emu#020: demo firmware of the product example (`speed_medium` tests, CI
+// job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/demo.rs"]
+mod demo;
+
 // Validation suite (emu#045): pin functions against the datasheet table,
 // module against bare chip, memory sizes.
 #[path = "esp32/validation_pins.rs"]

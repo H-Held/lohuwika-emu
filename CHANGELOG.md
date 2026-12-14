@@ -87,6 +87,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   and `--flash-endurance-action warn|error` on `esp32`, `esp32s3`; erases
   counted per 4 KiB sector (hook `mspice_emu_flash_erase`, QEMU patch
   0012); `EMU045` warning, `EMU046` error. (Y)
+- ESP32-S3 demo firmware for the product example (emu#020):
+  `examples/esp32s3/demo`, GPIO2 toggles every 1 ms, UART0 `tick <n>` every
+  10 ms, rising edge on GPIO4 sends `btn`; built by
+  `scripts/build-examples-esp32.sh`, ELF also as
+  `downloads/examples/esp32s3/esp32s3-demo.elf`. GPIO4 input waits for
+  emu#046 (tests ignored until then). (Y)
 
 ### Changed
 
