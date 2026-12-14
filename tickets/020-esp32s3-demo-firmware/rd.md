@@ -1,16 +1,16 @@
 # 020 - ESP32-S3 demo firmware for the product example
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (combines existing `blink` and `uart_echo` examples, one test)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/020-esp32s3-demo
 - Merge into: dev
-- Needs: none (emu#006 done)
+- Needs: emu#046 (GPIO4 input for the `btn` test; added 2026-12-14)
 - Related: MSpice#058 (circuit for this firmware), emu#018 (package ships the ELF), studio#011
-- Decision: none
+- Decision: decisions/closed/2026-12-14-020-demo-elf-artifact.md (closed: A)
 - Version impact: Y
 
 ## Goal
@@ -47,3 +47,4 @@ text, one input pin. One small firmware shows all three.
 ## Decisions and assumptions
 
 - 2026-12-09: Pins GPIO2, GPIO4, UART0 as in existing examples (assumed).
+- 2026-12-14: GPIO4 `in` is gap emu#046; `btn` tests wait for it (DennisPockrandt). R3 artifact needs `.github/` change: decision open.
