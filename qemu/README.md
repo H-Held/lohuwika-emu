@@ -74,6 +74,13 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     every erase to the bridge (`mspice_emu_flash_erase`).
   - `0013`: builds `mspice_wifi.c`; QAPI property `wifi` of `mspice-emu`
     (emu#025). Number 0010 belongs to emu#028, 0012 to emu#050.
+  - `0014`: every GPIO is an input (emu#046): the engine's level (`input`
+    line) reaches `GPIO_IN`/`GPIO_IN1` of pins without output enable; GPIO
+    interrupts (`GPIO_PINn` type and enable, `GPIO_STATUS`/`STATUS1` with
+    W1TS/W1TC, CPU interrupt registers, source `ETS_GPIO_INTR_SOURCE`); the
+    `esp32` machine gets an input handler for the GPIO levels. Not
+    modelled: NMI, SDIO and wake-up bits, `FUN_IE`, pull-down. Numbers
+    0010 and 0013 belong to emu#028 and emu#025.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`

@@ -105,6 +105,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   and `--flash-endurance-action warn|error` on `esp32`, `esp32s3`; erases
   counted per 4 KiB sector (hook `mspice_emu_flash_erase`, QEMU patch
   0012); `EMU045` warning, `EMU046` error. (Y)
+- Every GPIO of `esp32` and `esp32s3` offers mode `in` (emu#046): input
+  edges reach `GPIO_IN`/`GPIO_IN1` and GPIO interrupts (rising, falling,
+  any edge, low and high level; QEMU patch 0014); ESP32 GPIO34 to GPIO39
+  offer `in` only. Example firmware `examples/<chip>/gpio_in`. (Y)
 
 ### Changed
 

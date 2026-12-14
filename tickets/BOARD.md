@@ -14,7 +14,6 @@ counts.
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 046 | [Every GPIO of ESP32 and ESP32-S3 offers mode `in`](046-esp32-gpio-inputs/rd.md) | in-progress | hard | DennisPockrandt | dev | none |
 | 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
 | 048 | [ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15](048-esp32-en-strapping/rd.md) | ready | medium | none | dev | none |
 | 049 | [`serve --module`: refuse the pins the module uses for flash and PSRAM](049-module-reserved-pins/rd.md) | ready | medium | none | dev | none |
@@ -38,7 +37,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
-- 046 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
+- 047 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 027: radio medium (024) on `dev` since 2026-12-11.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
@@ -99,3 +98,4 @@ None. Closed on 2026-12-09:
 - TC-028-1 (emu#028): message count 14, scripted target offers `power`.
 - TC-028-2 (emu#028): simavr, Renode and QEMU endpoints offer `power`.
 - TC-050-1 (emu#050): help names `serve --flash-endurance`, `--flash-endurance-action`.
+- TC-046-1 (emu#046): every GPIO is an input; `every_gpio_is_an_input` no longer ignored, gap tests of 046 removed.

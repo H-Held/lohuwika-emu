@@ -42,3 +42,4 @@
 | 055 | `mem`: refuse an ESP32 ELF with an ESP32-S3 module | done | 2026-12-14 | dev | [055](055-mem-chip-check/SUMMARY.md) |
 | 028 | Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR | done | 2026-12-14 | dev | [028](028-power-state-events/SUMMARY.md) |
 | 025 | Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium | done | 2026-12-14 | dev | [025](025-esp32-wifi/SUMMARY.md) |
+| 046 | Every GPIO of ESP32 and ESP32-S3 offers mode `in` | done | 2026-12-14 | dev | [046](046-esp32-gpio-inputs/SUMMARY.md) |
