@@ -27,7 +27,7 @@ counts.
 | 055 | [`mem`: refuse an ESP32 ELF with an ESP32-S3 module](055-mem-chip-check/rd.md) | ready | easy | none | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
 | 057 | [Cleanup after 023 to 050 (19 tickets since 029)](057-cleanup/rd.md) | ready | medium | none | dev | none |
-| 058 | [CI red since 045: QEMU tests run where no QEMU is](058-ci-red-validation-tests/rd.md) | ready | easy | none | dev | none |
+| 058 | [CI red since 045: QEMU tests run where no QEMU is](058-ci-red-validation-tests/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 
 ## Releases
 

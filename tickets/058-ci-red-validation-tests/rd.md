@@ -1,10 +1,10 @@
 # 058 - CI red since 045: QEMU tests run where no QEMU is
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (test gating; one CI line needs Henry)
 - Task: none
 - Requested by: DennisPockrandt (CI of `dev` red since the 045/050 merge)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/058-ci-red-validation-tests
 - Merge into: dev
