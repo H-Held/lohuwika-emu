@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 045, 050, 025
-- Decision: `decisions/open/2026-12-14-058-ci-speed-slow.md`
+- Decision: `decisions/closed/2026-12-14-058-ci-speed-slow.md` (closed: A)
 - Version impact: none
 
 ## Goal

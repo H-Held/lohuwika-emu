@@ -1,6 +1,6 @@
 # 010 - Emulator errors as `bye` with the new draft code
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (small change in the endpoint, all targets, tests)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/010-emulator-error-bye
 - Merge into: dev
-- Needs: MSpice#043: draft code for endpoint-internal errors on MSpice `dev`;
+- Needs: MSpice#043 (done): draft code for endpoint-internal errors on MSpice `dev`;
   emu#007 and emu#008 merged (their run-ending codes are part of R1)
 - Related: emu#005
 - Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md) point 2 (2A now, 2C later);
