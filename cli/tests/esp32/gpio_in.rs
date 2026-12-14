@@ -82,11 +82,14 @@ mod speed_medium {
         out
     }
 
-    /// Lines from `from` on, with the time of their first byte.
+    /// Lines from `from` on (without `\r`), with the time of their first byte.
     fn lines(events: &[Message], from: u64) -> Vec<(u64, String)> {
         let mut out: Vec<(u64, String)> = Vec::new();
         let mut open = false;
         for (t, byte) in bytes(events).into_iter().filter(|(t, _)| *t >= from) {
+            if byte == b'\r' {
+                continue;
+            }
             if byte == b'\n' {
                 open = false;
                 continue;
@@ -144,8 +147,12 @@ mod speed_medium {
         }
         let first = (client.accepted_time() / MS + 1) * MS;
         for (i, (index, level)) in inputs.iter().enumerate() {
+            // Inputs may not lie past the next `advance` (P0007): send each
+            // once the run reached its time.
+            let t = first + i as u64 * GAP;
+            run(&mut client, t, 5 * MS, &mut events);
             client.send(&Message::Edge {
-                t: first + i as u64 * GAP,
+                t,
                 pin: chip.pins[*index].to_string(),
                 level: *level,
             });
