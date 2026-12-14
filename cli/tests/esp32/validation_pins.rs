@@ -8,6 +8,7 @@
 //! `bridge/src/qemu_reference.rs` (fast unit tests). Firmware: `blink` of
 //! both chips (`scripts/build-examples-esp32.sh`).
 
+#[cfg(target_os = "linux")]
 mod speed_medium {
     use std::collections::BTreeMap;
     use std::process::Child;

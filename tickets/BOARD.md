@@ -6,7 +6,7 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
-| 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043, emu#007 (done), emu#008 (done) |
+| 010 | Emulator errors as `bye` with the new draft code | ready | medium | none | dev | MSpice#043 (done, code P0014), emu#007 (done), emu#008 (done) |
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
@@ -27,7 +27,6 @@ counts.
 | 055 | [`mem`: refuse an ESP32 ELF with an ESP32-S3 module](055-mem-chip-check/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
 | 057 | [Cleanup after 023 to 050 (19 tickets since 029)](057-cleanup/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
-| 058 | [CI red since 045: QEMU tests run where no QEMU is](058-ci-red-validation-tests/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 
 ## Releases
 
