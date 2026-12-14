@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: emu#046 (GPIO4 input for the `btn` test; added 2026-12-14)
 - Related: MSpice#058 (circuit for this firmware), emu#018 (package ships the ELF), studio#011
-- Decision: decisions/open/2026-12-14-020-demo-elf-artifact.md
+- Decision: decisions/closed/2026-12-14-020-demo-elf-artifact.md (closed: A)
 - Version impact: Y
 
 ## Goal
