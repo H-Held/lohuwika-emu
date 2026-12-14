@@ -55,13 +55,13 @@ jobs:
       - name: Test
         if: runner.os != 'Linux'
         run: cargo test --workspace --release --locked
-      # speed_medium tests exist only in cli/tests/{avr,esp32,stm32,rtl}.rs.
-      # A new file with speed_medium tests must be added to one of the two
-      # test calls (here or in the job "emulators").
-      - name: Test (Linux; esp32, stm32, rtl speed_medium in job "emulators")
+      # speed_medium and speed_slow tests exist only in
+      # cli/tests/{avr,esp32,stm32,rtl}.rs. A new file with such tests must be
+      # added to one of the two test calls (here or in the job "emulators").
+      - name: Test (Linux; esp32, stm32, rtl speed_medium and speed_slow in job "emulators")
         if: runner.os == 'Linux'
         run: |
-          cargo test --workspace --release --locked -- --skip speed_medium
+          cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow
           if [ -f cli/tests/avr.rs ]; then
             cargo test --release --locked -p mspice-emu --test avr -- speed_medium
           fi
@@ -128,7 +128,7 @@ jobs:
       - name: RTL build (Verilator)
         if: hashFiles('scripts/fetch-verilator.sh') != ''
         run: sh scripts/fetch-verilator.sh
-      - name: Test (speed_medium of esp32, stm32, rtl)
+      - name: Test (speed_medium and speed_slow of esp32, stm32, rtl)
         run: |
           set --
           for t in esp32 stm32 rtl; do
@@ -138,7 +138,7 @@ jobs:
             echo "no emulator test files on this branch"
             exit 0
           fi
-          cargo test --release --locked -p mspice-emu "$@" -- speed_medium
+          cargo test --release --locked -p mspice-emu "$@" -- speed_medium speed_slow
 
   deny:
     name: Dependencies and licences
