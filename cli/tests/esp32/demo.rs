@@ -66,9 +66,28 @@ mod speed_medium {
     }
 
     /// Output events up to `end` in horizons of at most `step`.
-    fn run(client: &mut Client, end: u64, step: u64, events: &mut Vec<Message>) {
+    /// Advances to `end` in `step` slices. Each GPIO4 input of `inputs` is
+    /// sent only in the slice that contains its time: an edge after the
+    /// granted horizon is P0007.
+    fn run(
+        client: &mut Client,
+        end: u64,
+        step: u64,
+        mut inputs: Vec<(u64, u8)>,
+        events: &mut Vec<Message>,
+    ) {
+        inputs.sort_unstable();
+        let mut inputs = inputs.into_iter().peekable();
         while client.accepted_time() < end {
             let until = (client.accepted_time() + step).min(end);
+            while let Some((t, level)) = inputs.next_if(|&(t, _)| t <= until) {
+                assert!(t > client.accepted_time(), "test bug: input before t_acc");
+                client.send(&Message::Edge {
+                    t,
+                    pin: "GPIO4".to_string(),
+                    level,
+                });
+            }
             for message in client.advance(until).unwrap() {
                 if !matches!(message, Message::Stopped { .. }) {
                     events.push(message);
@@ -113,7 +132,7 @@ mod speed_medium {
 
     /// Runs in 1 ms steps from `BOOT` until the first GPIO2 edge; its time.
     fn until_first_edge(client: &mut Client, events: &mut Vec<Message>) -> u64 {
-        run(client, BOOT, BOOT, events);
+        run(client, BOOT, BOOT, Vec::new(), events);
         assert!(
             edges(events, "GPIO2").is_empty(),
             "GPIO2 edge before {BOOT} ps: {events:?}"
@@ -127,7 +146,7 @@ mod speed_medium {
                 "no GPIO2 edge: {events:?}"
             );
             let end = client.accepted_time() + MS;
-            run(client, end, MS, events);
+            run(client, end, MS, Vec::new(), events);
         }
     }
 
@@ -164,15 +183,13 @@ mod speed_medium {
         }
         let mut events = Vec::new();
         let t0 = until_first_edge(&mut client, &mut events);
-        for (t, level) in inputs(t0) {
-            assert!(t > client.accepted_time(), "test bug: input before t_acc");
-            client.send(&Message::Edge {
-                t,
-                pin: "GPIO4".to_string(),
-                level,
-            });
-        }
-        run(&mut client, t0 - BEFORE + RUN, 5 * MS, &mut events);
+        run(
+            &mut client,
+            t0 - BEFORE + RUN,
+            5 * MS,
+            inputs(t0),
+            &mut events,
+        );
         let stderr = close(client, child);
         (t0, events, stderr)
     }
