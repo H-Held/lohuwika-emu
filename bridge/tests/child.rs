@@ -41,7 +41,8 @@ fn fake(mode: &str) -> Result<ChildProcess, Error> {
 }
 
 fn ready_file(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lohuwika-emu-child-{}-{name}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("lohuwika-emu-child-{}-{name}", std::process::id()));
     let _ = std::fs::remove_file(&dir);
     dir
 }

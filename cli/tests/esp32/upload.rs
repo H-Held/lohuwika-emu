@@ -759,8 +759,10 @@ mod speed_medium_upload {
 
     #[test]
     fn image_larger_than_the_flash_is_emu052() {
-        let path =
-            std::env::temp_dir().join(format!("lohuwika-emu-upload-{}-big.bin", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "lohuwika-emu-upload-{}-big.bin",
+            std::process::id()
+        ));
         std::fs::write(&path, vec![0u8; (4 << 20) + 1]).unwrap();
         let (child, client, serial) = serve("blink");
         let uploader = upload(&path.display().to_string(), &serial, "115200");

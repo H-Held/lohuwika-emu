@@ -1286,7 +1286,10 @@ fn new_rejects_the_checkpoint_capability() {
             "capability 'checkpoint' is offered but the endpoint does not implement it"
         );
     }
-    assert_eq!(lohuwika_emu_bridge::protocol::NOT_IMPLEMENTED, ["checkpoint"]);
+    assert_eq!(
+        lohuwika_emu_bridge::protocol::NOT_IMPLEMENTED,
+        ["checkpoint"]
+    );
 }
 
 #[test]

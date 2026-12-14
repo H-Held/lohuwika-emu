@@ -493,7 +493,8 @@ mod tests {
         // emu#055: ESP32 ELF with RTC FAST and RTC SLOW regions. Both are
         // known on the ESP32-S3 too, so the overflow rule placed the IRAM
         // and DRAM sections between them (exit 0 before the fix).
-        let dir = std::env::temp_dir().join(format!("lohuwika-emu-mem-esp32-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("lohuwika-emu-mem-esp32-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("partition_table")).unwrap();
         let elf = elf::build(&[

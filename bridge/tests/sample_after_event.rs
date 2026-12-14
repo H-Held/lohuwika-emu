@@ -16,7 +16,9 @@ use client::Client;
 use lohuwika_emu_bridge::protocol::{
     Endpoint, Message, Mode, PinInfo, PinMapping, Pinmap, State, StopReason, TargetInfo, Uart,
 };
-use lohuwika_emu_bridge::{Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent};
+use lohuwika_emu_bridge::{
+    Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent,
+};
 
 /// What the fake adapter saw.
 #[derive(Debug, Default)]

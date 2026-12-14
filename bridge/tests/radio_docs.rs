@@ -25,7 +25,8 @@ fn read(name: &str) -> String {
 
 /// File in the temp folder, unique per test process.
 fn temp_file(name: &str, text: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("lohuwika-emu-radio-{}-{name}", std::process::id()));
+    let path =
+        std::env::temp_dir().join(format!("lohuwika-emu-radio-{}-{name}", std::process::id()));
     fs::write(&path, text).unwrap();
     path
 }

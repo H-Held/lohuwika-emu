@@ -20,7 +20,9 @@ use lohuwika_emu_bridge::protocol::{
 };
 use lohuwika_emu_bridge::session::{self, SessionEnd};
 use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
-use lohuwika_emu_bridge::{Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent};
+use lohuwika_emu_bridge::{
+    Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent,
+};
 
 /// What the fake adapter saw.
 #[derive(Debug, Default)]
@@ -409,6 +411,8 @@ fn value_split_but_completed_in_time_is_accepted() {
         client.recv(STEP),
         Got::Message(Message::Stopped { at: 200, .. })
     ));
-    client.send(&Message::Bye(lohuwika_emu_bridge::protocol::ByeReason::Done));
+    client.send(&Message::Bye(
+        lohuwika_emu_bridge::protocol::ByeReason::Done,
+    ));
     let _ = handle.join().unwrap();
 }

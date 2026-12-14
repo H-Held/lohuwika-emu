@@ -605,7 +605,8 @@ mod speed_medium {
     /// Format and start distance in bit times of the two bytes that
     /// `uart_parity` sends back to back with parity mode `upm`.
     fn two_bytes(upm: u8) -> (String, u64) {
-        let dir = std::env::temp_dir().join(format!("lohuwika-emu-031-{}-{upm}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("lohuwika-emu-031-{}-{upm}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let elf = build_uart_parity(upm, &dir);
         let events = event_list(&elf, &[("PD1", "out")], 5 * MS);
