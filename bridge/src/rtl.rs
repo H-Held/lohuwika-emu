@@ -26,11 +26,18 @@ use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop};
 pub const PROGRAM: &str = "downloads/verilator/install/bin/verilator";
 /// Stamp of the Verilator build (SHA-256 of the source archive).
 const STAMP: &str = "downloads/verilator/install/.lohuwika-sha256";
+/// Stamp name of builds made before the rename; read when the new one is missing.
+const OLD_STAMP: &str = "downloads/verilator/install/.mspice-sha256"; // alter-name-fallback
 const CACHE: &str = "downloads/rtl-cache";
 const DRIVER: &str = "fpga/driver.cpp";
 /// Name of the built driver program in the cache.
 const BINARY: &str = "lohuwika-rtl";
 const TARGET: &str = "rtl_verilator";
+
+/// Content of the Verilator stamp: the new file first, else the old one.
+fn read_stamp(new: &Path, old: &Path) -> Vec<u8> {
+    fs::read(new).or_else(|_| fs::read(old)).unwrap_or_default()
+}
 
 fn arguments(text: String) -> Error {
     Error::RtlOptions { text }
@@ -237,7 +244,9 @@ fn port_table(pins: &[PinLine]) -> String {
         "static const char *const lohuwika_out_names[] = {{{}}};\n",
         names(&outputs)
     ));
-    text.push_str("static inline void lohuwika_set_in(Vtop *top, int i, int v)\n{\n\tswitch (i) {\n");
+    text.push_str(
+        "static inline void lohuwika_set_in(Vtop *top, int i, int v)\n{\n\tswitch (i) {\n",
+    );
     for (index, name) in inputs.iter().enumerate() {
         text.push_str(&format!("\tcase {index}: top->{name} = v; break;\n"));
     }
@@ -418,7 +427,7 @@ impl Rtl {
             program: DRIVER.to_string(),
             reason: error.to_string(),
         })?;
-        let stamp = fs::read(STAMP).unwrap_or_default();
+        let stamp = read_stamp(Path::new(STAMP), Path::new(OLD_STAMP));
         let key = fnv1a(&[
             &source,
             text.as_bytes(),
@@ -505,6 +514,19 @@ impl Adapter for Rtl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stamp_falls_back_to_the_old_file() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-stamp-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (new, old) = (dir.join("new"), dir.join("old"));
+        assert!(read_stamp(&new, &old).is_empty());
+        fs::write(&old, b"old").unwrap();
+        assert_eq!(read_stamp(&new, &old), b"old");
+        fs::write(&new, b"new").unwrap();
+        assert_eq!(read_stamp(&new, &old), b"new");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn half_period_is_whole_ps_only() {

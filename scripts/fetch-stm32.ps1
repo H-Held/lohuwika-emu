@@ -32,6 +32,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # the zip ('' if none).
 function Unpack([string] $Archive, [string] $Dest, [string] $Sha, [string] $Inner) {
     $stamp = Join-Path $Dest '.lohuwika-sha256'
+    $oldStamp = Join-Path $Dest '.mspice-sha256' # alter-name-fallback
+    if (-not (Test-Path $stamp)) { $stamp = $oldStamp }
     if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $Sha)) {
         Write-Output "fetch-stm32: $Dest already unpacked"
         return

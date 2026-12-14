@@ -303,3 +303,16 @@ fn radio_options_are_for_esp32_targets_only() {
         );
     }
 }
+
+#[test]
+fn old_binary_name_is_an_alias() {
+    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu")) // alter-name-fallback
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("lohuwika-emu {}\n", env!("CARGO_PKG_VERSION"))
+    );
+}

@@ -35,7 +35,8 @@ sh scripts/fetch.sh "$GCC_URL" "$GCC_SHA" "$d/arm-gnu-toolchain-15.2.rel1-x86_64
 # unpack <archive> <tar option> <dest> <sha256>: fresh copy unless the stamp
 # names the same archive.
 unpack() {
-    if [ "$(cat "$3/.lohuwika-sha256" 2>/dev/null)" = "$4" ]; then
+    stamp=$(cat "$3/.lohuwika-sha256" 2>/dev/null || cat "$3/.mspice-sha256" 2>/dev/null) # alter-name-fallback
+    if [ "$stamp" = "$4" ]; then
         printf 'fetch-stm32: %s already unpacked\n' "$3"
         return 0
     fi

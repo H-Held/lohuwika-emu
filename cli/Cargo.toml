@@ -8,6 +8,14 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "lohuwika-emu"
+path = "src/main.rs"
+
+[[bin]]
+name = "mspice-emu" # alter-name-fallback
+path = "src/bin/alter_name.rs"
+
 [dependencies]
 lohuwika-emu-bridge = { path = "../bridge", version = "0.0.0" }
 

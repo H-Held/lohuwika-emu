@@ -29,7 +29,8 @@ SHA=18658731b46922ef660bcb650be0aa503d751e5c17eb9d4644fdfabb11835198
 d=downloads/verilator
 sh scripts/fetch.sh "$URL" "$SHA" "$d/verilator-5.054.tar.gz" || exit 1
 
-if [ "$(cat "$d/install/.lohuwika-sha256" 2>/dev/null)" = "$SHA" ]; then
+stamp=$(cat "$d/install/.lohuwika-sha256" 2>/dev/null || cat "$d/install/.mspice-sha256" 2>/dev/null) # alter-name-fallback
+if [ "$stamp" = "$SHA" ]; then
     printf 'fetch-verilator: %s/install already built\n' "$d"
     exit 0
 fi
