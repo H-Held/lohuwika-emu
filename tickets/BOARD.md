@@ -10,7 +10,7 @@ counts.
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
+| 020 | ESP32-S3 demo firmware for the product example | in-progress | easy | DennisPockrandt | dev | none (emu#006 done) |
 | 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | in-progress | expert | DennisPockrandt | dev | 024 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
@@ -24,9 +24,9 @@ counts.
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | ready | hard | none | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
 | 054 | [Panic with reboot: keep the panic text before QEMU ends](054-panic-text-before-reset/rd.md) | ready | medium | none | dev | none |
-| 055 | [`mem`: refuse an ESP32 ELF with an ESP32-S3 module](055-mem-chip-check/rd.md) | ready | easy | none | dev | none |
+| 055 | [`mem`: refuse an ESP32 ELF with an ESP32-S3 module](055-mem-chip-check/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
-| 057 | [Cleanup after 023 to 050 (19 tickets since 029)](057-cleanup/rd.md) | ready | medium | none | dev | none |
+| 057 | [Cleanup after 023 to 050 (19 tickets since 029)](057-cleanup/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 058 | [CI red since 045: QEMU tests run where no QEMU is](058-ci-red-validation-tests/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 
 ## Releases

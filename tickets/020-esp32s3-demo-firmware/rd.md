@@ -1,10 +1,10 @@
 # 020 - ESP32-S3 demo firmware for the product example
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (combines existing `blink` and `uart_echo` examples, one test)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/020-esp32s3-demo
 - Merge into: dev
