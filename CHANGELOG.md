@@ -94,6 +94,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   once, test helpers in the AVR and fetch tests; no behaviour change. Review
   report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
   (Z)
+- Cleanup after emu#021 to 050 (emu#057): upload host counts its data
+  blocks once; no behaviour change. Review report
+  `docs/reviews/2026-12-14-057-cleanup.md`, bug tickets 059 to 061. (Z)
 
 ### Fixed
 

@@ -1,6 +1,6 @@
 # 057 - Cleanup after 023 to 050 (19 tickets since 029)
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (review and refactor of 19 tickets, overdue, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
