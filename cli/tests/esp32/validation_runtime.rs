@@ -677,9 +677,9 @@ mod speed_medium {
     }
 
     #[test]
-    #[ignore = "gap emu#055: 'mem' takes an ESP32 ELF with an ESP32-S3 module (exit 0, S3 table); the reverse gives EMU011"]
     fn gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module() {
-        // Expected as for the reverse (docs/memory.md, EMU011).
+        // Negative, as the reverse (docs/memory.md, EMU011). Was gap G7,
+        // fixed by emu#055 (exit 0 and an S3 table before).
         let (code, stderr) = mem_other_chip(
             "downloads/examples/esp32/build-validate/validate.elf",
             "esp32-s3-wroom-1-n8r2",

@@ -97,6 +97,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `mem`: an ESP32 ELF with an ESP32-S3 module gives `EMU011` (`firmware
+  '<elf>' is not for esp32s3`), as the reverse; before: exit 0 and an S3
+  table. Rule: a linker region outside the module chip's memory types
+  refuses the ELF (emu#055, gap G7 of emu#045). (Y)
 - simavr bridge: pending UART bytes and input levels wait in one queue per
   kind with one simavr timer each; up to 4096 of each reach the firmware
   (before: inputs beyond the 64 simavr timers were lost and the firmware's

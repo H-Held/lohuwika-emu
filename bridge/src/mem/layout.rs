@@ -246,6 +246,26 @@ fn type_size(t: &MemType, regions: &[&Split]) -> u64 {
     size
 }
 
+/// Linker regions (not `*default*`, not empty) whose start lies in no
+/// memory type of `types`: the map is for another chip. Both chips'
+/// ESP-IDF maps name the same regions at other addresses; the overflow
+/// rule of [`usage`] would place the other chip's sections anyway (emu#055).
+pub fn foreign_regions(map: &MapFile, types: &[MemType]) -> Vec<String> {
+    map.regions
+        .iter()
+        .filter(|r| r.name != "*default*" && r.length != 0)
+        .filter(|r| {
+            !types.iter().any(|t| {
+                [Some(t.primary), t.secondary]
+                    .into_iter()
+                    .flatten()
+                    .any(|base| base <= r.origin && r.origin < base + t.length)
+            })
+        })
+        .map(|r| r.name.clone())
+        .collect()
+}
+
 /// Result of [`usage`]. `unplaced`: sections outside every memory type
 /// of the chip (firmware for another chip).
 #[derive(Debug)]
@@ -444,6 +464,74 @@ mod tests {
                 used: 0x10,
                 total: Some(0x2c200)
             }]
+        );
+    }
+
+    /// Memory Configuration of the ESP-IDF v6.1 `mem` example maps.
+    const ESP32_REGIONS: &str = "Memory Configuration\n\nName Origin Length\n\
+        iram0_0_seg 0x40080000 0x00020000 xr\n\
+        iram0_2_seg 0x400d0020 0x0032ffe0 xr\n\
+        dram0_0_seg 0x3ffb0000 0x0002c200 rw\n\
+        drom0_0_seg 0x3f400020 0x003fffe0 r\n\
+        rtc_iram_seg 0x400c0000 0x00001ff0 xrw\n\
+        rtc_data_seg 0x3ff80000 0x00001ff0 rw\n\
+        rtc_fast_reserved_seg 0x3ff81ff0 0x00000010 rw\n\
+        rtc_slow_seg 0x50000000 0x00001fe8 rw\n\
+        rtc_slow_reserved_seg 0x50001fe8 0x00000018 rw\n\
+        extern_ram_seg 0x3f800000 0x00400000 rw\n\
+        *default* 0x00000000 0xffffffff\n\n\
+        Linker script and memory map\n\n";
+    const ESP32S3_REGIONS: &str = "Memory Configuration\n\nName Origin Length\n\
+        iram0_0_seg 0x40374000 0x00057700 xr\n\
+        iram0_2_seg 0x42000020 0x007fffe0 xr\n\
+        dram0_0_seg 0x3fc88000 0x00053700 rw\n\
+        drom0_0_seg 0x3c000020 0x01ffffe0 r\n\
+        rtc_iram_seg 0x600fe000 0x00001fd8 xrw\n\
+        rtc_reserved_seg 0x600fffd8 0x00000028 rw\n\
+        rtc_slow_seg 0x50000000 0x00002000 rw\n\
+        extern_ram_seg 0x3c000020 0x01ffffe0 xrw\n\
+        *default* 0x00000000 0xffffffff\n\n\
+        Linker script and memory map\n\n";
+
+    #[test]
+    fn regions_of_the_own_chip_are_known() {
+        // emu#055 positive: every region of a real map lies in its chip.
+        let esp32 = parse(ESP32_REGIONS).unwrap();
+        let esp32s3 = parse(ESP32S3_REGIONS).unwrap();
+        assert!(foreign_regions(&esp32, ESP32).is_empty());
+        assert!(foreign_regions(&esp32s3, ESP32S3).is_empty());
+    }
+
+    #[test]
+    fn regions_of_the_other_chip_are_foreign() {
+        // emu#055 negative, both directions. ESP32 map with ESP32-S3
+        // types: its RTC regions are known, so the overflow rule of
+        // `usage` would place IRAM and DRAM sections behind them.
+        let esp32 = parse(ESP32_REGIONS).unwrap();
+        assert_eq!(
+            foreign_regions(&esp32, ESP32S3),
+            [
+                "iram0_0_seg",
+                "iram0_2_seg",
+                "dram0_0_seg",
+                "drom0_0_seg",
+                "rtc_iram_seg",
+                "extern_ram_seg"
+            ]
+        );
+        // ESP32-S3 map with ESP32 types: iram0_0_seg falls in the ESP32
+        // Flash Code window, the others in no window.
+        let esp32s3 = parse(ESP32S3_REGIONS).unwrap();
+        assert_eq!(
+            foreign_regions(&esp32s3, ESP32),
+            [
+                "iram0_2_seg",
+                "dram0_0_seg",
+                "drom0_0_seg",
+                "rtc_iram_seg",
+                "rtc_reserved_seg",
+                "extern_ram_seg"
+            ]
         );
     }
 }
