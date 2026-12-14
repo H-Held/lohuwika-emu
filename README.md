@@ -1,5 +1,7 @@
 # lohuwika-emu
 
+Früher mspice-emu; alte Namen funktionieren weiter. <!-- alter-name-fallback -->
+
 Firmware-in-the-loop for [LoHuWiKa](https://github.com/H-Held/lohuwika): runs
 microcontroller firmware (ESP32, AVR, STM32) in emulators and couples it to
 the circuit simulation over an open protocol.
