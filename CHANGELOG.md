@@ -78,6 +78,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ESP-IDF component `examples/components/mspice_mem` with
   `serve --module` or `--mem-report <file>`; example `mem`;
   `docs/memory.md`; `EMU040` to `EMU044`. (Y)
+- Power states (emu#028): message `power` (MSpice DRAFT.md 9.14) with the
+  capability `power` in `hello` of all endpoints with a CPU; held after the
+  horizon with its time. simavr: `SLEEP` with SMCR.SM; Renode STM32: WFI,
+  SLEEPDEEP, PWR stop/standby (G0 stop0/stop1/shutdown), RCC core clock;
+  QEMU: WAITI idle and wake-up of core 0, ESP32-S3 CPU clock (patch 0010,
+  ABI function `mspice_emu_power`, line command `power <0|1>`); script
+  statement `power`; example firmware `examples/avr/sleep.c`,
+  `examples/stm32/power.c`, `examples/esp32s3/power`; trace files
+  `cli/tests/traces/*.power`; `docs/power.md`. (Y)
 - ESP32 and ESP32-S3 validation suite (emu#045): own datasheet pin table
   checked against both targets and all 20 modules, example firmware
   `validate` with run-time tests (heap, memory fill, NVS, ISR and printf,

@@ -1,10 +1,10 @@
 # 028 - Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (sleep and clock hooks in three emulator back ends; radio TX/RX states from 024)
 - Task: none
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/028-power-state-events
 - Merge into: dev

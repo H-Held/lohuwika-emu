@@ -71,3 +71,78 @@ pub fn finish(mut child: Child) -> (Option<i32>, String, String) {
         .unwrap();
     (status.code(), stdout, stderr)
 }
+
+/// `power` messages of `messages` as trace lines (emu#028):
+/// `<t> <domain> <state> [<clock_hz>] [detail=<text>]`.
+pub fn power_lines(messages: &[mspice_emu_bridge::protocol::Message]) -> Vec<String> {
+    use mspice_emu_bridge::protocol::{Message, Power};
+    messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Power(Power {
+                t,
+                domain,
+                state,
+                clock_hz,
+                detail,
+            }) => {
+                let mut line = format!("{t} {domain} {state}");
+                if let Some(clock) = clock_hz {
+                    line.push_str(&format!(" {clock}"));
+                }
+                if let Some(detail) = detail {
+                    line.push_str(&format!(" detail={detail}"));
+                }
+                Some(line)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Compares trace lines with an expected trace (`#` lines and blank lines
+/// ignored). An expected time `*` matches any time: the rest of the line
+/// must match, and the times of all lines must not go down. `Err`: the
+/// first difference.
+pub fn check_power_trace(actual: &[String], expected: &str) -> Result<(), String> {
+    let expected: Vec<&str> = expected
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let mut last_t = 0u64;
+    for (index, wanted) in expected.iter().enumerate() {
+        let same = |line: &str| match wanted.strip_prefix("* ") {
+            Some(rest) => line.split_once(' ').map(|(_, tail)| tail) == Some(rest),
+            None => line == *wanted,
+        };
+        if let Some(line) = actual.get(index) {
+            let t = line.split(' ').next().and_then(|t| t.parse::<u64>().ok());
+            match t {
+                Some(t) if t >= last_t => last_t = t,
+                _ => {
+                    return Err(format!(
+                        "power message {index}: time of '{line}' not a number or before {last_t}"
+                    ));
+                }
+            }
+        }
+        match actual.get(index) {
+            Some(line) if same(line) => {}
+            Some(line) => {
+                return Err(format!(
+                    "power message {index}: got '{line}', expected '{wanted}'"
+                ));
+            }
+            None => return Err(format!("power message {index} missing: '{wanted}'")),
+        }
+    }
+    if actual.len() > expected.len() {
+        return Err(format!(
+            "unexpected power message {}: '{}'",
+            expected.len(),
+            actual[expected.len()]
+        ));
+    }
+    Ok(())
+}

@@ -14,7 +14,6 @@ counts.
 | 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | in-progress | expert | DennisPockrandt | dev | 024 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
-| 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | in-progress | hard | DennisPockrandt | dev | none |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 046 | [Every GPIO of ESP32 and ESP32-S3 offers mode `in`](046-esp32-gpio-inputs/rd.md) | in-progress | hard | DennisPockrandt | dev | none |
 | 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
@@ -98,4 +97,6 @@ None. Closed on 2026-12-09:
   Entries stay after archiving.
 - TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.
 - TC-022-1 (emu#022): help names `serve --module`, `--mem-report`, `modules`, `mem`.
+- TC-028-1 (emu#028): message count 14, scripted target offers `power`.
+- TC-028-2 (emu#028): simavr, Renode and QEMU endpoints offer `power`.
 - TC-050-1 (emu#050): help names `serve --flash-endurance`, `--flash-endurance-action`.

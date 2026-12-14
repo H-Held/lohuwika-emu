@@ -78,5 +78,5 @@ build() {
 # validate/octal (octal PSRAM), validate/bootlog (ESP-IDF boot log on): images
 # downloads/examples/<chip>/validate/<name>.bin.
 mkdir -p downloads/examples/esp32s3/validate downloads/examples/esp32/validate
-build esp32s3 blink ledc uart_echo idle panic gpio_bank1 uart_route mem validate validate/octal validate/bootlog
+build esp32s3 blink ledc uart_echo idle panic gpio_bank1 uart_route mem power validate validate/octal validate/bootlog
 build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog
