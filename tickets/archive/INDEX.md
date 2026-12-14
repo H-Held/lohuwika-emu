@@ -39,3 +39,4 @@
 | 050 | Flash wear: erase limit per sector, warning or error | done | 2026-12-13 | dev | [050](050-flash-wear-model/SUMMARY.md) |
 | 058 | CI red since 045: QEMU tests run where no QEMU is | done | 2026-12-14 | dev | [058](058-ci-red-validation-tests/SUMMARY.md) |
 | 057 | Cleanup after 023 to 050 (19 tickets since 029) | done | 2026-12-14 | dev | [057](057-cleanup/SUMMARY.md) |
+| 055 | `mem`: refuse an ESP32 ELF with an ESP32-S3 module | done | 2026-12-14 | dev | [055](055-mem-chip-check/SUMMARY.md) |

@@ -24,7 +24,6 @@ counts.
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | ready | hard | none | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
 | 054 | [Panic with reboot: keep the panic text before QEMU ends](054-panic-text-before-reset/rd.md) | ready | medium | none | dev | none |
-| 055 | [`mem`: refuse an ESP32 ELF with an ESP32-S3 module](055-mem-chip-check/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
 | 059 | [`mem`: link map region outside the chip windows hangs](059-mem-map-region-hang/rd.md) | ready | easy | - | dev | none |
 | 060 | [Upload: bytes sent again after a rollback keep 115200 baud](060-upload-resend-baud/rd.md) | ready | easy | - | dev | none |
