@@ -1,0 +1,6 @@
+# Proposal (emu#058), not active: .github/ is protected.
+# 1. Job "test", Linux step: skip speed_slow like speed_medium
+#    (WORKFLOW "Test speed": fast run skips both).
+          cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow
+# 2. Job "emulators", last line: run speed_slow there too (adds about 5 min).
+          cargo test --release --locked -p mspice-emu "$@" -- speed_medium speed_slow

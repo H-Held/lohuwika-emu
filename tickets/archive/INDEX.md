@@ -37,3 +37,4 @@
 | 044 | ESP32: a write to a GPIO the chip does not have ends the session | done | 2026-12-11 | dev | [044](044-esp32-missing-pin-write/SUMMARY.md) |
 | 045 | ESP32 and ESP32-S3 validation suite against the datasheets | done | 2026-12-13 | dev | [045](045-esp32-validation-suite/SUMMARY.md) |
 | 050 | Flash wear: erase limit per sector, warning or error | done | 2026-12-13 | dev | [050](050-flash-wear-model/SUMMARY.md) |
+| 058 | CI red since 045: QEMU tests run where no QEMU is | done | 2026-12-14 | dev | [058](058-ci-red-validation-tests/SUMMARY.md) |
