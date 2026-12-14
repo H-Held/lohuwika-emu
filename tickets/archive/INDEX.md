@@ -38,3 +38,4 @@
 | 045 | ESP32 and ESP32-S3 validation suite against the datasheets | done | 2026-12-13 | dev | [045](045-esp32-validation-suite/SUMMARY.md) |
 | 050 | Flash wear: erase limit per sector, warning or error | done | 2026-12-13 | dev | [050](050-flash-wear-model/SUMMARY.md) |
 | 058 | CI red since 045: QEMU tests run where no QEMU is | done | 2026-12-14 | dev | [058](058-ci-red-validation-tests/SUMMARY.md) |
+| 057 | Cleanup after 023 to 050 (19 tickets since 029) | done | 2026-12-14 | dev | [057](057-cleanup/SUMMARY.md) |
