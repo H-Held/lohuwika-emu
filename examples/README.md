@@ -21,6 +21,12 @@ into `downloads/rtl-cache/`.
 `esp32s3/uart_route` (emu#040): UART1 on TX GPIO3 / RX GPIO46 through the
 GPIO matrix, UART0 TX on GPIO5, an echo with commands that move the pins.
 
+`esp32s3/demo` (emu#020): firmware of the product example. GPIO2 toggles
+every 1 ms (esp_timer), UART0 115200 8N1 sends `tick <n>\r\n` every 10 ms
+(tick 0 with the first GPIO2 edge), each rising edge on GPIO4 sends
+`btn\r\n`. ELF `esp32s3-demo.elf` next to the image. GPIO4 input needs
+emu#046 in the emulator.
+
 `esp32/` (emu#021): ESP-IDF blink (GPIO2 and GPIO33), ledc (high and low
 speed channel), uart_echo, idle and missing_pins (emu#044: writes to the
 missing GPIO24, GPIO28 to GPIO31, then GPIO4 toggles) for the ESP32

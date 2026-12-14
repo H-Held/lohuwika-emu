@@ -805,6 +805,12 @@ mod route;
 #[path = "esp32/missing_pins.rs"]
 mod missing_pins;
 
+// emu#020: demo firmware of the product example (`speed_medium` tests, CI
+// job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/demo.rs"]
+mod demo;
+
 // emu#046: every GPIO is an input, GPIO interrupts (`speed_medium` tests, CI
 // job `emulators`).
 #[cfg(target_os = "linux")]

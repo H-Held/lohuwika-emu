@@ -120,6 +120,14 @@ jobs:
         run: |
           sh scripts/fetch-esp32.sh
           sh scripts/build-examples-esp32.sh
+      - name: Keep ESP32-S3 demo firmware
+        if: hashFiles('scripts/fetch-esp32.sh') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: esp32s3-demo-elf
+          path: downloads/examples/esp32s3/esp32s3-demo.elf
+          retention-days: 30
+          if-no-files-found: error
       - name: STM32 build (Renode, Arm toolchain, examples)
         if: hashFiles('scripts/fetch-stm32.sh') != ''
         run: |

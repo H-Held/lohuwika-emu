@@ -10,7 +10,6 @@ counts.
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 020 | ESP32-S3 demo firmware for the product example | in-progress | easy | DennisPockrandt | dev | emu#046 (GPIO4 input) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
@@ -54,7 +53,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 - 019: RTL on Windows (008 merged 2026-12-09); needs a Windows machine
   (Dennis).
 - 009: emu#005 (AVR target with simavr) on `dev` since 2026-12-08.
-- 020: demo firmware for the product example (Henry, 2026-12-09). Release
   plan: MSpice `docs/RELEASE_0.1.0.md`.
 
 ## Waiting (and why)
@@ -99,3 +97,4 @@ None. Closed on 2026-12-09:
 - TC-028-2 (emu#028): simavr, Renode and QEMU endpoints offer `power`.
 - TC-050-1 (emu#050): help names `serve --flash-endurance`, `--flash-endurance-action`.
 - TC-046-1 (emu#046): every GPIO is an input; `every_gpio_is_an_input` no longer ignored, gap tests of 046 removed.
+- TC-020-1 (emu#020): demo `btn` tests run, gap test of 046 removed.
