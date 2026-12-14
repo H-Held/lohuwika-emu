@@ -363,8 +363,9 @@ fn esp32_sees_at_most_4_mib_psram() {
 // ------------------------------------------------------------ gaps
 
 #[test]
-#[ignore = "gap emu#046: GPIO input model only on EN, strapping and UART RX pins"]
 fn every_gpio_is_an_input() {
+    // emu#046: was a gap test (ignored); `gap_046_actual_input_pins` removed
+    // (TC-046-1).
     for r in both() {
         for gpio in r.gpios {
             assert!(
@@ -374,26 +375,6 @@ fn every_gpio_is_an_input() {
             );
         }
     }
-}
-
-#[test]
-fn gap_046_actual_input_pins() {
-    // Today's behaviour, so a change is seen: S3 inputs = EN, strapping,
-    // default UART RX; ESP32 inputs = default UART RX.
-    let inputs = |chip: &Chip| -> BTreeSet<&str> {
-        chip.pins
-            .iter()
-            .copied()
-            .filter(|p| pin_caps(chip, p).input)
-            .collect()
-    };
-    assert_eq!(
-        inputs(&ESP32S3),
-        BTreeSet::from([
-            "EN", "GPIO0", "GPIO3", "GPIO18", "GPIO44", "GPIO45", "GPIO46"
-        ])
-    );
-    assert_eq!(inputs(&ESP32), BTreeSet::from(["GPIO16", "GPIO3", "GPIO9"]));
 }
 
 #[test]

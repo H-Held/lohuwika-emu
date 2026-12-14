@@ -101,6 +101,14 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   time, else the UART with that default RX pin. A rerouting applies from the
   next byte. A byte on a pin no UART listens on is dropped: `EMU013` once
   per pin. UART2 is not routed.
+- Every GPIO offers mode `in` (emu#046, both chips): an `edge` input sets
+  the pad level from its time. Firmware reads it in `GPIO_IN`/`GPIO_IN1`
+  (output-enabled pins still read their own output, undriven pins their
+  pull-up). GPIO interrupts as on the chip: `GPIO_PINn` type rising,
+  falling, any edge, low or high level; `GPIO_STATUS`, CPU interrupt
+  registers, interrupt source `ETS_GPIO_INTR_SOURCE`. Not modelled: NMI
+  and wake-up bits, pull-down, input enable (`FUN_IE`): the level is seen
+  without it. Example: `examples/<chip>/gpio_in`.
 - Not modelled: RMT, MCPWM, PCNT, ADC, Wi-Fi, Bluetooth (EMU-01 to EMU-04).
   A write to RMT gives `EMU017` once per register.
 - A guest reset (panic, watchdog, `esp_restart`) ends QEMU (`-no-reboot`):
@@ -157,7 +165,7 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32 \
 - Pins `GPIO0`-`GPIO23`, `GPIO25`-`GPIO27`, `GPIO32`-`GPIO39` (ESP-IDF's
   valid GPIOs); modes `out` on all but `GPIO34`-`GPIO39` (input-only: `out`
   there is `P0010` `invalid value for 'pin' in 'pinmap': GPIO34 is
-  input-only on esp32`), `in` on the UART RX pins. A write to the missing
+  input-only on esp32`), `in` on every pin (emu#046, as `esp32s3`). A write to the missing
   `GPIO24`, `GPIO28`-`GPIO31` is never reported (emu#044).
 - Capabilities `pwm` (LEDC: high speed `ledc_hs0`-`ledc_hs7`, low speed
   `ledc_ls0`-`ledc_ls7`) and `uart` (UART0: TX `GPIO1`, RX `GPIO3`; UART1:

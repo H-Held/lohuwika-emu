@@ -8,6 +8,7 @@
 //! `bridge/src/qemu_reference.rs` (fast unit tests). Firmware: `blink` of
 //! both chips (`scripts/build-examples-esp32.sh`).
 
+#[cfg(target_os = "linux")]
 mod speed_medium {
     use std::collections::BTreeMap;
     use std::process::Child;
@@ -86,9 +87,10 @@ mod speed_medium {
         assert_eq!(gpios(&esp32), want);
         for gpio in 34..=39 {
             let modes = &esp32[&format!("GPIO{gpio}")];
-            assert!(!modes.contains(&"out"), "GPIO{gpio}: {modes:?}");
+            assert_eq!(modes, &["in"], "GPIO{gpio}");
         }
-        assert_eq!(esp32["GPIO2"], ["out"]);
+        // emu#046 (TC-046-1): every GPIO offers `in`; GPIO2 was `out` only.
+        assert_eq!(esp32["GPIO2"], ["out", "in"]);
         assert_eq!(esp32["GPIO3"], ["out", "in"]);
         assert!(!esp32.contains_key("EN"), "gap emu#048");
 
@@ -99,6 +101,9 @@ mod speed_medium {
         assert_eq!(s3["EN"], ["in"]);
         for strap in ["GPIO0", "GPIO3", "GPIO45", "GPIO46"] {
             assert_eq!(s3[strap], ["out", "in"], "{strap}");
+        }
+        for (pin, modes) in esp32.iter().chain(s3.iter()) {
+            assert!(modes.contains(&"in"), "{pin}: {modes:?}");
         }
         // Gap emu#047: no pin offers `adc`.
         assert!(

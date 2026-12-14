@@ -188,7 +188,8 @@ mod speed_medium {
         };
         let mut client = Client::connect(&spec, Encoding::Json);
         let hello = client.hello_with(capabilities);
-        assert_eq!(hello.capabilities, ["pwm", "uart"]);
+        // Test-Change TC-028-2: `power` offered too (emu#028 R1).
+        assert_eq!(hello.capabilities, ["power", "pwm", "uart"]);
         (child, client)
     }
 
@@ -289,8 +290,9 @@ mod speed_medium {
 
     #[test]
     fn output_on_gpio34_to_gpio39_is_p0010() {
-        // C2, R1: input-only pins; `in` is not offered either (no GPIO input
-        // model, as on esp32s3); GPIO33 is an output.
+        // C2, R1: input-only pins refuse `out`; GPIO33 is an output.
+        // emu#046 (TC-046-1): `in` on GPIO36 accepted now (was P0010, no
+        // GPIO input model then).
         for (pin, mode, text) in [
             (
                 "GPIO34",
@@ -301,11 +303,6 @@ mod speed_medium {
                 "GPIO39",
                 "out",
                 "invalid value for 'pin' in 'pinmap': GPIO39 is input-only on esp32",
-            ),
-            (
-                "GPIO36",
-                "in",
-                "invalid value for 'pins[0].mode' in 'pinmap': mode 'in' not offered by pin 'GPIO36'",
             ),
             ("GPIO24", "out", "unknown pin 'GPIO24' for target 'esp32'"),
         ] {
@@ -318,7 +315,10 @@ mod speed_medium {
             assert_eq!(exit, Some(1), "{pin}");
         }
         let (child, mut client) = serve(&firmware("blink"), &[]);
-        client.pinmap_modes("esp32", &[("GPIO33", "out"), ("GPIO3", "in")]);
+        client.pinmap_modes(
+            "esp32",
+            &[("GPIO33", "out"), ("GPIO3", "in"), ("GPIO36", "in")],
+        );
         client.advance(MS).unwrap();
         close(client, child);
     }
@@ -334,6 +334,36 @@ mod speed_medium {
         let events = run_in_steps(&mut client, &mut 0, 60 * MS, step);
         let stderr = close(client, child);
         (edges(&events, "GPIO2"), edges(&events, "GPIO33"), stderr)
+    }
+
+    #[test]
+    fn blink_reports_waiti_idle_without_clock() {
+        // emu#028 R2 on the ESP32: WAITI of the idle task between the
+        // 1 ms blink timer interrupts; no clock model, so no `clock_hz`.
+        let (child, mut client) = serve(&firmware("blink"), &["power"]);
+        client.pinmap_modes("esp32", &[("GPIO2", "out")]);
+        let events = run_in_steps(&mut client, &mut 0, 60 * MS, CHUNK);
+        close(client, child);
+        let trace = super::super::common::power_lines(&events);
+        assert_eq!(trace.first().map(String::as_str), Some("0 cpu active"));
+        let idle = trace
+            .iter()
+            .filter(|line| line.ends_with(" cpu idle"))
+            .count();
+        let active = trace
+            .iter()
+            .filter(|line| line.ends_with(" cpu active"))
+            .count();
+        assert!(idle >= 10, "{trace:?}");
+        // Strictly alternating, starting active.
+        assert!(active == idle || active == idle + 1, "{trace:?}");
+        for pair in trace.windows(2) {
+            assert_ne!(
+                pair[0].split(' ').nth(2),
+                pair[1].split(' ').nth(2),
+                "{trace:?}"
+            );
+        }
     }
 
     #[test]

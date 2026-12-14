@@ -46,7 +46,8 @@ cargo test --release --locked -p mspice-emu --test esp32 validation_runtime -- -
 cargo test --release --locked -p mspice-emu --test esp32 validation_runtime -- --ignored   # gap tests: fail
 ```
 
-Result: 15 passed, 10 ignored (gap tests). Host time per test, median of
+Result: 15 passed, 10 ignored (gap tests). Since emu#055: 9 ignored (G7
+fixed); count of passing tests not measured again here. Host time per test, median of
 3 runs (one test alone): see [Time classes](#time-classes).
 
 ### 1. RAM, heap, PSRAM, flash size per module
@@ -110,10 +111,12 @@ Flash chip: 4 MiB module 15 % (ESP32) and 8 MiB module 7.4 % (S3) for the
 app image; NVS 24 KiB and phy_init 4 KiB partitions extra.
 
 - Negative: ESP32-S3 ELF with an ESP32 module: `error EMU011: firmware '<elf>' is not for esp32`.
-- **Gap G7**: ESP32 ELF with an ESP32-S3 module: exit 0 and an S3 table
-  (`gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module`).
+- Negative: ESP32 ELF with an ESP32-S3 module: `error EMU011: firmware '<elf>' is not for esp32s3`
+  (was gap G7, fixed by emu#055: a linker region outside the module chip's
+  memory types refuses the ELF).
 
-Test: `memory_fill_of_validate`.
+Tests: `memory_fill_of_validate`,
+`gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` (name kept from the gap).
 
 ### 3. NVS ("EEPROM") and flash wear
 
@@ -252,7 +255,7 @@ Ignored tests; run with `--ignored`, they fail until fixed.
 | G4 (emu#052) | over 1024 bytes waiting for the UART line: `EMU015`, session ends, bytes lost (also ESP-IDF INFO boot log) | `gap_printf_flood_of_3000_bytes_arrives`, `gap_boot_log_at_info_arrives_and_delays_app_main` |
 | G5 (emu#053) | ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |
 | G6 (emu#054) | panic with reboot: QEMU ends at the reset, the panic text still waiting for the line is lost. Seen with the default panic setting (print, reboot): printf in an ISR gave only `VAL i` before `EMU010`. validate halts instead | none (no firmware with reboot here) |
-| G7 (emu#055) | `mem` takes an ESP32 ELF with an ESP32-S3 module | `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` |
+| G7 (emu#055, closed) | was: `mem` took an ESP32 ELF with an ESP32-S3 module. Now: `EMU011` | `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` (`speed_medium`, not ignored) |
 | G8 (emu#056) | not cycle accurate (`-icount shift=2`, 4 ns per instruction) | `gap_instruction_timing_is_cycle_accurate` |
 | G9 (emu#025) | `esp_wifi_start` fails (no Wi-Fi model on `dev`) | `gap_wifi_start_returns_ok` |
 
@@ -265,6 +268,7 @@ Host time, median of 3 runs, test alone, Docker on the development PC:
 | `boot_log_at_info_ends_the_session_with_emu015` | 0.6 | medium (needs QEMU build, as all QEMU tests of `esp32.rs`) |
 | `boot_order_reset_reason_and_time_to_app_main` | 1.4 | medium (same reason) |
 | `memory_fill_of_validate` | 0.1 | medium (needs the example build, as `mem.rs`) |
+| `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` | 0.02 (emu#055, local release build, not Docker) | medium (same reason) |
 | `printf_flood_inside_the_bridge_queue_is_line_timed` | 1.8 | medium (same reason) |
 | `printf_flood_past_the_bridge_queue_ends_the_session` | 1.5 | medium (same reason) |
 | `psram_of_the_other_mode_is_not_found` | 1.6 | medium (same reason) |

@@ -110,6 +110,8 @@ fn help_shows_every_command() {
     // (emu#023 R2, R3).
     // TC-022-1: and `--module`, `--mem-report` for esp32, esp32s3 plus the
     // commands `modules` and `mem` (emu#022 R1, R3, R4).
+    // TC-025-2: and `--radio`, `--radio-node` for esp32 and esp32s3
+    // (emu#025 R2).
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -126,6 +128,8 @@ fn help_shows_every_command() {
                 \x20                        esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;\n\
                 \x20                        --module or --mem-report <file.json> print the memory report of the firmware\n\
                 \x20                        (mspice_mem component) at the end, --mem-report also writes it as JSON\n\
+                \x20                        esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the\n\
+                \x20                        simulated radio medium ([radio], [[radio.node]], [[radio.ap]])\n\
                 \x20                        esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]\n\
                 \x20                        reports the first erase past <cycles> of a 4 KiB flash sector:\n\
                 \x20                        warning EMU045 (warn, default) or error EMU046 (error, ends the session)\n\
@@ -279,4 +283,23 @@ fn version_json_rejects_closed_stdout() {
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(!stderr.contains("panicked"), "{stderr}");
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn radio_options_are_for_esp32_targets_only() {
+    // emu#025: `--radio` and `--radio-node` add Wi-Fi to esp32 and esp32s3.
+    for args in [
+        &["serve", "--target", "atmega328p", "--radio", "cosim.toml"][..],
+        &["serve", "--target", "scripted", "--radio-node", "esp"][..],
+    ] {
+        let target = args[2];
+        assert_error(
+            args,
+            2,
+            &format!(
+                "error EMU006: '--radio' is for targets esp32 and esp32s3, not '{target}'; \
+                 see 'mspice-emu --help'\n"
+            ),
+        );
+    }
 }

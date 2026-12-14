@@ -354,7 +354,7 @@ impl Host {
             Stage::Begin => {
                 let erase_blocks = self.image_len.div_ceil(BLOCK);
                 let write_size = (erase_blocks * BLOCK) as u64;
-                let blocks = self.compressed.len().div_ceil(BLOCK);
+                let blocks = self.data_blocks();
                 self.report(
                     time,
                     format!(
@@ -364,7 +364,7 @@ impl Host {
                     ),
                 );
                 // Size, blocks, block size, offset, not encrypted.
-                let data = rom::words(&[write_size as u32, blocks as u32, BLOCK as u32, 0, 0]);
+                let data = rom::words(&[write_size as u32, blocks, BLOCK as u32, 0, 0]);
                 let timeout = per_mb(ERASE_PER_MB, write_size);
                 self.send(time, stage, Op::FlashDeflBegin, &data, timeout, out);
             }
@@ -460,8 +460,7 @@ impl Host {
             Stage::Params => Stage::Begin,
             Stage::Begin => Stage::Data(0),
             Stage::Data(seq) => {
-                let blocks = self.compressed.len().div_ceil(BLOCK) as u32;
-                if seq + 1 < blocks {
+                if seq + 1 < self.data_blocks() {
                     Stage::Data(seq + 1)
                 } else {
                     Stage::Md5
@@ -482,6 +481,11 @@ impl Host {
             Stage::Reset | Stage::HardReset => return,
         };
         self.enter(time, next, out);
+    }
+
+    /// `FLASH_DEFL_DATA` blocks of the compressed image.
+    fn data_blocks(&self) -> u32 {
+        self.compressed.len().div_ceil(BLOCK) as u32
     }
 
     fn hard_reset(&mut self, time: u64) {
