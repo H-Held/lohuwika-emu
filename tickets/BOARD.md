@@ -24,6 +24,7 @@ counts.
 | 059 | [`mem`: link map region outside the chip windows hangs](059-mem-map-region-hang/rd.md) | ready | easy | - | dev | none |
 | 060 | [Upload: bytes sent again after a rollback keep 115200 baud](060-upload-resend-baud/rd.md) | ready | easy | - | dev | none |
 | 061 | [Runtime memory report: cut over-long line is read as a report](061-mem-runtime-long-line/rd.md) | ready | easy | - | dev | none |
+| 062 | [ESP32-S3 demo firmware: delivered ELF cannot be started](062-esp32s3-elf-firmware/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
@@ -36,6 +37,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 062: found by LoHuWiKa#058 (2026-12-15): `serve` refuses the ELF that CI and 018 deliver.
 - 047 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 027: radio medium (024) on `dev` since 2026-12-11.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: LoHuWiKa#097 merged 2026-12-11.
