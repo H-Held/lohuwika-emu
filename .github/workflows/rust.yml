@@ -125,7 +125,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: esp32s3-demo-elf
-          path: downloads/examples/esp32s3/esp32s3-demo.elf
+          # demo.bin starts (`serve --firmware`), the ELF is for debugging (emu#062).
+          path: |
+            downloads/examples/esp32s3/esp32s3-demo.elf
+            downloads/examples/esp32s3/demo.bin
           retention-days: 30
           if-no-files-found: error
       - name: STM32 build (Renode, Arm toolchain, examples)
@@ -147,6 +150,22 @@ jobs:
             exit 0
           fi
           cargo test --release --locked -p lohuwika-emu "$@" -- speed_medium speed_slow
+      # LoHuWiKa#058: the example examples/esp32-demo of the simulator with the
+      # real firmware. QEMU and demo.bin are built above. Branch dev, so a
+      # change there shows at the next run here.
+      - name: Check out the simulator (LoHuWiKa dev)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: H-Held/lohuwika
+          ref: dev
+          path: lohuwika
+          persist-credentials: false
+      - name: Test (LoHuWiKa example esp32-demo with firmware)
+        working-directory: lohuwika
+        run: |
+          export LOHUWIKA_EMU="$GITHUB_WORKSPACE/target/release/lohuwika-emu"
+          export LOHUWIKA_EMU_ROOT="$GITHUB_WORKSPACE"
+          cargo test --release --locked -p lohuwika-cli --test esp32_demo -- --ignored --test-threads=1
 
   deny:
     name: Dependencies and licences

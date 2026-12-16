@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 018 (package), 020 (demo), LoHuWiKa#058 (example uses `demo.bin`), studio#011
-- Decision: none
+- Decision: decisions/closed/2026-12-15-062-demo-image-artifact.md (closed: A)
 - Version impact: Z
 
 ## Goal
@@ -47,7 +47,7 @@ cannot run it and does not learn why.
 
 - Loading an ELF directly. The image needs bootloader and partition table,
   which the ELF does not have.
-- CI artifact: `.github/` is protected, needs Henry.
+- CI artifact: done 2026-12-15 (Henry: A), ELF and `demo.bin`.
 
 ## Decisions and assumptions
 
