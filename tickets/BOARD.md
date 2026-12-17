@@ -25,6 +25,8 @@ counts.
 | 060 | [Upload: bytes sent again after a rollback keep 115200 baud](060-upload-resend-baud/rd.md) | ready | easy | - | dev | none |
 | 061 | [Runtime memory report: cut over-long line is read as a report](061-mem-runtime-long-line/rd.md) | ready | easy | - | dev | none |
 | 062 | [ESP32-S3 demo firmware: delivered ELF cannot be started](062-esp32s3-elf-firmware/rd.md) | ready | easy | - | dev | none |
+| 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | ready | expert | - | dev | none |
+| 064 | [ESP32 and ESP32-S3: radio states as `power` messages](064-esp32-radio-power-states/rd.md) | ready | hard | - | dev | none |
 
 ## Releases
 
