@@ -7,7 +7,6 @@ counts.
 |---|---|---|---|---|---|---|
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | ready | medium | none | dev | LoHuWiKa#043 (done, code P0014), emu#007 (done), emu#008 (done) |
-| 012 | Protocol trace: record every message, replay as test | in-progress | medium | dennisclaude1 | dev | none |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
@@ -101,3 +100,4 @@ None. Closed on 2026-12-09:
 - TC-046-1 (emu#046): every GPIO is an input; `every_gpio_is_an_input` no longer ignored, gap tests of 046 removed.
 - TC-020-1 (emu#020): demo `btn` tests run, gap test of 046 removed.
 - TC-062-1 (emu#062): missing ESP32 firmware file: `EMU018` text with the system error.
+- TC-012-1 (emu#012): help names `serve --trace`, `replay`, `trace stats`.

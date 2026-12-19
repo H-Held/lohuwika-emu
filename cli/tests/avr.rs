@@ -1179,3 +1179,7 @@ mod speed_medium {
         assert_eq!(stderr, expected);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[path = "avr/trace.rs"]
+mod trace;

@@ -115,6 +115,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   edges reach `GPIO_IN`/`GPIO_IN1` and GPIO interrupts (rising, falling,
   any edge, low and high level; QEMU patch 0014); ESP32 GPIO34 to GPIO39
   offer `in` only. Example firmware `examples/<chip>/gpio_in`. (Y)
+- Protocol trace: `serve --trace <file>` (`--trace-wall`,
+  `--trace-max-msg-bytes`), `lohuwika-emu replay` and `lohuwika-emu trace
+  stats`; library module `trace`; `EMU030` to `EMU032`, `EMU034`; format in
+  `docs/trace.md`. (Y)
 
 ### Changed
 

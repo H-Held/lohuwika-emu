@@ -8,6 +8,7 @@ use std::io::Write;
 use lohuwika_emu_bridge::module::find_module;
 use lohuwika_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
 use lohuwika_emu_bridge::session::{self, SessionEnd};
+use lohuwika_emu_bridge::trace::{Trace, TraceOptions, TraceWriter, replay};
 use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
 use lohuwika_emu_bridge::{
     EMU_VERSION, Error, FlashEndurance, SimTime, StartOptions, Stop, TARGETS, Target, start,
@@ -36,6 +37,13 @@ Commands:
                          esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]
                          reports the first erase past <cycles> of a 4 KiB flash sector:
                          warning EMU045 (warn, default) or error EMU046 (error, ends the session)
+                         --trace <file> records every message as a JSON line; --trace-wall adds
+                         the real time, --trace-max-msg-bytes <n> cuts longer messages
+  replay <trace> --target <id> [--firmware <file>]
+                         Send the engine messages of a trace again and compare every answer;
+                         the other target options as for serve
+  trace stats <trace> [--json]
+                         Count and bytes per message type, largest messages, time span
   modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory
   mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]
                          Memory use of an ESP-IDF app per region and in its app partition;
@@ -142,6 +150,18 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
         ["modules", "--json"] => modules(true, out),
         ["mem", options @ ..] => mem(options, out),
         ["upload", options @ ..] => upload(options, out),
+        ["replay", options @ ..] => replay_trace(options, out),
+        ["trace", "stats", path] => trace_stats(path, false, out),
+        ["trace", "stats", path, "--json"] | ["trace", "stats", "--json", path] => {
+            trace_stats(path, true, out)
+        }
+        ["trace", "stats"] => Err(CliError::Arguments("missing trace file".to_string())),
+        ["trace", "stats", _, extra, ..] => Err(CliError::Arguments(format!(
+            "unexpected argument '{extra}'"
+        ))),
+        ["trace", ..] => Err(CliError::Arguments(
+            "'trace' needs the command 'stats'".to_string(),
+        )),
         ["demo", "--target", _, extra, ..]
         | ["modules", "--json", extra, ..]
         | [
@@ -155,56 +175,119 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
     }
 }
 
+/// Options of `serve` and `replay` that describe the target.
+#[derive(Default)]
+struct TargetArgs<'a> {
+    target: Option<&'a str>,
+    firmware: Option<&'a str>,
+    design: Option<&'a str>,
+    pins: Option<&'a str>,
+    clock_hz: Option<&'a str>,
+    module: Option<&'a str>,
+    radio: Option<&'a str>,
+    radio_node: Option<&'a str>,
+    endurance: Option<&'a str>,
+    endurance_action: Option<&'a str>,
+}
+
+impl<'a> TargetArgs<'a> {
+    fn slot(&mut self, option: &str) -> Option<&mut Option<&'a str>> {
+        Some(match option {
+            "--target" => &mut self.target,
+            "--firmware" => &mut self.firmware,
+            "--design" => &mut self.design,
+            "--pins" => &mut self.pins,
+            "--clock-hz" => &mut self.clock_hz,
+            "--module" => &mut self.module,
+            "--radio" => &mut self.radio,
+            "--radio-node" => &mut self.radio_node,
+            "--flash-endurance" => &mut self.endurance,
+            "--flash-endurance-action" => &mut self.endurance_action,
+            _ => return None,
+        })
+    }
+
+    fn target(&self) -> Result<&'a str, CliError> {
+        self.target
+            .ok_or_else(|| CliError::Arguments("missing option '--target'".to_string()))
+    }
+
+    /// Start options without the serial port.
+    fn start_options(&self) -> Result<StartOptions, CliError> {
+        let target = self.target()?;
+        let clock_hz = match self.clock_hz {
+            None => None,
+            Some(text) => Some(text.parse::<u64>().map_err(|_| {
+                CliError::Arguments(format!("invalid value '{text}' for '--clock-hz'"))
+            })?),
+        };
+        let module = self.module.map(find_module).transpose()?;
+        let flash_endurance = flash_endurance(target, self.endurance, self.endurance_action)?;
+        if (self.radio.is_some() || self.radio_node.is_some())
+            && !matches!(target, "esp32" | "esp32s3")
+        {
+            return Err(CliError::Arguments(format!(
+                "'--radio' is for targets esp32 and esp32s3, not '{target}'"
+            )));
+        }
+        Ok(StartOptions {
+            module,
+            firmware: self.firmware.map(std::path::PathBuf::from),
+            design: self.design.map(std::path::PathBuf::from),
+            pins: self.pins.map(std::path::PathBuf::from),
+            clock_hz,
+            serial: None,
+            radio: self.radio.map(std::path::PathBuf::from),
+            radio_node: self.radio_node.map(str::to_string),
+            flash_endurance,
+        })
+    }
+}
+
+/// Puts the value after `option` into `slot`; an option given twice is an
+/// error.
+fn set_value<'a>(
+    slot: Option<&mut Option<&'a str>>,
+    option: &str,
+    rest: &mut std::slice::Iter<'_, &'a str>,
+) -> Result<(), CliError> {
+    let slot = slot
+        .filter(|slot| slot.is_none())
+        .ok_or_else(|| CliError::Arguments(format!("unexpected argument '{option}'")))?;
+    let value = rest
+        .next()
+        .ok_or_else(|| CliError::Arguments(format!("missing value for '{option}'")))?;
+    *slot = Some(*value);
+    Ok(())
+}
+
 fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
-    let mut target = None;
+    let mut args = TargetArgs::default();
     let mut listen = None;
     let mut encoding = None;
-    let mut firmware = None;
-    let mut design = None;
-    let mut pins = None;
-    let mut clock_hz = None;
     let mut serial = None;
-    let mut module = None;
     let mut mem_report = None;
-    let mut radio = None;
-    let mut radio_node = None;
-    let mut endurance = None;
-    let mut endurance_action = None;
+    let mut trace = None;
+    let mut trace_max = None;
+    let mut trace_wall = false;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
-            "--module" => &mut module,
-            "--mem-report" => &mut mem_report,
-            "--flash-endurance" => &mut endurance,
-            "--flash-endurance-action" => &mut endurance_action,
-            "--target" => &mut target,
-            "--listen" => &mut listen,
-            "--encoding" => &mut encoding,
-            "--firmware" => &mut firmware,
-            "--design" => &mut design,
-            "--pins" => &mut pins,
-            "--clock-hz" => &mut clock_hz,
-            "--serial" => &mut serial,
-            "--radio" => &mut radio,
-            "--radio-node" => &mut radio_node,
-            other => {
-                return Err(CliError::Arguments(format!(
-                    "unexpected argument '{other}'"
-                )));
+            "--trace-wall" if !trace_wall => {
+                trace_wall = true;
+                continue;
             }
+            "--listen" => Some(&mut listen),
+            "--encoding" => Some(&mut encoding),
+            "--serial" => Some(&mut serial),
+            "--mem-report" => Some(&mut mem_report),
+            "--trace" => Some(&mut trace),
+            "--trace-max-msg-bytes" => Some(&mut trace_max),
+            other => args.slot(other),
         };
-        if slot.is_some() {
-            return Err(CliError::Arguments(format!(
-                "unexpected argument '{option}'"
-            )));
-        }
-        let value = rest
-            .next()
-            .ok_or_else(|| CliError::Arguments(format!("missing value for '{option}'")))?;
-        *slot = Some(*value);
+        set_value(slot, option, &mut rest)?;
     }
-    let target =
-        target.ok_or_else(|| CliError::Arguments("missing option '--target'".to_string()))?;
+    let target = args.target()?;
     let encoding = match encoding {
         None => Encoding::Cbor,
         Some(text) => Encoding::parse(text).ok_or_else(|| {
@@ -213,42 +296,27 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     };
     let address = listen.unwrap_or("tcp:127.0.0.1:0");
     let spec = ListenSpec::parse(address).map_err(CliError::Listen)?;
-    let clock_hz = match clock_hz {
-        None => None,
-        Some(text) => Some(text.parse::<u64>().map_err(|_| {
-            CliError::Arguments(format!("invalid value '{text}' for '--clock-hz'"))
-        })?),
-    };
-    let module = module.map(find_module).transpose()?;
-    let flash_endurance = flash_endurance(target, endurance, endurance_action)?;
-    let serial = match serial {
+    let trace_options = trace_options(trace, trace_wall, trace_max)?;
+    let mut options = args.start_options()?;
+    options.serial = match serial {
         None => None,
         Some(address) => Some(serial_port(address, target, out)?),
     };
-    if (radio.is_some() || radio_node.is_some()) && !matches!(target, "esp32" | "esp32s3") {
-        return Err(CliError::Arguments(format!(
-            "'--radio' is for targets esp32 and esp32s3, not '{target}'"
-        )));
-    }
-    let options = StartOptions {
-        module,
-        firmware: firmware.map(std::path::PathBuf::from),
-        design: design.map(std::path::PathBuf::from),
-        pins: pins.map(std::path::PathBuf::from),
-        clock_hz,
-        serial,
-        radio: radio.map(std::path::PathBuf::from),
-        radio_node: radio_node.map(str::to_string),
-        flash_endurance,
-    };
     let mut endpoint = Endpoint::for_target_with(target, &options)?;
+    if let Some(path) = trace {
+        // Before the client can connect: no session without its trace.
+        endpoint.set_trace(TraceWriter::create(
+            std::path::Path::new(path),
+            trace_options,
+        )?);
+    }
     let listener = Listener::bind(&spec)
         .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
     writeln!(out, "listening on {}", listener.spec())?;
     out.flush()?;
     let end = session::serve(&listener, encoding, &mut endpoint)
         .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
-    if module.is_some() || mem_report.is_some() {
+    if options.module.is_some() || mem_report.is_some() {
         run_report(&endpoint, mem_report, out)?;
     }
     match end {
@@ -262,6 +330,74 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         SessionEnd::Lost => Err(CliError::Bridge(Error::ConnectionLost)),
         SessionEnd::Adapter(error) => Err(CliError::Bridge(error)),
     }
+}
+
+/// `--trace-wall` and `--trace-max-msg-bytes <n>` of `serve` (emu#012).
+fn trace_options(
+    path: Option<&str>,
+    wall: bool,
+    max: Option<&str>,
+) -> Result<TraceOptions, CliError> {
+    if path.is_none() && (wall || max.is_some()) {
+        let option = if wall {
+            "--trace-wall"
+        } else {
+            "--trace-max-msg-bytes"
+        };
+        return Err(CliError::Arguments(format!(
+            "'{option}' needs '--trace <file>'"
+        )));
+    }
+    let max_msg_bytes = match max {
+        None => 0,
+        Some(text) => text.parse().map_err(|_| {
+            CliError::Arguments(format!(
+                "invalid value '{text}' for '--trace-max-msg-bytes'"
+            ))
+        })?,
+    };
+    Ok(TraceOptions {
+        wall,
+        max_msg_bytes,
+    })
+}
+
+/// `lohuwika-emu replay` (emu#012 R4).
+fn replay_trace(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
+    let mut args = TargetArgs::default();
+    let mut path = None;
+    let mut rest = options.iter();
+    while let Some(option) = rest.next() {
+        if !option.starts_with("--") && path.is_none() {
+            path = Some(*option);
+            continue;
+        }
+        set_value(args.slot(option), option, &mut rest)?;
+    }
+    let path = path.ok_or_else(|| CliError::Arguments("missing trace file".to_string()))?;
+    let target = args.target()?;
+    let options = args.start_options()?;
+    // Checked before the emulator starts.
+    let trace = Trace::read(std::path::Path::new(path))?;
+    trace.check_replay(target)?;
+    let mut endpoint = Endpoint::for_target_with(target, &options)?;
+    let result = replay(&trace, &mut endpoint)?;
+    writeln!(out, "replay ok: {} messages", result.messages)?;
+    if let Some(note) = result.note {
+        writeln!(out, "note: {note}")?;
+    }
+    Ok(())
+}
+
+/// `lohuwika-emu trace stats` (emu#012 R5).
+fn trace_stats(path: &str, json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let stats = Trace::read(std::path::Path::new(path))?.stats();
+    if json {
+        writeln!(out, "{}", stats.json())?;
+    } else {
+        out.write_all(stats.text().as_bytes())?;
+    }
+    Ok(())
 }
 
 /// Runtime memory report at the end of `serve` (emu#022 R4): text on
