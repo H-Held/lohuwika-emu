@@ -433,3 +433,49 @@ fn quit_while_bytes_wait_at_a_reset_ends_the_emulator() {
     );
     assert_eq!(code, Some(0));
 }
+
+#[test]
+fn waiting_bytes_leave_the_fifo_at_the_line_rate() {
+    // emu#052: three bytes at 1000 ps. `fifo <ps> <waiting> <busy>`: one byte
+    // is on the line, the others wait; each start and the end of the last
+    // frame tell the model.
+    let host = host_with(1, "fifo", &["FIXTURE_FIFO=3"]);
+    let (lines, code) = run(&host, "run 9000\nrun 9000\nrun 9000\nrun 9000\nquit\n");
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "uart 1000 0 100 8N1 65",
+            "stopped 1000 event",
+            "fifo 1000 0 1",
+            "fifo 1000 2 1",
+            "uart 2000 0 100 8N1 65",
+            "stopped 2000 event",
+            "fifo 2000 1 1",
+            "uart 3000 0 100 8N1 65",
+            "stopped 3000 event",
+            "fifo 3000 0 1",
+            "fifo 4000 0 0",
+            "stopped 9000 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn firmware_that_ignores_the_full_fifo_is_emu015() {
+    // Negative (emu#052): 1024 bytes may wait, the next one ends the
+    // session. One byte is on the line, so 1025 fit.
+    for (bytes, last) in [
+        ("FIXTURE_FIFO=1025", "fifo 1000 1024 1"),
+        (
+            "FIXTURE_FIFO=1026",
+            "error EMU015 UART0: more than 1024 bytes wait for the line",
+        ),
+    ] {
+        let host = host_with(1, "fifo-full", &[bytes]);
+        let (lines, _) = run(&host, "run 9000\nrun 1500\nquit\n");
+        assert_eq!(lines[3], "fifo 1000 0 1", "{bytes}");
+        assert_eq!(lines[4], last, "{bytes}");
+    }
+}

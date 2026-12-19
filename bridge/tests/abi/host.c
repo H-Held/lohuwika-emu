@@ -111,6 +111,16 @@ static void fixture_uart(unsigned step)
 }
 #endif
 
+#ifdef FIXTURE_FIFO
+static void fixture_moved(void *opaque)
+{
+	(void)opaque;
+	printf("fifo %llu %u %d\n", (unsigned long long)now,
+	       lohuwika_emu_uart_tx_waiting(&fixture, 0), lohuwika_emu_uart_tx_busy(&fixture, 0));
+	fflush(stdout);
+}
+#endif
+
 static void host_quit(void *ctx, int status)
 {
 	(void)ctx;
@@ -141,6 +151,9 @@ int main(void)
 	lohuwika_emu_uart_rx_handler(&fixture, 1, fixture_rx, (void *)&uart1);
 	lohuwika_emu_uart_route(&fixture, 1, (1ull << 3) | (1ull << 46), 46);
 #endif
+#ifdef FIXTURE_FIFO
+	lohuwika_emu_uart_tx_handler(&fixture, 0, fixture_moved, NULL);
+#endif
 	lohuwika_emu_core_start();
 	for (;;) {
 		uint64_t edge = now - now % 1000 + 1000;
@@ -150,7 +163,15 @@ int main(void)
 			lohuwika_emu_core_timer();
 		} else {
 			now = edge;
-#if defined(FIXTURE_RESET)
+#if defined(FIXTURE_FIFO)
+			/* emu#052: at 1000 ps FIXTURE_FIFO bytes of 1000 ps each. */
+			(void)level;
+			if (now == 1000) {
+				for (int i = 0; i < FIXTURE_FIFO; i++)
+					lohuwika_emu_uart_tx(&fixture, 0, 'A', 100, "8N1");
+				fixture_moved(NULL);
+			}
+#elif defined(FIXTURE_RESET)
 			/* emu#054: at 1000 ps FIXTURE_RESET bytes ('A', 'B', ...; 1000 ps
 			 * each), then the guest resets the chip. */
 			(void)level;
