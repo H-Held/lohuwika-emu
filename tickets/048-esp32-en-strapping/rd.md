@@ -1,10 +1,10 @@
 # 048 - ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (as emu#023 for ESP32-S3)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/048-esp32-en-strapping
 - Merge into: dev
