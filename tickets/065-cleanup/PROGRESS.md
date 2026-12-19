@@ -18,7 +18,7 @@ Read the rest of `wifi/world.rs`, `wifi/msg.rs`, `radio/config.rs`, `rtl.rs`,
 
 | # | File | Kind | Finding | Result |
 |---|---|---|---|---|
-| F1 | `bridge/src/qemu.rs` | dead code | `Chip::strapping` is never read since 046, only kept with `allow(dead_code)` | open |
+| F1 | `bridge/src/qemu.rs` | other | `Chip::strapping` is only read by tests (`allow(dead_code)` outside tests) | kept: `qemu_reference.rs` checks the chip data against the reference with it |
 | F2 | `bridge/src/qemu.rs`, `upload/md5.rs`, `wifi/world.rs` | duplication | three times bytes to lower case hex | open |
 | F3 | `bridge/src/wifi/net.rs` | bug? | after a retransmission timeout `snd_nxt` goes back; a late ACK of data sent before then lies past `in_flight` and is ignored. Not reproduced | to check |
 | F4 | `bridge/src/wifi/net.rs` | bug? | a TCP flow whose firmware side went away has no limit: repeated and polled until the end of the run. Not reproduced | to check |
