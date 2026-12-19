@@ -5,7 +5,8 @@ Updated: 2026-12-19 16:10 UTC
 ## State
 
 QEMU patch `0016`, tests and docs done. Sector erase 45.1 ms (ESP32), 45.2 ms
-(S3). Full run pending.
+(S3). First full run:
+568 passed, 1 failed (upload cut at a fixed time, TC-051-2). Second run pending.
 
 ## Next step
 
@@ -26,7 +27,7 @@ Full run, `SUMMARY.md`, merge.
 
 ## Test changes
 
-- TC-051-1: see `docs/TEST_CHANGES.md`.
+- TC-051-1, TC-051-2, TC-051-3: see `docs/TEST_CHANGES.md`.
 
 ## Open problems
 
