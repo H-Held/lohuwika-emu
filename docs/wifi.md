@@ -94,6 +94,12 @@ Disconnect reasons (`wifi_err_reason_t`):
   change RSSI, retries and throughput.
 - Scan: every channel 1 to 13 (or the one given) for the dwell time
   (`scan_time.active.max`, default 120 ms); results sorted by RSSI.
+- Station plus own access point (`WIFI_MODE_APSTA`): one radio, so the own
+  access point moves to the channel of the network the station joins, as in
+  ESP-IDF ("Home Channel"). With connected clients it first announces the
+  change in 3 beacons (about 0.3 s, the join waits), emulated stations follow
+  without a disconnect. It stays on that channel when the join fails or the
+  link ends; `esp_wifi_start` sets the configured channel again.
 - No real cryptography: the handshake shows right or wrong passphrase,
   data frames are not encrypted.
 - Time: the bridge stops QEMU at every time the radio needs (frame ends,

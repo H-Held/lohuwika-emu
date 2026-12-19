@@ -131,6 +131,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Wi-Fi: the station joins a network on another channel than the own access
+  point (before: always reason 2); the access point and its clients move to
+  the new channel. A direct change between networks on two channels works too
+  (emu#066). (Z)
 - Wi-Fi NAT: a TCP connection whose firmware side is silent ends after 30 s
   instead of being repeated until the end of the run (emu#067). (Z)
 - `serve --serial`: upload bytes given to the chip again after an early stop
