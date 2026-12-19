@@ -1,10 +1,10 @@
 # 049 - `serve --module`: refuse the pins the module uses for flash and PSRAM
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (pin caps depend on the module)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/049-module-reserved-pins
 - Merge into: dev

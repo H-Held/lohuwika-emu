@@ -54,3 +54,4 @@
 | 012 | Protocol trace: record every message, replay as test | done | 2026-12-19 | dev | [012](012-protocol-trace/SUMMARY.md) |
 | 010 | Emulator errors as `bye` with the new draft code | done | 2026-12-19 | dev | [010](010-emulator-error-bye/SUMMARY.md) |
 | 069 | Cleanup after 067 to 010 (5 tickets since 065) | done | 2026-12-19 | dev | [069](069-cleanup/SUMMARY.md) |
+| 049 | `serve --module`: refuse the pins the module uses for flash and PSRAM | done | 2026-12-19 | dev | [049](049-module-reserved-pins/SUMMARY.md) |
