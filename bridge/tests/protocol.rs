@@ -148,6 +148,11 @@ const EXAMPLES: &[(Role, &str)] = &[
         P,
         r#"{"type":"bye","reason":"error","code":"P0013","text":"only one client at a time"}"#,
     ),
+    // 11.7
+    (
+        P,
+        r#"{"type":"bye","reason":"error","code":"P0014","text":"endpoint error: EMU012: ADC channel 0 has no mapped node"}"#,
+    ),
     // `bye` `done` (9.13 has no example; table only).
     (E, r#"{"type":"bye","reason":"done"}"#),
 ];
@@ -392,7 +397,34 @@ fn decode_rejects_with_exact_text() {
         (
             E,
             r#"{"type":"bye","reason":"error","code":"E0001","text":"x"}"#,
-            "P0010: invalid value for 'code' in 'bye': must be a code P0001 to P0013",
+            // TC-010-2: `P0014` is a code too (emu#010).
+            "P0010: invalid value for 'code' in 'bye': must be a code P0001 to P0014",
+        ),
+        // 9.13: `P0014` only from the endpoint, with its text form.
+        (
+            E,
+            r#"{"type":"bye","reason":"error","code":"P0014","text":"x"}"#,
+            "P0010: invalid value for 'code' in 'bye': P0014 is sent only by the endpoint",
+        ),
+        (
+            P,
+            r#"{"type":"bye","reason":"error","code":"P0014","text":"endpoint error: EMU012"}"#,
+            "P0010: invalid value for 'text' in 'bye': must match 'endpoint error: <endpoint code>: <message>'",
+        ),
+        (
+            P,
+            r#"{"type":"bye","reason":"error","code":"P0014","text":"endpoint error: EMU 012: x"}"#,
+            "P0010: invalid value for 'text' in 'bye': must match 'endpoint error: <endpoint code>: <message>'",
+        ),
+        (
+            P,
+            r#"{"type":"bye","reason":"error","code":"P0014","text":"endpoint error: EMU012: "}"#,
+            "P0010: invalid value for 'text' in 'bye': must match 'endpoint error: <endpoint code>: <message>'",
+        ),
+        (
+            P,
+            r#"{"type":"bye","reason":"error","code":"P0014"}"#,
+            "P0004: malformed frame: missing field 'text' in 'bye'",
         ),
         (
             E,
