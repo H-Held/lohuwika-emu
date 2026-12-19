@@ -26,7 +26,7 @@ not stop a run.
 | `atmega328p` | simavr | `active`, `idle`, `adc_noise_reduction`, `power_down`, `power_save`, `standby`, `extended_standby` (reserved SM values: `sleep_4`, `sleep_5`) | 16000000 on `active` | `SLEEP` with SMCR.SM |
 | `stm32f4` | Renode | `run`, `sleep`, `stop`, `standby` | HCLK from RCC on `run`; missing for HSE | `WFI`, SCR.SLEEPDEEP, PWR_CR.PDDS |
 | `stm32g0` | Renode | `run`, `sleep`, `stop` (`detail` `stop0`/`stop1`), `standby`, `shutdown` | HCLK from RCC on `run`; missing for HSE | `WFI`, SCR.SLEEPDEEP, PWR_CR1.LPMS |
-| `esp32s3` | QEMU | `active`, `idle` | CPU clock from SYSTEM_SYSCLK_CONF / CPU_PER_CONF on `active` | `WAITI` of core 0 |
+| `esp32s3` | QEMU | `active`, `idle`, `light_sleep`, `deep_sleep` | CPU clock from SYSTEM_SYSCLK_CONF / CPU_PER_CONF on `active` | `WAITI` of core 0; RTC_CNTL `SLEEP_EN` (below) |
 | `esp32` | QEMU | `active`, `idle` | missing (no clock model) | `WAITI` of core 0 |
 | `scripted` | script | any | script | `power` statements |
 | `rtl_verilator` | - | no `power` (no CPU) | - | - |
@@ -49,6 +49,25 @@ endpoint. No `clock_hz`, no `detail`.
   ESP-IDF default (`WIFI_PS_MIN_MODEM`) switches its receiver off there and
   needs less current.
 
+## Light and deep sleep (`esp32s3`)
+
+emu#063. Real firmware: `esp_light_sleep_start`, `esp_deep_sleep_start`.
+
+- `light_sleep` / `deep_sleep` at the write of `SLEEP_EN`. `active` when the
+  CPU runs again: wake-up condition plus the wait for the clocks
+  (`XTL_BUF_WAIT`, `CK8M_WAIT`, 4 cycles of the 136 kHz slow clock). ESP-IDF
+  wakes up earlier by that time.
+- Wake-up sources: timer, GPIO level (light sleep only), EXT1. No other source
+  wakes the chip (EXT0, UART, touch, ULP, Wi-Fi, USB): it sleeps until the end
+  of the run or `EN` low, without an error.
+- A source that is active already at the start rejects the sleep, as on the
+  chip (`ESP_ERR_SLEEP_REJECT`), no `power` message.
+- Light sleep: cores, system timer and timer groups stand still. LEDC and bytes
+  already on the way out of a UART go on (the chip stops them).
+- Deep sleep: outputs are reported low, internal SRAM is lost, RTC memory and
+  RTC time are kept. At the wake-up the chip boots again with reset cause 5.
+  Pin hold (`gpio_hold_en`) is not modelled.
+
 ## Limits
 
 - Timing does not change with the state or the clock: the emulators keep
@@ -60,9 +79,9 @@ endpoint. No `clock_hz`, no `detail`.
   the firmware. Renode calls the WFI hook at the next time quantum
   (100 us): the time of the WFI is computed from the executed instructions;
   inputs that wake the CPU in the rest of that quantum act at its end.
-- QEMU: Espressif QEMU models no light or deep sleep (RTC_CNTL): firmware
-  calling `esp_light_sleep_start` or `esp_deep_sleep_start` hangs or does
-  not sleep. Only core 0 (PRO CPU) is reported. The ESP32-S3 clock registers
+- QEMU, `esp32`: no light or deep sleep (RTC_CNTL): firmware calling
+  `esp_light_sleep_start` or `esp_deep_sleep_start` hangs or does not sleep.
+- QEMU: only core 0 (PRO CPU) is reported. The ESP32-S3 clock registers
   keep reading their reset values; the clock is taken from the writes.
 - Radio: Wi-Fi only, no Bluetooth LE (emu#027); transmit power is not
   reported.

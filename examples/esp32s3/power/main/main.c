@@ -6,8 +6,7 @@
 // and the idle task waits. Prints the esp_timer times (us) taken right
 // before the WAITI (`S`), after the wake-up and its interrupt (`W`) and
 // after the clock change (`C`) on UART0, so a test can compare them with
-// the `power` messages of lohuwika-emu. Espressif QEMU models no light or
-// deep sleep (RTC_CNTL), so the example does not use them.
+// the `power` messages of lohuwika-emu. Light and deep sleep: example sleep.
 
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
