@@ -131,6 +131,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   reboot, `esp_restart`, watchdog), UART text that still waits for the line is
   sent before the session ends with `EMU010`. Run
   `sh scripts/build-qemu.sh` again (patch `0017`, emu#054). (Y)
+- Targets `esp32`, `esp32s3`: the UART TX FIFO (128 bytes) empties at the
+  line rate. `printf` waits for room as on the chip, output of an ISR mixes
+  in, long output no longer ends the session with `EMU015`; firmware with the
+  ESP-IDF log level INFO boots. A start with much output takes longer. Run
+  `sh scripts/build-qemu.sh` again (patch `0019`, emu#052). (Y)
+- `upload`: 50 ms pause after a failed `SYNC` attempt, as esptool. Without it
+  every attempt could miss the 2 ms in which the ROM listens to UART0
+  (`EMU051`, emu#052). (Z)
 
 ### Changed
 

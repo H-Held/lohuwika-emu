@@ -93,6 +93,10 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     than status read and reset are ignored meanwhile.
   - `0017`: a guest reset ends QEMU (`-no-reboot`) only after the UART bytes
     that wait for the line are out (emu#054, `lohuwika_emu_core_reset`).
+  - `0019`: the UART TX FIFO empties at the line rate (emu#052):
+    `TXFIFO_CNT`, the transmitter state (`ST_UTX_OUT`) and the interrupts
+    `TXFIFO_EMPTY` and `TX_DONE` follow the bytes that wait in the bridge.
+    Number 0018 belongs to emu#053.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`

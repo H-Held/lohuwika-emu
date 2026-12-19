@@ -1,17 +1,18 @@
 # 052 - Progress
 
-Updated: 2026-12-19 17:15 UTC
+Updated: 2026-12-19 17:45 UTC
 
 ## State
 
-Core (`lohuwika_emu_uart_tx_waiting`, `_tx_busy`, `_tx_handler`), QEMU patch
-`0019` and core tests written. The core was checked with the C test host
-alone. QEMU with the patch is not built yet.
+Done: core, QEMU patch `0019`, upload pause, tests, docs. R1: the four `gap_*`
+tests pass. Merge waits for Henry's answer:
+`decisions/open/2026-12-19-053-power-trace-golden.md` (on `dev`).
 
 ## Next step
 
-Build QEMU, run the four `gap_*` tests of R1 without `#[ignore]`, then all
-ESP32 tests. Expect changed boot times: the ROM banner waits for the line.
+After answer A: merge 053 first, then new times in
+`cli/tests/traces/esp32s3_power.power` (own commit, `Test-Change: TC-052-4`),
+full run, `SUMMARY.md`, merge.
 
 ## Decisions and assumptions
 
@@ -19,13 +20,26 @@ ESP32 tests. Expect changed boot times: the ROM banner waits for the line.
   its fill level (at most 128). Without the bridge nothing changes.
 - 2026-12-19: firmware that writes into a full FIFO: 1024 bytes are kept, then
   `EMU015` as before. The chip would lose bytes.
+- 2026-12-19: `upload` pauses 50 ms after a failed SYNC (esptool
+  `_connect_attempt`). The ROM listens to UART0 and UART1 in turn, 2 ms each;
+  our attempts came every 104.0 ms = 26 cycles, so all met the same phase. It
+  worked before only by the phase of the first attempt.
+
+## Rejected
+
+- A change of the UART model for the failed SYNC: the ROM code itself drops
+  the first bytes of a frame that starts before the switch to UART0.
 
 ## Test changes
 
-None yet. Expected: the negative tests that state `EMU015` for `flood 3000`
-and for the boot log.
+- TC-052-1, TC-052-2, TC-052-3: see `docs/TEST_CHANGES.md`.
+
+## Tests
+
+- Without patch `0019` the eight tests of TC-052-1 and TC-052-2 fail.
+- `sync_gets_through_at_every_phase_of_the_rom_listening_cycle` fails without
+  the pause.
 
 ## Open problems
 
-- The recorded power trace of the ESP32-S3 may change its times again (053
-  waits for Henry's answer on that file).
+- `power_states_of_waiti_and_clock` fails until the decision: golden times.
