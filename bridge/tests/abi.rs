@@ -380,3 +380,56 @@ fn bad_endurance_line_is_emu015() {
         assert_eq!(code, Some(1), "{line}");
     }
 }
+
+#[test]
+fn bytes_that_wait_at_a_reset_still_go_out() {
+    // emu#054: three bytes, the guest resets at 1000 ps. B and C leave at
+    // their times, over a horizon; the input at 1500 ps reaches nobody.
+    let host = host_with(1, "reset", &["FIXTURE_RESET=3", "FIXTURE_INPUT"]);
+    let (lines, code) = run(
+        &host,
+        "run 2500\ninput 1500 EN 0\nrun 2500\nrun 2500\nrun 5000\nrun 5000\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "in 0 START 1",
+            "uart 1000 0 100 8N1 65",
+            "stopped 1000 event",
+            "uart 2000 0 100 8N1 66",
+            "stopped 2000 event",
+            "stopped 2500 horizon",
+            "uart 3000 0 100 8N1 67",
+            "stopped 3000 event",
+            "reset",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn reset_without_waiting_bytes_ends_at_once() {
+    // Negative (emu#054): no line, no stop, no wait for another run.
+    let host = host_with(1, "reset-none", &["FIXTURE_RESET=0"]);
+    let (lines, code) = run(&host, "run 2500\n");
+    assert_eq!(lines, ["ready", "reset"]);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn quit_while_bytes_wait_at_a_reset_ends_the_emulator() {
+    // Negative (emu#054): a session that ends meanwhile does not hang.
+    let host = host_with(1, "reset-quit", &["FIXTURE_RESET=3"]);
+    let (lines, code) = run(&host, "run 2500\nrun 1500\nquit\n");
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "uart 1000 0 100 8N1 65",
+            "stopped 1000 event",
+            "stopped 1500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}

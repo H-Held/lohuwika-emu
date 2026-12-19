@@ -70,4 +70,10 @@ void lohuwika_emu_core_start(void);
 /* The timer of the host fired. */
 void lohuwika_emu_core_timer(void);
 
+/* The guest reset the chip and the emulator is about to end (emu#054): sends
+ * the UART bytes that still wait for the line at their times, over as many
+ * runs as needed. The cores do not run meanwhile, pending inputs are not
+ * delivered. Returns when no byte waits. */
+void lohuwika_emu_core_reset(void);
+
 #endif

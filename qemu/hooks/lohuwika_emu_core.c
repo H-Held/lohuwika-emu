@@ -132,6 +132,16 @@ static void fail(const char *format, ...)
 	host.quit(host.ctx, 1);
 }
 
+/* emu#054: time reached while the waiting bytes go out after a reset; the
+ * clock of the host stands still then. */
+static uint64_t reset_ps;
+
+static uint64_t now_ps(void)
+{
+	uint64_t now = host.now_ps(host.ctx);
+	return now > reset_ps ? now : reset_ps;
+}
+
 static uint64_t next_wakeup(void)
 {
 	uint64_t next = horizon;
@@ -233,7 +243,7 @@ static void wait_for_run(void)
 		unsigned uart, byte, pin, level;
 		char name[16];
 		if (sscanf(line, "run %" SCNu64, &ps) == 1) {
-			uint64_t now = host.now_ps(host.ctx);
+			uint64_t now = now_ps();
 			if (ps <= now) {
 				say("stopped %" PRIu64 " horizon", now);
 				continue;
@@ -309,6 +319,33 @@ static void stop_event(uint64_t time)
 	wait_for_run();
 }
 
+/* Reports the first waiting byte of <uart> and stops there. */
+static void send_first(unsigned uart)
+{
+	struct tx tx = tx_queue[uart][0];
+	memmove(&tx_queue[uart][0], &tx_queue[uart][1],
+		--tx_count[uart] * sizeof tx_queue[uart][0]);
+	if (!routed[uart]) {
+		say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, uart, tx.bit_ps,
+		    tx.format, tx.byte);
+	} else if (route_tx[uart]) {
+		/* emu#040: the pins of the route at the start bit. */
+		char pins[200] = "";
+		size_t used = 0;
+		for (unsigned pin = 0; pin < 64; pin++) {
+			if ((route_tx[uart] >> pin) & 1)
+				used += (size_t)snprintf(pins + used, sizeof pins - used,
+							 used ? ",%u" : "%u", pin);
+		}
+		say("uart %" PRIu64 " %u %" PRIu64 " %s %u %s", tx.start, uart, tx.bit_ps,
+		    tx.format, tx.byte, pins);
+	} else {
+		/* Routed to no pin: the byte leaves the chip nowhere. */
+		return;
+	}
+	stop_event(tx.start);
+}
+
 void lohuwika_emu_core_init(const struct lohuwika_emu_host *h)
 {
 	host = *h;
@@ -334,28 +371,7 @@ void lohuwika_emu_core_timer(void)
 				first = uart;
 		}
 		if (first < UARTS) {
-			struct tx tx = tx_queue[first][0];
-			memmove(&tx_queue[first][0], &tx_queue[first][1],
-				--tx_count[first] * sizeof tx_queue[first][0]);
-			if (!routed[first]) {
-				say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, first, tx.bit_ps,
-				    tx.format, tx.byte);
-			} else if (route_tx[first]) {
-				/* emu#040: the pins of the route at the start bit. */
-				char pins[200] = "";
-				size_t used = 0;
-				for (unsigned pin = 0; pin < 64; pin++) {
-					if ((route_tx[first] >> pin) & 1)
-						used += (size_t)snprintf(pins + used, sizeof pins - used,
-									 used ? ",%u" : "%u", pin);
-				}
-				say("uart %" PRIu64 " %u %" PRIu64 " %s %u %s", tx.start, first, tx.bit_ps,
-				    tx.format, tx.byte, pins);
-			} else {
-				/* Routed to no pin: the byte leaves the chip nowhere. */
-				continue;
-			}
-			stop_event(tx.start);
+			send_first(first);
 			continue;
 		}
 		/* Pin inputs before UART bytes of the same time. */
@@ -401,6 +417,33 @@ void lohuwika_emu_core_timer(void)
 		break;
 	}
 	rearm();
+}
+
+void lohuwika_emu_core_reset(void)
+{
+	if (!active)
+		return;
+	for (;;) {
+		unsigned first = UARTS;
+		for (unsigned uart = 0; uart < UARTS; uart++) {
+			if (tx_count[uart] && (first == UARTS ||
+					       tx_queue[uart][0].start < tx_queue[first][0].start))
+				first = uart;
+		}
+		if (first == UARTS)
+			return;
+		uint64_t start = tx_queue[first][0].start;
+		if (start > horizon) {
+			reset_ps = horizon;
+			say("stopped %" PRIu64 " horizon", horizon);
+			horizon = LOHUWIKA_EMU_NEVER;
+			wait_for_run();
+			continue;
+		}
+		if (start > reset_ps)
+			reset_ps = start;
+		send_first(first);
+	}
 }
 
 /* ------------------------------------------------------------ lohuwika_emu.h */

@@ -150,7 +150,16 @@ int main(void)
 			lohuwika_emu_core_timer();
 		} else {
 			now = edge;
-#if defined(FIXTURE_UART)
+#if defined(FIXTURE_RESET)
+			/* emu#054: at 1000 ps FIXTURE_RESET bytes ('A', 'B', ...; 1000 ps
+			 * each), then the guest resets the chip. */
+			(void)level;
+			for (int i = 0; i < FIXTURE_RESET; i++)
+				lohuwika_emu_uart_tx(&fixture, 0, (uint8_t)('A' + i), 100, "8N1");
+			lohuwika_emu_core_reset();
+			host_write_line(NULL, "reset");
+			host_quit(NULL, 0);
+#elif defined(FIXTURE_UART)
 			(void)level;
 			fixture_uart((unsigned)(now / 1000));
 #elif defined(FIXTURE_FLASH)
