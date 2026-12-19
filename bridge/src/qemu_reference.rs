@@ -17,6 +17,7 @@
 use std::collections::BTreeSet;
 
 use super::{Chip, ESP32, ESP32S3, pin_caps, uart_receiver};
+use crate::PinCaps;
 use crate::module::{PsramMode, modules};
 
 /// Reference data of one chip. Pin numbers are GPIO numbers.
@@ -447,21 +448,24 @@ fn module_reserved_pins_per_variant() {
 }
 
 #[test]
-#[ignore = "gap emu#049: serve --module still offers the flash and PSRAM pins as outputs"]
 fn module_refuses_its_flash_and_psram_pins() {
-    // The pin list does not depend on the module today (Chip is static).
+    // TC-049-1: was ignored as a gap, with the caps of the chip alone.
     for m in modules() {
         let r = if m.chip == "esp32" {
             &ESP32_REF
         } else {
             &ESP32S3_REF
         };
-        for gpio in module_reserved(r, m.psram_mode) {
-            assert!(
-                !pin_caps(r.chip, None, &name(gpio)).output,
-                "{} GPIO{gpio} belongs to the module",
-                m.name
-            );
+        let taken = module_reserved(r, m.psram_mode);
+        for gpio in r.gpios {
+            let pin = name(*gpio);
+            let caps = pin_caps(r.chip, Some(m), &pin);
+            if taken.contains(gpio) {
+                assert_eq!(caps, PinCaps::default(), "{} {pin} is taken", m.name);
+            } else {
+                // Every other pin as on the bare chip.
+                assert_eq!(caps, pin_caps(r.chip, None, &pin), "{} {pin}", m.name);
+            }
         }
     }
 }
