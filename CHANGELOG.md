@@ -139,6 +139,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   voltage of the engine. Needs a new QEMU build (`scripts/build-qemu.sh`).
   Firmware that converts a pin without a mapped node ends with `EMU012`
   (before: it hung). See `docs/adc.md`. (Y)
+- Targets `esp32` and `esp32s3`: ADC with DMA (`adc_continuous`); `esp32s3`:
+  calibration values in the eFuses when a pin is mapped as `adc`; `esp32`: ADC2
+  returns `ESP_ERR_TIMEOUT` while Wi-Fi runs (emu#075). Needs a new QEMU build
+  (`scripts/build-qemu.sh`). See `docs/adc.md`. (Y)
 
 ### Changed
 

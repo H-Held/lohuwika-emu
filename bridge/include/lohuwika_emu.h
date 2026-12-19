@@ -144,6 +144,10 @@ void lohuwika_emu_power(const struct lohuwika_emu_model *model, const char *doma
 int lohuwika_emu_sample(const struct lohuwika_emu_model *model, unsigned pin, unsigned unit,
 		      unsigned channel, int64_t *microvolts);
 
+/* Pins mapped as `adc` (emu#075), bit n: GPIO n. Known from the first run on
+ * (time 0); 0 without a bridge. Added to ABI 1 without a new number. */
+uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model);
+
 /* Fatal error of a model: "error <code> <text>" to lohuwika-emu, the
  * emulator exits 1. Does not return when the bridge is active. */
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text);

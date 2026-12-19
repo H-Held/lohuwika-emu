@@ -20,7 +20,8 @@
  * to no pin and sends 'D'. Received bytes print as "rx <now> <uart> <byte>".
  *
  * With FIXTURE_ADC (emu#047) it converts GPIO4 (ADC2 channel 0) every 1000 ps
- * and prints "adc <now> <microvolts>".
+ * and prints "adc <now> <microvolts>". With FIXTURE_ADC_PINS (emu#075) it
+ * prints "pins <now> <mask>" instead.
  */
 #include "lohuwika_emu.h"
 #include "lohuwika_emu_core.h"
@@ -171,6 +172,11 @@ int main(void)
 			if (lohuwika_emu_sample(&fixture, 4, 2, 0, &uv) != 0)
 				return 5;
 			printf("adc %llu %lld\n", (unsigned long long)now, (long long)uv);
+			fflush(stdout);
+#elif defined(FIXTURE_ADC_PINS)
+			(void)level;
+			printf("pins %llu %llx\n", (unsigned long long)now,
+			       (unsigned long long)lohuwika_emu_adc_pins(&fixture));
 			fflush(stdout);
 #elif defined(FIXTURE_FLASH)
 			/* emu#050: one erase of sector 0x000000 per 1000 ps; at 3000 ps
