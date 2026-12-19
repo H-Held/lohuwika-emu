@@ -9,7 +9,7 @@
 //!
 //! Two kinds of test:
 //! - positive and negative checks that pass today: pin set, outputs, UART
-//!   pins, strapping (ESP32-S3), module table;
+//!   pins, strapping, module table;
 //! - gap tests, `#[ignore = "gap emu#NNN: ..."]`: the real chip has the
 //!   function, the target does not offer it yet. Each names its bug ticket.
 //!   Run them with `cargo test -- --ignored`; they fail until fixed.
@@ -404,18 +404,11 @@ fn gap_047_no_pin_offers_adc_today() {
 }
 
 #[test]
-#[ignore = "gap emu#048: ESP32 target has no EN and no strapping inputs"]
 fn esp32_has_en_and_strapping_pins() {
     assert!(ESP32.pins.contains(&"EN"));
     let got: BTreeSet<String> = ESP32.strapping.iter().map(|p| (*p).to_string()).collect();
     let want: BTreeSet<String> = ESP32_REF.strapping.iter().map(|g| name(*g)).collect();
     assert_eq!(got, want);
-}
-
-#[test]
-fn gap_048_esp32_without_en_today() {
-    assert!(!ESP32.pins.contains(&"EN"));
-    assert!(ESP32.strapping.is_empty());
 }
 
 /// Pins the module itself uses (flash, PSRAM): a board cannot use them.

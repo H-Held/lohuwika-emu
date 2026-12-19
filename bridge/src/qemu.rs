@@ -643,7 +643,9 @@ mod tests {
     #[test]
     fn esp32_pins_and_uart_names() {
         // emu#021 R1: ESP-IDF's valid GPIOs, UART0 to UART2 default pins.
-        assert_eq!(ESP32.pins.len(), 35);
+        // TC-048-2: and `EN` (emu#048).
+        assert_eq!(ESP32.pins.len(), 36);
+        assert_eq!(ESP32.pins.last(), Some(&"EN"));
         for pin in ["GPIO0", "GPIO20", "GPIO33", "GPIO39"] {
             assert!(ESP32.pins.contains(&pin), "{pin}");
         }
@@ -740,13 +742,12 @@ mod tests {
         ] {
             assert_eq!(caps(&ESP32S3, pin), (true, true), "{pin}");
         }
+        // TC-048-2: `EN` of the ESP32, as on the ESP32-S3.
+        assert_eq!(caps(&ESP32, "EN"), (false, true));
         assert_eq!(caps(&ESP32, "GPIO0"), (true, true));
         assert_eq!(caps(&ESP32, "GPIO36"), (false, true));
-        // Negative: no EN on the ESP32 (emu#021); pads the chip lacks and
-        // other names offer nothing.
-        assert!(!ESP32.pins.contains(&"EN"));
+        // Negative: pads the chip lacks and other names offer nothing.
         for (chip, pin) in [
-            (&ESP32, "EN"),
             (&ESP32, "GPIO24"),
             (&ESP32S3, "GPIO22"),
             (&ESP32S3, "GPIO49"),
