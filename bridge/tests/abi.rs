@@ -459,8 +459,9 @@ fn sample_waits_for_the_value_of_the_engine() {
 #[test]
 fn model_sees_which_pins_are_adc_pins() {
     // emu#075. Negative: without an `adc` line, or an empty one, no pin.
-    let host = host_with(1, "adcpins", &["FIXTURE_ADC_PINS"]);
     for (map, pins) in [("adc 4 36\n", "1000000010"), ("adc\n", "0"), ("", "0")] {
+        // One build per run: `run` removes it.
+        let host = host_with(1, "adcpins", &["FIXTURE_ADC_PINS"]);
         let (lines, code) = run(&host, &format!("{map}run 1500\nquit\n"));
         let want = format!("pins 1000 {pins}");
         assert_eq!(lines, ["ready", want.as_str(), "stopped 1500 horizon"]);
