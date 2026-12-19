@@ -4,14 +4,27 @@ Updated: 2026-12-19 20:30 UTC. Base: `origin/dev` at lock time.
 
 ## State
 
-- Before: firmware `sleep` hangs at the first `esp_light_sleep_start`, last
-  line `boot 1 cause=0`, no power message (QEMU without `0020`).
-- `qemu/patches/0020-esp32s3-sleep.patch`, example `examples/esp32s3/sleep`,
-  8 tests in `cli/tests/esp32/sleep.rs`: all pass. clippy ok.
+- Code, example, docs and 8 tests done. Before: firmware `sleep` hangs at the
+  first `esp_light_sleep_start` (QEMU without `0020`).
+- Full run on 79a9135: 591 passed, 1 failed, 8 ignored. Failed:
+  `power_states_of_waiti_and_clock`, two golden times (expected, below).
+  fmt, clippy, deny ok. Patch on fresh QEMU source = built source.
+- Waits for Henry: `decisions/open/2026-12-19-063-power-trace-golden.md` (`dev`).
 
 ## Next step
 
-Full run, `SUMMARY.md`, merge. New ticket: Wi-Fi in a sleep (open problems).
+After answer A: in `cli/tests/traces/esp32s3_power.power` `22825420000` to
+`23753392000` and `39026564000` to `39954560000`, own commit with
+`Test-Change: TC-063-1` in all five places. If 053 or 052 merged before:
+merge `dev`, build QEMU, measure the times again. Full run, `SUMMARY.md`, merge.
+
+## Golden times: cause
+
+- QEMU counted the slow clock with 150 kHz, the calibration reported 136 kHz.
+  The boot waits 10 ms in slow clock cycles: it got 9.07 ms, now 9.999 ms.
+- Proof: 063 with the old mismatch passes the old trace. With both at 150 kHz
+  the time is 23755796000, also 0.93 ms later: every consistent clock moves it.
+- 136 kHz kept: datasheet.
 
 ## Decisions and assumptions
 
