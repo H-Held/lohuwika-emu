@@ -1,10 +1,10 @@
 # 065 - Cleanup after 020 to 061 (7 tickets since 057)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (review and refactor of 7 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/065-cleanup
 - Merge into: dev
