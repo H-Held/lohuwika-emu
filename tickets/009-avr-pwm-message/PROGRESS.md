@@ -36,6 +36,7 @@ Code, tests, docs done. Merge waits for Henry's answer:
 | Command | Result (summary line) |
 |---|---|
 | `cargo test --release --locked -p lohuwika-emu --test avr --test cli` | 39 passed, 2 failed (golden traces); 12 passed |
+| `cargo test --workspace --release --locked --no-fail-fast` (c2da81c) | 562 passed, 2 failed (golden traces, see State), 11 ignored |
 | new tests with the old bridge program | 4 of 5 fail, as expected |
 | `replay` of changed copies of the four traces | all `replay ok` |
 
