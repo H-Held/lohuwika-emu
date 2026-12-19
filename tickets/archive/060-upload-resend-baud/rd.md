@@ -1,10 +1,10 @@
 # 060 - Upload: bytes sent again after a rollback keep 115200 baud
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (keep the baud per sent byte, tests)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 057)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/060-upload-resend-baud
 - Merge into: dev
