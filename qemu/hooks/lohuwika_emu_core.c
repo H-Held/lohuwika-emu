@@ -658,6 +658,12 @@ int lohuwika_emu_sample(const struct lohuwika_emu_model *model, unsigned pin, un
 	return 0;
 }
 
+uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model)
+{
+	(void)model;
+	return adc_mapped;
+}
+
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text)
 {
 	(void)model;

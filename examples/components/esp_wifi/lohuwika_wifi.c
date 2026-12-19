@@ -17,6 +17,7 @@
 
 #include <string.h>
 #include "esp_wifi.h"
+#include "esp_private/adc_share_hw_ctrl.h"
 #include "esp_private/wifi.h"
 #include "esp_private/wifi_os_adapter.h"
 #include "esp_event.h"
@@ -64,6 +65,7 @@ enum {
 
 #define SCAN_MAX 32
 #define SCAN_DONE_BIT BIT0
+#define ADC2_DONE_BIT BIT1
 
 ESP_EVENT_DEFINE_BASE(WIFI_EVENT);
 
@@ -75,6 +77,8 @@ static const char *TAG = "lohuwika_wifi";
 static struct {
 	bool init;
 	bool started;
+	volatile bool adc2_wanted; /* emu#075 */
+	bool adc2_held;            /* only wifi_task */
 	wifi_mode_t mode;
 	wifi_config_t sta;
 	wifi_config_t ap;
@@ -339,11 +343,33 @@ static void IRAM_ATTR wifi_isr(void *arg)
 	portYIELD_FROM_ISR(woken);
 }
 
+/*
+ * emu#075: the ESP32 needs ADC2 for Wi-Fi, so adc_oneshot_read() on it gives
+ * ESP_ERR_TIMEOUT between start and stop (no effect on the ESP32-S3). The
+ * lock is a mutex: the task that took it must release it, so wifi_task does
+ * both and the caller waits.
+ */
+static void hold_adc2(bool wanted)
+{
+	xEventGroupClearBits(s.events, ADC2_DONE_BIT);
+	s.adc2_wanted = wanted;
+	xTaskNotifyGive(s.task);
+	xEventGroupWaitBits(s.events, ADC2_DONE_BIT, pdFALSE, pdTRUE, portMAX_DELAY);
+}
+
 static void wifi_task(void *arg)
 {
 	static uint8_t msg[MSWF_MAX];
 	for (;;) {
 		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+		if (s.adc2_wanted != s.adc2_held) {
+			if (s.adc2_wanted)
+				adc2_wifi_acquire();
+			else
+				adc2_wifi_release();
+			s.adc2_held = s.adc2_wanted;
+			xEventGroupSetBits(s.events, ADC2_DONE_BIT);
+		}
 		for (;;) {
 			portENTER_CRITICAL(&s.lock);
 			uint32_t len = R_RX_LEN;
@@ -448,6 +474,7 @@ esp_err_t esp_wifi_start(void)
 		return ESP_ERR_WIFI_NOT_INIT;
 	if (s.started)
 		return ESP_OK;
+	hold_adc2(true);
 	msg_t m = { .n = 0 };
 	put8(&m, C_START);
 	put8(&m, (uint8_t)s.mode);
@@ -483,6 +510,7 @@ esp_err_t esp_wifi_stop(void)
 	msg_t m = { .n = 0 };
 	put8(&m, C_STOP);
 	send(&m);
+	hold_adc2(false);
 	s.started = false;
 	s.connected = false;
 	if (has_sta())

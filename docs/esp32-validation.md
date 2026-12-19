@@ -31,8 +31,8 @@ no voltages. The circuit engine (LoHuWiKa) has them.
   (docs/memory.md). The module table has no bare-chip lines (ESP32-S3,
   ESP32-S3FN8, ESP32-S3R8, ESP32-D0WD-V3); with QEMU they behave as "no
   module" plus flash size. Assumed sufficient; no own lines added.
-- ADC2 on ESP32 is not usable while Wi-Fi runs (real chip). Not modelled:
-  ADC2 still converts ([adc.md](adc.md), limits).
+- ADC2 on ESP32 is not usable while Wi-Fi runs: with the `esp_wifi` shim
+  `adc_oneshot_read` returns `ESP_ERR_TIMEOUT` ([adc.md](adc.md), emu#075).
 - Pin tests check what the endpoint offers (`hello` pins and modes,
   `pinmap` errors), not electrical behaviour.
 

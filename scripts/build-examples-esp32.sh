@@ -103,3 +103,6 @@ build esp32 gpio_in
 # adc (emu#047): one-shot ADC, one source for both chips.
 build esp32s3 esp32-adc=adc
 build esp32 esp32-adc=adc
+# adc_dma, adc_wifi (emu#075): DMA conversions; ADC2 while Wi-Fi runs.
+build esp32s3 esp32-adc-dma=adc_dma
+build esp32 esp32-adc-dma=adc_dma esp32-adc-wifi=adc_wifi

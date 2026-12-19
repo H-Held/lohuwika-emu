@@ -1,8 +1,8 @@
 # ADC of `esp32` and `esp32s3`
 
-emu#047: a conversion that software starts (ESP-IDF `adc_oneshot_read`, ROM,
-Arduino `analogRead`) asks the engine for the voltage of the pin
-(`sample`, `value`; LoHuWiKa `docs/protocol/DRAFT.md` 9.8, 9.9).
+A conversion that software starts (emu#047: ESP-IDF `adc_oneshot_read`, ROM,
+Arduino `analogRead`) and every conversion with DMA (emu#075: ESP-IDF
+`adc_continuous`) asks the engine for the voltage of the pin (`sample`, `value`; LoHuWiKa `docs/protocol/DRAFT.md` 9.8, 9.9).
 
 ## Use
 
@@ -24,15 +24,24 @@ Arduino `analogRead`) asks the engine for the voltage of the pin
   Vref 1100 mV and no eFuse values. Calibrated reading = engine voltage within
   2 LSB; 12 dB above 2450 mV (non-linear on the chip): within 15 mV.
   Width 9 to 12 bit.
-- `esp32s3`: linear, full scale 950, 1250, 1750, 3100 mV for 0, 2.5, 6, 12 dB.
+- `esp32s3`: full scale 950, 1250, 1750, 3100 mV for 0, 2.5, 6, 12 dB, slightly
+  bent as on the chip. Calibrated reading = engine voltage within 2 LSB, plus
+  the rounding of ESP-IDF (each term of its correction cut to whole mV): up to
+  1 mV, at 12 dB 1.5 mV.
+- `esp32s3` eFuses: calibration values (`BLK_VERSION_MAJOR` 1) only if at least
+  one pin is mapped as `adc`. With them ESP-IDF skips its OCode calibration at
+  power-on, so the boot is shorter than without an `adc` pin.
+- DMA: one conversion per period of the digital controller, voltage at that
+  time, results to memory when a frame is complete. `esp32` (I2S0): the two
+  16 bit results of a word are swapped, as on the chip.
+- `esp32` with the `esp_wifi` shim ([wifi.md](wifi.md)): ADC2 belongs to Wi-Fi
+  from `esp_wifi_start()` to `esp_wifi_stop()`; `adc_oneshot_read` returns
+  `ESP_ERR_TIMEOUT`.
 
 ## Limits
 
-- No DMA conversions (`adc_continuous`), no ULP conversions, no Hall sensor.
-- `esp32s3`: no calibration values in the eFuse.
-  `adc_cali_create_scheme_curve_fitting` returns `ESP_ERR_NOT_SUPPORTED`, as on
-  a chip without them.
-- `esp32`: ADC2 also converts while Wi-Fi runs; on the chip
-  `adc_oneshot_read` returns `ESP_ERR_TIMEOUT`.
+- No ULP conversions, no Hall sensor.
+- DMA: no IIR filter, no threshold monitor, no arbiter. Conversions without DMA
+  (random numbers of the bootloader) ask the engine nothing.
 - Over-voltage (clamp current, damage) is not modelled here.
 - DAC and touch: not modelled (emu#074).

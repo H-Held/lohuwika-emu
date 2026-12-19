@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-19. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-20. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -19,7 +19,6 @@ counts.
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa protocol message |
-| 075 | [ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi](075-esp32-adc-rest/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -122,3 +121,4 @@ Closed on 2026-12-09:
 - TC-047-1 (emu#047): ADC pin test no longer ignored, gap test removed.
 - TC-047-2 (emu#047): QEMU endpoints offer `sample`.
 - TC-047-3 (emu#047): `hello` offers `adc` on the ADC channels.
+- TC-075-1 (emu#075): ESP32-S3 ADC test expects calibrated readings.
