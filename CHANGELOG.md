@@ -127,6 +127,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   chip (4 KiB 45 ms, 32 KiB 120 ms, 64 KiB 150 ms) instead of about 0.1 ms.
   NVS, OTA and `upload` take longer in simulated time. Run
   `sh scripts/build-qemu.sh` again (patch `0016`, emu#051). (Y)
+- Targets `esp32`, `esp32s3`: when the firmware resets the chip (panic with
+  reboot, `esp_restart`, watchdog), UART text that still waits for the line is
+  sent before the session ends with `EMU010`. Run
+  `sh scripts/build-qemu.sh` again (patch `0017`, emu#054). (Y)
 
 ### Changed
 

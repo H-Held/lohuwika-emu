@@ -29,9 +29,9 @@ report too.
   `nvs <n>`, `wear <n>`, `isr_printf`, `isr_rom <n>`, `flood <n>`,
   `mixed <n>`, `compute`, `div0`, `wifi`. Each ends with
   `VAL <name>_done 1` unless it stops the CPU on purpose.
-- Panic: `CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT`. Reason: with the default
-  (print, reboot) QEMU ends at the reset (`-no-reboot`, `EMU010`) and the
-  panic text still waiting for the line is lost (seen, see gap G6).
+- Panic: `CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT`: the session goes on after a
+  panic. With the default (print, reboot) QEMU ends at the reset
+  (`-no-reboot`, `EMU010`), after the panic text (emu#054).
 
 Test client: sends commands as `uart` input. An early stop (a TX byte)
 discards input bytes after it (protocol); the test sends them again.
@@ -257,7 +257,7 @@ Ignored tests; run with `--ignored`, they fail until fixed.
 | G3 (emu#052) | UART TX FIFO drains at once: printf never waits, ISR output not interleaved | `gap_printf_flood_blocks_like_a_real_uart`, `gap_isr_output_interleaves_with_a_blocked_printf` |
 | G4 (emu#052) | over 1024 bytes waiting for the UART line: `EMU015`, session ends, bytes lost (also ESP-IDF INFO boot log) | `gap_printf_flood_of_3000_bytes_arrives`, `gap_boot_log_at_info_arrives_and_delays_app_main` |
 | G5 (emu#053) | ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |
-| G6 (emu#054) | panic with reboot: QEMU ends at the reset, the panic text still waiting for the line is lost. Seen with the default panic setting (print, reboot): printf in an ISR gave only `VAL i` before `EMU010`. validate halts instead | none (no firmware with reboot here) |
+| G6 (emu#054, closed) | was: panic with reboot: QEMU ended at the reset, the panic text still waiting for the line was lost. Now it goes out first | `panic_text_arrives_before_the_reboot_ends_the_session` (`speed_medium`, ESP32-S3) |
 | G7 (emu#055, closed) | was: `mem` took an ESP32 ELF with an ESP32-S3 module. Now: `EMU011` | `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` (`speed_medium`, not ignored) |
 | G8 (emu#056) | not cycle accurate (`-icount shift=2`, 4 ns per instruction) | `gap_instruction_timing_is_cycle_accurate` |
 | G9 (emu#025) | `esp_wifi_start` fails (no Wi-Fi model on `dev`) | `gap_wifi_start_returns_ok` |

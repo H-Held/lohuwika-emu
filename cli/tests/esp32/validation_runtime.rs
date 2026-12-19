@@ -834,6 +834,48 @@ mod speed_medium {
     }
 
     #[test]
+    fn panic_text_arrives_before_the_reboot_ends_the_session() {
+        // emu#054 (was gap G6): default panic setting of ESP-IDF (print,
+        // reboot). Real chip: the handler waits until the UART is empty,
+        // then resets. Emulator: the text goes out at its line time, then
+        // QEMU ends at the reset (EMU010). Before, the bytes that waited
+        // for the line were lost.
+        let chip = CHIPS
+            .into_iter()
+            .find(|chip| chip.target == "esp32s3")
+            .unwrap();
+        let mut run = Run::start(chip, "downloads/examples/esp32s3/panic.bin", &[]);
+        run.run_for(2_000 * MS);
+        let text = run.text();
+        let bytes = run.bytes.clone();
+        let end = std::mem::replace(&mut run.end, End::Alive);
+        let (code, _, stderr) = run.finish();
+        println!("{end:?} {code:?} {stderr:?}\n{text}");
+        assert_order(
+            chip.target,
+            &text,
+            &[
+                "abort() was called at PC 0x",
+                " on core 0",
+                "Backtrace: ",
+                "Rebooting...",
+            ],
+        );
+        assert!(text.ends_with("Rebooting...\r\n"), "{text:?}");
+        // One frame (10 bits at 115200 baud) apart at least.
+        for pair in bytes.windows(2) {
+            assert!(pair[1].0 - pair[0].0 >= 86 * US, "{pair:?}");
+        }
+        // Negative: the reset still ends the session, no second boot.
+        assert_eq!(text.matches(rom_banner(chip)).count(), 1, "{text}");
+        let reason = "EMU010: 'downloads/esp32/qemu/bin/qemu-system-xtensa' exited with code 0 \
+                      during the run";
+        assert_eq!(end, endpoint_error(reason));
+        assert_eq!(code, Some(1));
+        assert!(stderr.ends_with(&format!("error {reason}\n")), "{stderr}");
+    }
+
+    #[test]
     fn printf_flood_inside_the_bridge_queue_is_line_timed() {
         // 500 bytes at once (with the lohuwika_mem lines below the 1024 bytes of the
         // line queue). Real chip: all bytes arrive, one frame (10

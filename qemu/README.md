@@ -91,6 +91,8 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
   - `0016`: a flash erase takes time (emu#051): `m25p80` is busy (status bit
     0) for 45 ms (4 KiB), 120 ms (32 KiB), 150 ms per 64 KiB; other commands
     than status read and reset are ignored meanwhile.
+  - `0017`: a guest reset ends QEMU (`-no-reboot`) only after the UART bytes
+    that wait for the line are out (emu#054, `lohuwika_emu_core_reset`).
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
