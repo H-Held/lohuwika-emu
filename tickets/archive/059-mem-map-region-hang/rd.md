@@ -1,10 +1,10 @@
 # 059 - `mem`: link map region outside the chip windows hangs
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one loop in `split_regions`, tests)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 057)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/059-mem-map-region-hang
 - Merge into: dev
