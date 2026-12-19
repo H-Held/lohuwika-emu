@@ -131,6 +131,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   reboot, `esp_restart`, watchdog), UART text that still waits for the line is
   sent before the session ends with `EMU010`. Run
   `sh scripts/build-qemu.sh` again (patch `0017`, emu#054). (Y)
+- Targets `esp32`, `esp32s3` with `--radio`: `power` messages of `domain`
+  `radio` (`off`, `rx`, `tx` per frame) when the engine agreed `power`
+  ([docs/power.md](docs/power.md), emu#064). (Y)
 
 ### Changed
 

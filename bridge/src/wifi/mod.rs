@@ -15,4 +15,4 @@ pub mod msg;
 mod net;
 mod world;
 
-pub use world::{Output, World, reason};
+pub use world::{Output, RadioState, World, reason};

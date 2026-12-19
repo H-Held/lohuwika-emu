@@ -123,6 +123,15 @@ pub struct Output {
     pub event: Event,
 }
 
+/// The radio of an emulator node changed its state (emu#064): `off` (Wi-Fi
+/// not started), `rx` (started, not sending) or `tx` (a frame is on the air).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RadioState {
+    pub time_ps: u64,
+    pub node: String,
+    pub state: &'static str,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Timer {
     Attempt,
@@ -314,6 +323,8 @@ struct NodeState {
     role: Role,
     rng: u64,
     poll_at: Option<u64>,
+    /// Last reported [`RadioState`].
+    radio_state: &'static str,
 }
 
 impl NodeState {
@@ -357,6 +368,7 @@ pub struct World {
     air: Vec<(usize, u8, u64, u64)>,
     now: u64,
     out: Vec<Output>,
+    radio_states: Vec<RadioState>,
     warnings: Vec<(&'static str, String)>,
     token: u64,
     sensitivity_dbm: f64,
@@ -435,6 +447,7 @@ impl World {
                 role,
                 rng: seed ^ (0x9e37_79b9_7f4a_7c15u64.wrapping_mul(index as u64 + 1)) | 1,
                 poll_at: None,
+                radio_state: "off",
             });
         }
         for node in &mut nodes {
@@ -451,6 +464,7 @@ impl World {
             air: Vec::new(),
             now: 0,
             out: Vec::new(),
+            radio_states: Vec::new(),
             warnings,
             token: 0,
             sensitivity_dbm,
@@ -486,6 +500,12 @@ impl World {
     /// Events for emulators, in time order.
     pub fn take_events(&mut self) -> Vec<Output> {
         std::mem::take(&mut self.out)
+    }
+
+    /// Changes of the radio state of the emulator nodes, in time order. Every
+    /// node starts `off`, which is not reported.
+    pub fn take_radio_states(&mut self) -> Vec<RadioState> {
+        std::mem::take(&mut self.radio_states)
     }
 
     /// Next time the world has something to do; `None`: nothing planned.
@@ -533,7 +553,9 @@ impl World {
             ));
             return Ok(());
         };
-        self.handle_command(index, command)
+        self.handle_command(index, command)?;
+        self.note_radio_states();
+        Ok(())
     }
 
     // ---------------------------------------------------------- engine
@@ -584,7 +606,38 @@ impl World {
                 self.fire(node, timer)?;
             }
         }
+        self.note_radio_states();
         Ok(())
+    }
+
+    /// Records what changed at the current time. After all work of this time:
+    /// frames back to back give one `tx`.
+    fn note_radio_states(&mut self) {
+        let now = self.now;
+        for (index, node) in self.nodes.iter_mut().enumerate() {
+            let Role::Emu(emu) = &node.role else {
+                continue;
+            };
+            let sending = self
+                .air
+                .iter()
+                .any(|&(src, _, start, end)| src == index && start <= now && now < end);
+            let state = if sending {
+                "tx"
+            } else if emu.mode != 0 {
+                "rx"
+            } else {
+                "off"
+            };
+            if state != node.radio_state {
+                node.radio_state = state;
+                self.radio_states.push(RadioState {
+                    time_ps: now,
+                    node: node.id.clone(),
+                    state,
+                });
+            }
+        }
     }
 
     fn emit(&mut self, node: usize, event: Event) {

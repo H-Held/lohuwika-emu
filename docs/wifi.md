@@ -106,6 +106,8 @@ Disconnect reasons (`wifi_err_reason_t`):
   timeouts) and gives frames to the firmware at their time. Runs are
   deterministic: same files, same seed, same `advance` calls, same output.
 
+- Radio states `off`, `rx`, `tx` as `power` messages: [power.md](power.md).
+
 ## Firmware link (lohuwika-wifi device)
 
 Mailbox device at the Wi-Fi MAC address of the chip (ESP32 `0x3ff73000`,

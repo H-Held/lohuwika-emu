@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use lohuwika_emu_bridge::radio::{AccessPoint, Channel, HostBridge, Node, RadioConfig};
 use lohuwika_emu_bridge::wifi::msg::{ApSettings, Command, Event, Iface, ScanRecord};
-use lohuwika_emu_bridge::wifi::{Output, World, reason};
+use lohuwika_emu_bridge::wifi::{Output, RadioState, World, reason};
 
 const MS: u64 = 1_000_000_000;
 const STA_MAC: [u8; 6] = [0x24, 0x0a, 0xc4, 0, 0, 1];
@@ -1439,4 +1439,151 @@ fn station_changes_to_a_network_on_another_channel() {
     assert_eq!(connected(&sim.connect("board", "home", "")).0, 6);
     assert_eq!(connected(&sim.connect("board", "other", "")).0, 11);
     assert_eq!(connected(&sim.connect("board", "home", "")).0, 6);
+}
+
+// ------------------------------------------------ radio states (emu#064)
+
+/// `tx` intervals of the states of one node: [start, end).
+fn tx_intervals(states: &[RadioState]) -> Vec<(u64, u64)> {
+    states
+        .windows(2)
+        .filter(|pair| pair[0].state == "tx")
+        .map(|pair| (pair[0].time_ps, pair[1].time_ps))
+        .collect()
+}
+
+/// Frames of `src` in the radio trace: [start, end), one per frame.
+fn sent_frames(lines: &[String], src: &str) -> Vec<(u64, u64)> {
+    let number = |line: &str, name: &str| -> u64 {
+        let at = line.find(&format!("\"{name}\":")).unwrap() + name.len() + 3;
+        let digits = line[at..].split([',', '}']).next().unwrap();
+        digits.parse().unwrap()
+    };
+    let frames: std::collections::BTreeSet<(u64, u64)> = lines
+        .iter()
+        .filter(|line| line.contains(&format!("\"src\":\"{src}\"")))
+        .map(|line| (number(line, "t"), number(line, "t_end")))
+        .collect();
+    frames.into_iter().collect()
+}
+
+/// No state twice in a row, no two changes at one time.
+fn assert_changes(states: &[RadioState]) {
+    for pair in states.windows(2) {
+        assert_ne!(pair[0].state, pair[1].state, "{pair:?}");
+        assert!(pair[0].time_ps < pair[1].time_ps, "{pair:?}");
+    }
+}
+
+#[test]
+fn radio_states_of_a_station_follow_its_frames() {
+    // R1, R2: `tx` exactly while a frame of the station is on the air (also
+    // its ACKs), `rx` otherwise, `off` after the stop.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0)]),
+        vec![ap("ap1", "home", "secret123", 6, 5.0)],
+        &["esp"],
+    );
+    sim.run(250 * MS);
+    assert_eq!(sim.world.take_radio_states(), [], "not started");
+    sim.start_sta("esp");
+    assert_eq!(
+        sim.world.take_radio_states(),
+        [RadioState {
+            time_ps: 250 * MS,
+            node: "esp".to_string(),
+            state: "rx",
+        }]
+    );
+    connected(&sim.connect("esp", "home", "secret123"));
+    // From here one channel: the access point hears (and traces) all.
+    sim.run(MS);
+    sim.world.take_radio_states();
+    let from = sim.world.now();
+    let ip = dhcp_lease(&mut sim, "esp");
+    for k in 0..5u8 {
+        let packet = udp(ip, 5000, [192, 168, 4, 1], 9, &[k; 1000]);
+        sim.tx("esp", Iface::Sta, eth(BSSID1, STA_MAC, 0x0800, &packet));
+    }
+    // A ping: the station acknowledges the unicast reply.
+    let mut echo = vec![8, 0, 0, 0, 0, 1, 0, 1];
+    let sum = checksum(&[&echo]);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    let ping = ipv4(ip, [192, 168, 4, 1], 1, &echo);
+    sim.tx("esp", Iface::Sta, eth(BSSID1, STA_MAC, 0x0800, &ping));
+    sim.run(300 * MS);
+    let states = sim.world.take_radio_states();
+    assert_changes(&states);
+    assert!(states.iter().all(|s| s.node == "esp" && s.state != "off"));
+    let mut frames = sent_frames(&sim.trace.lines(), "esp");
+    frames.retain(|(start, _)| *start >= from);
+    // 2 DHCP, 5 UDP, 1 ping, 1 ACK.
+    assert_eq!(frames.len(), 9, "{frames:?}");
+    assert_eq!(tx_intervals(&states), frames);
+
+    sim.command("esp", &Command::Stop);
+    sim.run(500 * MS);
+    let states = sim.world.take_radio_states();
+    assert_changes(&states);
+    assert_eq!(states.last().map(|s| s.state), Some("off"), "{states:?}");
+    assert!(states.iter().all(|s| s.state != "rx"), "{states:?}");
+    // Negative: a stopped radio stays off, whatever others send.
+    sim.run(500 * MS);
+    assert_eq!(sim.world.take_radio_states(), []);
+}
+
+#[test]
+fn one_udp_packet_at_1_mbit_is_one_tx_of_its_air_time() {
+    // Eval C1: 100 bytes of UDP data from a station far away (1 Mbit/s).
+    // Frame: 24 header, 8 LLC/SNAP, 20 IPv4, 8 UDP, 100 data, 4 FCS = 164
+    // bytes; 192 us preamble + 164 x 8 us = 1504 us.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0)]),
+        vec![ap("ap1", "home", "", 6, 1500.0)],
+        &["esp"],
+    );
+    sim.start_sta("esp");
+    connected(&sim.connect("esp", "home", ""));
+    let ip = dhcp_lease(&mut sim, "esp");
+    sim.run(50 * MS);
+    sim.world.take_radio_states();
+    let packet = udp(ip, 5000, [192, 168, 4, 1], 9, &[7; 100]);
+    sim.tx("esp", Iface::Sta, eth(BSSID1, STA_MAC, 0x0800, &packet));
+    sim.run(50 * MS);
+    let states = sim.world.take_radio_states();
+    let names: Vec<_> = states.iter().map(|s| s.state).collect();
+    assert_eq!(names, ["tx", "rx"], "{states:?}");
+    let air = states[1].time_ps - states[0].time_ps;
+    assert!(
+        air.abs_diff(1_504_000_000) <= 15_040_000,
+        "{air} ps, expected 1504 us within 1 %"
+    );
+}
+
+#[test]
+fn radio_states_of_an_access_point_show_its_beacons() {
+    // R1, R2: 1 Mbit/s beacons every 102.4 ms. The simulated access point
+    // and the idle node are no emulators: no states.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0), ("idle", 3.0)]),
+        vec![ap("ap1", "home", "", 11, 5.0)],
+        &["esp"],
+    );
+    start_both(&mut sim, "esp", 1);
+    sim.run(1_000 * MS);
+    let states = sim.world.take_radio_states();
+    assert_changes(&states);
+    assert!(states.iter().all(|s| s.node == "esp"));
+    assert_eq!(states[0].state, "rx");
+    let beacons = tx_intervals(&states);
+    assert_eq!(beacons.len(), 10, "{beacons:?}");
+    for (start, end) in &beacons {
+        // 192 us preamble, 8 us per byte; SSID and fixed fields: 50 to 150 bytes.
+        let us = (end - start) / 1_000_000;
+        assert!((592..1_392).contains(&us), "{us} us");
+    }
+    for pair in beacons.windows(2) {
+        // The backoff (at most 15 slots of 20 us) moves a beacon.
+        assert!((pair[1].0 - pair[0].0).abs_diff(102_400_000_000) <= 300_000_000);
+    }
 }
