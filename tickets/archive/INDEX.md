@@ -47,3 +47,4 @@
 | 059 | `mem`: link map region outside the chip windows hangs | done | 2026-12-19 | dev | [059](059-mem-map-region-hang/SUMMARY.md) |
 | 061 | Runtime memory report: cut over-long line is read as a report | done | 2026-12-19 | dev | [061](061-mem-runtime-long-line/SUMMARY.md) |
 | 060 | Upload: bytes sent again after a rollback keep 115200 baud | done | 2026-12-19 | dev | [060](060-upload-resend-baud/SUMMARY.md) |
+| 065 | Cleanup after 020 to 061 (7 tickets since 057) | done | 2026-12-19 | dev | [065](065-cleanup/SUMMARY.md) |
