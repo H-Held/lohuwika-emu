@@ -56,6 +56,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 - 009: code done, merge needs Henry's answer on golden traces
   ([question](../decisions/open/2026-12-19-009-trace-hello-golden.md)). 070: needs 009 (2026-12-19).
+- 053: code done, merge needs Henry's answer on golden times
+  ([question](../decisions/open/2026-12-19-053-power-trace-golden.md)).
 - 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
   2026-12-11) (Henry, 2026-12-11).
 
@@ -67,6 +69,8 @@ None.
 
 - [009: change the hello line in four recorded traces?](../decisions/open/2026-12-19-009-trace-hello-golden.md)
   (blocks the merge of 009)
+- [053: change five times in the recorded ESP32-S3 power trace?](../decisions/open/2026-12-19-053-power-trace-golden.md)
+  (blocks the merge of 053)
 
 Closed on 2026-12-09:
 [006](../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md),
