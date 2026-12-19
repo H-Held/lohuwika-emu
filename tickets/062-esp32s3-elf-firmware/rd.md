@@ -1,10 +1,10 @@
 # 062 - ESP32-S3 demo firmware: delivered ELF cannot be started
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (error text, package content, docs)
 - Task: none
 - Requested by: LoHuWiKa#058
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/062-esp32s3-elf-firmware
 - Merge into: dev
