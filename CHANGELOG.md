@@ -131,6 +131,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Wi-Fi NAT: a TCP connection whose firmware side is silent ends after 30 s
+  instead of being repeated until the end of the run (emu#067). (Z)
 - `serve --serial`: upload bytes given to the chip again after an early stop
   keep their baud rate (before: always 115200) (emu#060). (Z)
 - Runtime memory report: a UART0 line longer than 512 bytes is no report
