@@ -14,7 +14,9 @@ use std::time::Instant;
 use crate::Error;
 use crate::json::json_string;
 use crate::protocol::item::{self, Item};
-use crate::protocol::{Code, Encoding, Endpoint, Failure, Message, ProtocolError, Role, encode};
+use crate::protocol::{
+    ByeReason, Code, Encoding, Endpoint, Failure, Message, ProtocolError, Role, encode,
+};
 
 /// Longest message text in a difference report, in characters.
 const SHOWN: usize = 1000;
@@ -468,11 +470,12 @@ fn shown(text: Option<&str>) -> String {
 ///
 /// Not compared: an error the connection caused and not a message (timeout
 /// `P0006`, broken frame), and missing answers at the end of a trace whose
-/// connection was lost. [`Replayed::note`] names them.
+/// connection was lost. [`Replayed::note`] names them. An error of the
+/// emulator is an answer too (`bye` `P0014`).
 ///
 /// # Errors
 ///
-/// `EMU034` at the first difference; the error of the emulator if it fails.
+/// `EMU034` at the first difference.
 pub fn replay(trace: &Trace, endpoint: &mut Endpoint) -> Result<Replayed, Error> {
     let records = &trace.records;
     let mut at = 0;
@@ -496,11 +499,11 @@ pub fn replay(trace: &Trace, endpoint: &mut Endpoint) -> Result<Replayed, Error>
                 _ => Err(difference(sent.seq, sent.msg.as_ref(), None)),
             };
         };
-        let got = answer(endpoint, item)?;
+        let got = answer(endpoint, item);
         let expected = &records[at + 1..=at + answers];
         at += 1;
         let last = at + answers == records.len();
-        if last && answers == 0 && !got.is_empty() {
+        if last && answers == 0 && !got.is_empty() && !got.iter().any(is_emulator_error) {
             return done(
                 at,
                 Some("the trace ends before the last answer (connection lost)".to_string()),
@@ -528,22 +531,21 @@ pub fn replay(trace: &Trace, endpoint: &mut Endpoint) -> Result<Replayed, Error>
 }
 
 /// Answers of the endpoint to one message, as the session sends them.
-fn answer(endpoint: &mut Endpoint, item: &Item) -> Result<Vec<Message>, Error> {
-    let failed = |endpoint: &mut Endpoint, error: &ProtocolError| {
-        endpoint.close();
-        Ok(vec![Message::bye_error(error)])
+fn answer(endpoint: &mut Endpoint, item: &Item) -> Vec<Message> {
+    let handled = Message::from_item(item, Role::Engine)
+        .map_err(Failure::Protocol)
+        .and_then(|message| endpoint.handle(message));
+    let error = match handled {
+        Ok((replies, _)) => return replies,
+        Err(Failure::Protocol(error)) => error,
+        Err(Failure::Adapter(error)) => ProtocolError::endpoint_error(&error),
     };
-    match Message::from_item(item, Role::Engine) {
-        Err(error) => failed(endpoint, &error),
-        Ok(message) => match endpoint.handle(message) {
-            Ok((replies, _)) => Ok(replies),
-            Err(Failure::Protocol(error)) => failed(endpoint, &error),
-            Err(Failure::Adapter(error)) => {
-                endpoint.close();
-                Err(error)
-            }
-        },
-    }
+    endpoint.close();
+    vec![Message::bye_error(&error)]
+}
+
+fn is_emulator_error(message: &Message) -> bool {
+    matches!(message, Message::Bye(ByeReason::Error { code, .. }) if code == Code::P0014.as_str())
 }
 
 /// `bye` with an error that comes from the connection: timeout, or a frame

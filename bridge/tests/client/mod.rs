@@ -223,6 +223,17 @@ impl Client {
         }
     }
 
+    /// Expects `bye` `P0014` (DRAFT.md 9.13) and then the close. Returns
+    /// `<endpoint code>: <message>`.
+    pub fn expect_endpoint_error(&mut self) -> String {
+        let (code, text) = self.expect_error(STEP);
+        assert_eq!(code, "P0014", "{text}");
+        assert!(self.closes_within(STEP), "rule: close after 'bye'");
+        text.strip_prefix("endpoint error: ")
+            .expect("rule: text of P0014")
+            .to_string()
+    }
+
     /// `true` if the endpoint closes within `timeout` without sending more.
     pub fn closes_within(&mut self, timeout: Duration) -> bool {
         matches!(self.recv(timeout), Got::Closed)
