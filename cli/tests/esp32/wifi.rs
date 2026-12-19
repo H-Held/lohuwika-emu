@@ -259,9 +259,10 @@ mod speed_medium {
             assert_eq!((power.clock_hz, &power.detail), (None, &None));
         }
         for pair in states[1..].windows(2).filter(|pair| pair[0].state == "tx") {
-            // Management frames at 1 Mbit/s: preamble 192 us, 14 bytes and more.
+            // Shortest: an ACK at 6 Mbit/s, 20 us + 14 x 8 / 6 us = 38.67 us
+            // (airtime() in world.rs); longest: a management frame at 1 Mbit/s.
             let air = pair[1].t - pair[0].t;
-            assert!((304_000_000..3_000_000_000).contains(&air), "{air} ps");
+            assert!((38_666_666..3_000_000_000).contains(&air), "{air} ps");
         }
         std::fs::remove_dir_all(radio.parent().unwrap()).unwrap();
     }
