@@ -379,8 +379,8 @@ fn every_gpio_is_an_input() {
 }
 
 #[test]
-#[ignore = "gap emu#047: no adc mode on the ADC channels"]
 fn adc_channels_offer_adc() {
+    // TC-047-1: was ignored; `gap_047_no_pin_offers_adc_today` removed.
     for r in both() {
         for gpio in r.adc {
             assert!(
@@ -389,17 +389,6 @@ fn adc_channels_offer_adc() {
                 r.chip.id
             );
         }
-    }
-}
-
-#[test]
-fn gap_047_no_pin_offers_adc_today() {
-    for r in both() {
-        assert!(
-            r.chip.pins.iter().all(|p| !pin_caps(r.chip, None, p).adc),
-            "{}",
-            r.chip.id
-        );
     }
 }
 
