@@ -16,6 +16,7 @@
 //! power <t> <domain> <state> <clock_hz, 0: none> [<detail>]
 //! stopped <t> <event|horizon>
 //! log <code> <text>
+//! note <code> <text>
 //! error <code> <text>
 //! ```
 
@@ -59,6 +60,11 @@ pub(crate) struct Wire {
 
 /// How long a child whose output closed may take to exit.
 const EXIT_WAIT: Duration = Duration::from_secs(2);
+
+/// Writes one notice of the emulator to stderr (emu#009).
+fn note_line(code: &str, text: &str) {
+    eprintln!("notice {code}: {text}");
+}
 
 /// Writes one log line of the emulator to stderr.
 fn log_line(code: &str, text: &str) {
@@ -205,7 +211,8 @@ impl LineChild {
             })
     }
 
-    /// Next line; `error` lines become errors, `log` lines go to stderr.
+    /// Next line; `error` lines become errors, `log` and `note` lines go to
+    /// stderr.
     fn read_line(&mut self) -> Result<String, Error> {
         let program = self.wire.program;
         loop {
@@ -231,6 +238,11 @@ impl LineChild {
             if let Some(rest) = line.strip_prefix("log ") {
                 let (code, text) = rest.split_once(' ').unwrap_or((rest, ""));
                 log_line(code, text);
+                continue;
+            }
+            if let Some(rest) = line.strip_prefix("note ") {
+                let (code, text) = rest.split_once(' ').unwrap_or((rest, ""));
+                note_line(code, text);
                 continue;
             }
             if let Some(rest) = line.strip_prefix("error ") {

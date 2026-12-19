@@ -81,7 +81,22 @@ cargo run --release --locked -p lohuwika-emu -- serve --target atmega328p \
 - Capabilities `sample` (ADC, AVcc = 5.0 V, result `floor(V * 1024 / 5)`,
   saturated to 0 and 1023) and `uart` (USART0: TX `PD1`, RX `PD0`; `baud` is
   the real rate `1e12 / bit time`, rounded, e.g. 9615 for `UBRR0` = 103).
-- No `pwm` message: timer PWM is reported as `edge` events.
+- Capability `pwm` (emu#009): Timer0 (`timer0_a` `PD6`, `timer0_b` `PD5`),
+  Timer1 (`timer1_a` `PB1`, `timer1_b` `PB2`), Timer2 (`timer2_a` `PB3`,
+  `timer2_b` `PD3`) in the fast, phase correct, and phase and frequency
+  correct PWM modes, non-inverting and inverting. One message per change;
+  a new `OCRnx` or TOP counts from where the chip takes it (BOTTOM, or TOP in
+  phase correct mode). If the old waveform would change level before the new
+  one starts, an `edge` ends it first. Clock off, or pin back to the port:
+  `edge` with the level the pin keeps. CTC toggling, external clock and
+  `AS2`: `edge` events.
+- Limits of `pwm`: a new `ICR1` counts from the next BOTTOM (chip: at once); a
+  mode or clock change restarts the counter at 0 (as simavr, not the chip).
+- Without agreed `pwm`: every edge of simavr, at the end of the instruction
+  that is running (up to 3 cycles late while the CPU is awake). simavr 1.7 has
+  no edges in phase correct modes with fixed TOP and holds the pin low at
+  `OCRnx` = TOP. More than `--pwm-notice-edges <n>` edges of one pin in one
+  `advance` (default 100000, 0: never): notice `EMU035`, once per pin.
 - UART frame time: simavr 1.7 counts a parity bit in every frame; the bridge
   program sets the real frame length (start, data, parity, stop bits of
   `UCSR0C`) before each RX and TX byte (emu#042). RXC is set 1 frame after
@@ -309,6 +324,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU032` | `replay`, `trace stats`: a trace line is not valid JSON, no trace record, or cut | 1 |
 | `EMU033` | Warning: AVR UART byte lost, receiver overrun (RX FIFO full) | - |
 | `EMU034` | `replay`: the endpoint answers differently (first `seq`, expected, got) | 1 |
+| `EMU035` | Notice: an `atmega328p` pin sends more PWM edges in one `advance` than `--pwm-notice-edges` (once per pin) | - |
 | `EMU045` | Warning: an erase past the `--flash-endurance` limit of a 4 KiB flash sector (once per sector) | - |
 | `EMU046` | Erase past the `--flash-endurance` limit with `--flash-endurance-action error` | 1 |
 | `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |

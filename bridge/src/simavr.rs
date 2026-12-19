@@ -19,6 +19,8 @@ pub const PROGRAM: &str = "downloads/simavr/lohuwika-emu-simavr";
 pub const CYCLE_PS: u64 = 62_500;
 /// CPU clock in Hz.
 const CLOCK_HZ: u64 = 16_000_000;
+/// Default of `--pwm-notice-edges` (emu#009 R4).
+pub const PWM_NOTICE_EDGES: u64 = 100_000;
 /// AVcc and ADC reference in mV.
 const AVCC_MV: f64 = 5000.0;
 
@@ -105,7 +107,9 @@ fn uart_lines(uart: &UartEvent) -> Result<Vec<String>, Error> {
 
 impl Simavr {
     /// Starts the bridge program with `firmware` and waits for `ready`.
-    pub fn start(firmware: &Path) -> Result<Self, Error> {
+    /// `pwm_notice_edges`: notice `EMU035` when an engine without `pwm`
+    /// would get more edges of one pin in one horizon; 0: never.
+    pub fn start(firmware: &Path, pwm_notice_edges: u64) -> Result<Self, Error> {
         require_files("atmega328p", "avr", &[Path::new(PROGRAM)])?;
         let mut child = LineChild::start(WIRE, [firmware.as_os_str()], &PINS)?;
         // emu#028: the CPU runs from reset; the program reports the changes.
@@ -114,6 +118,7 @@ impl Simavr {
             "active",
             Some(CLOCK_HZ),
         ));
+        child.send(&format!("notice {pwm_notice_edges}"))?;
         Ok(Self { child })
     }
 }
@@ -158,9 +163,14 @@ impl Adapter for Simavr {
     fn capabilities(&self) -> Vec<String> {
         vec![
             "power".to_string(),
+            "pwm".to_string(),
             "sample".to_string(),
             "uart".to_string(),
         ]
+    }
+
+    fn enable_pwm(&mut self) -> Result<(), Error> {
+        self.child.send("pwm")
     }
 
     fn map_adc(&mut self, pins: &[String]) -> Result<(), Error> {

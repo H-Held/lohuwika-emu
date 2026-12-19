@@ -455,6 +455,9 @@ impl Endpoint {
         if self.agreed.iter().any(|cap| cap == "power") {
             self.adapter.enable_power()?;
         }
+        if self.agreed.iter().any(|cap| cap == "pwm") {
+            self.adapter.enable_pwm()?;
+        }
         self.timeout_ms = engine.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
         self.state = State::Ready;
         let reply = Hello {

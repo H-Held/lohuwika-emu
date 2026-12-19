@@ -118,6 +118,13 @@ pub trait Adapter: Send {
         Ok(())
     }
 
+    /// The engine agreed `pwm` (emu#009): report timer PWM as
+    /// [`Stop::Pwm`]. Adapters that always do so need nothing. Default:
+    /// nothing.
+    fn enable_pwm(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// Ends a running [`Adapter::advance`] from another thread: it then
     /// returns an error soon. For adapters whose `advance` can run long
     /// (emulator processes). Default: none, `advance` always ends soon.

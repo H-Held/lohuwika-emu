@@ -119,6 +119,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `--trace-max-msg-bytes`), `lohuwika-emu replay` and `lohuwika-emu trace
   stats`; library module `trace`; `EMU030` to `EMU032`, `EMU034`; format in
   `docs/trace.md`. (Y)
+- Target `atmega328p`: capability `pwm`, one message per change of a timer PWM
+  instead of every edge; option `serve --pwm-notice-edges`, notice `EMU035`
+  for long runs without `pwm`. Run `sh scripts/fetch-avr.sh` again: the new
+  version needs the new bridge program (emu#009). (Y)
 
 ### Changed
 
