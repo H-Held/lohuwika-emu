@@ -125,6 +125,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Cleanup after emu#021 to 050 (emu#057): upload host counts its data
   blocks once; no behaviour change. Review report
   `docs/reviews/2026-12-14-057-cleanup.md`, bug tickets 059 to 061. (Z)
+- Cleanup after emu#020 to 061 (emu#065): shared helpers for hex, JSON strings
+  and UART frame bits; no behaviour change. Review report
+  `docs/reviews/2026-12-19-065-cleanup.md`, bug tickets 066 to 068. (Z)
 
 ### Fixed
 

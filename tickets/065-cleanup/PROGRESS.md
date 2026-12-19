@@ -29,6 +29,8 @@ Benchmark, full test run (all time classes, all emulators), report
 | F12 | `bridge/src/simavr.rs` | duplication | `bits_per_frame`: third, strict count (057 F13) | kept: refuses bad formats, the other does not; joining changes behaviour |
 | F13 | `bridge/src/mem/mod.rs`, `cli/src/commands.rs` | duplication | PSRAM text built twice (057 F11) | kept: texts differ (`no PSRAM`, `none`) |
 | F14 | `bridge/tests/input_only.rs` | duplication | fake endpoint builds `PinInfo` by hand (057 F16) | kept: short, independent of the code under test |
+| F15 | `scripts/fetch-verilator.sh` | bug | build fails with flex 2.7.20: `yyread()` defined twice | new ticket 068 |
+| F16 | `cli/tests/esp32/validation_runtime.rs` | other | ignore text of `gap_wifi_start_returns_ok` says "no Wi-Fi model on dev"; 025 is merged. Run with `--ignored`: the gap is still real (ESP-IDF's own driver, without the shim, asserts) | kept: only the text is old; `docs/` with the same text is 018 area |
 
 ## Decisions and assumptions
 
