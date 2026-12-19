@@ -107,6 +107,70 @@ fn missing_firmware_option_is_emu006() {
     );
 }
 
+/// `serve` of both ESP32 targets in a folder with empty stand-ins for QEMU
+/// and the ROMs: (target, exit code, stdout, stderr).
+fn serve_both(dir: &Path, firmware: &str) -> Vec<(&'static str, Option<i32>, String, String)> {
+    ["esp32s3", "esp32"]
+        .into_iter()
+        .map(|target| {
+            let args = ["serve", "--target", target, "--firmware", firmware];
+            let (code, stdout, stderr) = finish(spawn_in(dir, &args));
+            (target, code, stdout, stderr)
+        })
+        .collect()
+}
+
+#[test]
+fn elf_firmware_is_emu018_and_names_the_flash_image() {
+    // emu#062 R1, both targets; also with the size of a flash image.
+    let dir = temp_dir("esp-elf");
+    touch(&dir, &[PROGRAM, ROM, classic::ROMS[0], classic::ROMS[1]]);
+    let mut elf = b"\x7fELF\x01\x01\x01".to_vec();
+    std::fs::write(dir.join("short.elf"), &elf).unwrap();
+    elf.resize(4 << 20, 0);
+    std::fs::write(dir.join("demo.elf"), &elf).unwrap();
+    let results = ["short.elf", "demo.elf"].map(|name| (name, serve_both(&dir, name)));
+    std::fs::remove_dir_all(&dir).unwrap();
+    for (name, runs) in results {
+        for (target, code, stdout, stderr) in runs {
+            assert_eq!((code, stdout.as_str()), (Some(1), ""), "{target}");
+            assert_eq!(
+                stderr,
+                format!(
+                    "error EMU018: firmware '{name}' is an ELF file; target '{target}' \
+                     needs the flash image (.bin)\n"
+                )
+            );
+        }
+    }
+}
+
+#[test]
+fn unreadable_firmware_is_emu018_with_the_system_error() {
+    // emu#062 R2: missing file; a folder opens on Linux but cannot be read.
+    let dir = temp_dir("esp-unreadable");
+    touch(&dir, &[PROGRAM, ROM, classic::ROMS[0], classic::ROMS[1]]);
+    std::fs::create_dir(dir.join("folder")).unwrap();
+    let reason = std::fs::File::open(dir.join("missing.bin")).unwrap_err();
+    let missing = serve_both(&dir, "missing.bin");
+    let folder = serve_both(&dir, "folder");
+    std::fs::remove_dir_all(&dir).unwrap();
+    for (target, code, stdout, stderr) in missing {
+        assert_eq!((code, stdout.as_str()), (Some(1), ""), "{target}");
+        assert_eq!(
+            stderr,
+            format!("error EMU018: firmware 'missing.bin' cannot be read: {reason}\n")
+        );
+    }
+    for (target, code, stdout, stderr) in folder {
+        assert_eq!((code, stdout.as_str()), (Some(1), ""), "{target}");
+        assert!(
+            stderr.starts_with("error EMU018: firmware 'folder' cannot be read: "),
+            "{stderr}"
+        );
+    }
+}
+
 #[test]
 fn invalid_flash_image_is_emu018() {
     // R9 (EMU018, see decisions): checked before QEMU starts, so empty
@@ -122,19 +186,19 @@ fn invalid_flash_image_is_emu018() {
         bytes[13] = 0;
         bytes
     };
-    let cases: [(&str, Option<Vec<u8>>); 6] = [
-        ("missing.bin", None),
-        ("text.bin", Some(b"not firmware\n".to_vec())),
-        ("esp32.bin", Some(image(4 * mib, 0xE9, 0))),
-        ("nomagic.bin", Some(image(4 * mib, 0x00, 9))),
-        ("3mib.bin", Some(image(3 * mib, 0xE9, 9))),
-        ("short.bin", Some(vec![0xE9])),
+    // TC-062-1: a missing file has its own text (emu#062 R2), see
+    // `unreadable_firmware_is_emu018_with_the_system_error`.
+    let cases: [(&str, Vec<u8>); 6] = [
+        ("text.bin", b"not firmware\n".to_vec()),
+        ("esp32.bin", image(4 * mib, 0xE9, 0)),
+        ("nomagic.bin", image(4 * mib, 0x00, 9)),
+        ("3mib.bin", image(3 * mib, 0xE9, 9)),
+        ("short.bin", vec![0xE9]),
+        ("empty.bin", Vec::new()),
     ];
     let mut results = Vec::new();
     for (name, bytes) in &cases {
-        if let Some(bytes) = bytes {
-            std::fs::write(dir.join(name), bytes).unwrap();
-        }
+        std::fs::write(dir.join(name), bytes).unwrap();
         results.push((*name, serve_in(&dir, Some(name))));
     }
     // Positive: a valid start passes the check; the empty QEMU stand-in

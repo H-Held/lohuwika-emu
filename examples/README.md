@@ -24,8 +24,10 @@ GPIO matrix, UART0 TX on GPIO5, an echo with commands that move the pins.
 `esp32s3/demo` (emu#020): firmware of the product example. GPIO2 toggles
 every 1 ms (esp_timer), UART0 115200 8N1 sends `tick <n>\r\n` every 10 ms
 (tick 0 with the first GPIO2 edge), each rising edge on GPIO4 sends
-`btn\r\n`. ELF `esp32s3-demo.elf` next to the image. GPIO4 input needs
-emu#046 in the emulator.
+`btn\r\n`. Two files in `downloads/examples/esp32s3/`: `demo.bin` is the
+flash image and starts (`serve --target esp32s3 --firmware demo.bin`);
+`esp32s3-demo.elf` does not start, it is for the debugger and for
+`lohuwika-emu mem`. The same holds for every ESP32 and ESP32-S3 example.
 
 `esp32/` (emu#021): ESP-IDF blink (GPIO2 and GPIO33), ledc (high and low
 speed channel), uart_echo, idle and missing_pins (emu#044: writes to the

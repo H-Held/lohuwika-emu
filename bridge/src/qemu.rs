@@ -157,14 +157,32 @@ fn esp32_uart_tx_pin(field: &str) -> String {
 /// Checks a flash image for `chip`: size 2, 4, 8 or 16 MiB (QEMU's flash
 /// model), the bootloader image header at its flash offset (ESP32-S3 0,
 /// ESP32 0x1000): magic 0xE9 and the chip ID in the extended header (offset
-/// 12): 9 ESP32-S3, 0 ESP32.
+/// 12): 9 ESP32-S3, 0 ESP32. An ELF file and a file that cannot be read have
+/// their own texts (emu#062), all `EMU018`.
 pub fn check_flash_image(chip: &Chip, path: &Path) -> Result<(), Error> {
     let invalid = || Error::FlashImage {
         path: path.display().to_string(),
         chip: chip.name,
     };
-    let mut file = File::open(path).map_err(|_| invalid())?;
-    let size = file.metadata().map_err(|_| invalid())?.len();
+    let unreadable = |error: std::io::Error| Error::FlashFile {
+        text: format!("firmware '{}' cannot be read: {error}", path.display()),
+    };
+    let mut file = File::open(path).map_err(unreadable)?;
+    let size = file.metadata().map_err(unreadable)?.len();
+    let mut start = Vec::new();
+    (&mut file)
+        .take(4)
+        .read_to_end(&mut start)
+        .map_err(unreadable)?;
+    if start == *b"\x7fELF" {
+        return Err(Error::FlashFile {
+            text: format!(
+                "firmware '{}' is an ELF file; target '{}' needs the flash image (.bin)",
+                path.display(),
+                chip.id
+            ),
+        });
+    }
     if ![2u64, 4, 8, 16].iter().any(|mib| size == mib << 20) {
         return Err(invalid());
     }

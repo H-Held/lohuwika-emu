@@ -131,6 +131,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `serve --target esp32s3` and `esp32`: an ELF file and a file that cannot be
+  read have their own `EMU018` text (before: "not a valid flash image");
+  `examples/README.md` names the file that starts (emu#062). (Z)
 - Wi-Fi: the station joins a network on another channel than the own access
   point (before: always reason 2); the access point and its clients move to
   the new channel. A direct change between networks on two channels works too

@@ -50,3 +50,4 @@
 | 065 | Cleanup after 020 to 061 (7 tickets since 057) | done | 2026-12-19 | dev | [065](065-cleanup/SUMMARY.md) |
 | 067 | Wi-Fi NAT: TCP flow to a silent firmware never ends | done | 2026-12-19 | dev | [067](067-nat-silent-firmware/SUMMARY.md) |
 | 066 | Wi-Fi: station cannot join when the own access point uses another channel | done | 2026-12-19 | dev | [066](066-wifi-apsta-other-channel/SUMMARY.md) |
+| 062 | ESP32-S3 demo firmware: delivered ELF cannot be started | done | 2026-12-19 | dev | [062](062-esp32s3-elf-firmware/SUMMARY.md) |
