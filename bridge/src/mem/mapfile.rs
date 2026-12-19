@@ -47,6 +47,15 @@ fn number(text: &str) -> Option<u64> {
     }
 }
 
+/// `address + size + fill` fits 64 bits. Checked for everything read, so
+/// later sums of these cannot overflow (emu#059).
+fn fits(address: u64, size: u64, fill: u64) -> bool {
+    address
+        .checked_add(size)
+        .and_then(|end| end.checked_add(fill))
+        .is_some()
+}
+
 /// Drops `load address <addr>` after address and size.
 fn strip_load_address(mut split: Vec<&str>) -> Vec<&str> {
     let n = split.len();
@@ -76,6 +85,10 @@ fn add_input(output: &mut Output, input: Pending, last_size: u64) -> Result<(), 
         size: input.size,
         fill: input.fill,
     };
+    let beyond = || "input section beyond the 64-bit address space".to_string();
+    if !fits(input.address, input.size, input.fill) {
+        return Err(beyond());
+    }
     let Some(last) = output.inputs.last_mut() else {
         output.inputs.push(input);
         return Ok(());
@@ -88,7 +101,11 @@ fn add_input(output: &mut Output, input: Pending, last_size: u64) -> Result<(), 
     }
     if input.size == 0 && input.fill != 0 {
         if let Some(previous) = output.inputs.iter_mut().rev().find(|s| s.size != 0) {
-            previous.fill += last_size;
+            previous.fill = previous
+                .fill
+                .checked_add(last_size)
+                .filter(|fill| fits(previous.address, previous.size, *fill))
+                .ok_or_else(beyond)?;
         }
         input.fill = 0;
     }
@@ -126,6 +143,11 @@ pub fn parse(text: &str) -> Result<MapFile, String> {
         let (Some(origin), Some(length)) = (number(origin), number(length)) else {
             return Err(format!("unexpected memory region line {at}"));
         };
+        if !fits(origin, length, 0) {
+            return Err(format!(
+                "memory region line {at} ends beyond the 64-bit address space"
+            ));
+        }
         regions.push(Region {
             name: (*name).to_string(),
             origin,
@@ -146,6 +168,7 @@ fn read_sections(lines: &[&str], first: usize) -> Result<Vec<Output>, String> {
     let mut in_input = false;
     let mut found = false;
     let mut last_size = 0u64;
+    let mut total_size = 0u64;
     for (index, raw) in lines.iter().enumerate() {
         let bad = |what: &str| format!("unexpected {what} at line {}", first + index + 1);
         if raw.starts_with("Cross Reference Table") {
@@ -162,6 +185,9 @@ fn read_sections(lines: &[&str], first: usize) -> Result<Vec<Output>, String> {
                     add_input(section, pending, last_size).map_err(|e| bad(&e))?;
                 }
                 if let Some((section, _)) = output.take() {
+                    total_size = total_size
+                        .checked_add(section.size)
+                        .ok_or_else(|| bad("sum of output section sizes beyond 64 bits"))?;
                     outputs.push(section);
                 }
                 in_input = false;
@@ -171,6 +197,9 @@ fn read_sections(lines: &[&str], first: usize) -> Result<Vec<Output>, String> {
                 if let [address, size] = split.as_slice()
                     && let (Some(address), Some(size)) = (number(address), number(size))
                 {
+                    if !fits(address, size, 0) {
+                        return Err(bad("output section beyond the 64-bit address space"));
+                    }
                     section.address = address;
                     section.size = size;
                     last_size = size;
@@ -214,13 +243,18 @@ fn read_sections(lines: &[&str], first: usize) -> Result<Vec<Output>, String> {
                     if pending.address == Some(address) {
                         pending.size = 0;
                     }
-                    pending.fill += size;
+                    pending.fill = pending
+                        .fill
+                        .checked_add(size)
+                        .ok_or_else(|| bad("\"*fill*\" size"))?;
                 } else if EXPLICIT_BYTES.iter().any(|b| line.contains(b)) {
                     let split: Vec<&str> = line.split_whitespace().collect();
                     if let [_, size, kind, _] = split.as_slice()
                         && EXPLICIT_BYTES.contains(kind)
                     {
-                        pending.fill += number(size).ok_or_else(|| bad("explicit data"))?;
+                        pending.fill = number(size)
+                            .and_then(|size| pending.fill.checked_add(size))
+                            .ok_or_else(|| bad("explicit data"))?;
                     }
                 }
             }
@@ -240,6 +274,9 @@ fn read_sections(lines: &[&str], first: usize) -> Result<Vec<Output>, String> {
                     let (Some(address), Some(size)) = (number(address), number(size)) else {
                         return Err(bad("output section"));
                     };
+                    if !fits(address, size, 0) {
+                        return Err(bad("output section beyond the 64-bit address space"));
+                    }
                     (
                         Output {
                             name: (*name).to_string(),
@@ -363,6 +400,67 @@ Cross Reference Table
                 fill: 4
             }
         );
+    }
+
+    #[test]
+    fn refuses_numbers_beyond_64_bits() {
+        // emu#059 negative: sums overflowed (panic in debug builds).
+        let error = |from: &str, to: &str| {
+            let text = SAMPLE.replacen(from, to, 1);
+            assert_ne!(text, SAMPLE);
+            parse(&text).unwrap_err()
+        };
+        assert_eq!(
+            error("0x3fc88000         0x00053700", "0xffffffffffffff00 0x1000"),
+            "memory region line 7 ends beyond the 64-bit address space"
+        );
+        assert_eq!(
+            error(
+                "0x3fc88000         0x00053700",
+                "0x3fc88000 0xffffffffffffffff"
+            ),
+            "memory region line 7 ends beyond the 64-bit address space"
+        );
+        assert_eq!(
+            error(
+                ".dram0.data     0x3fc8f700     0x2c7f",
+                ".dram0.data 0x3fc8f700 0xffffffffffffffff"
+            ),
+            "unexpected output section beyond the 64-bit address space at line 26"
+        );
+        assert_eq!(
+            error("0x4037f6eb       0x15", "0xffffffffffffffff 0x15"),
+            "unexpected output section beyond the 64-bit address space at line 22"
+        );
+        assert_eq!(
+            error(
+                "0x3fc8f700       0x10 my dir",
+                "0x3fc8f700 0xffffffffffffffff my dir"
+            ),
+            "unexpected input section beyond the 64-bit address space at line 29"
+        );
+        assert_eq!(
+            error("0x4 LONG", "0xffffffffffffffff LONG"),
+            "unexpected input section beyond the 64-bit address space at line 29"
+        );
+        // Each section fits, the sum of the sizes does not.
+        assert_eq!(
+            error(
+                "\nCross Reference Table",
+                "\n.a 0x0 0x8000000000000000\n\n.b 0x0 0x8000000000000000\n\nCross Reference Table"
+            ),
+            "unexpected sum of output section sizes beyond 64 bits at line 34"
+        );
+    }
+
+    #[test]
+    fn default_region_may_span_64_bits() {
+        // emu#059 positive: 64-bit GNU ld prints `*default*` like this.
+        let text = SAMPLE.replace("0xffffffff\n", "0xffffffffffffffff\n");
+        assert_ne!(text, SAMPLE);
+        let map = parse(&text).unwrap();
+        assert_eq!(map.regions[2].length, u64::MAX);
+        assert_eq!(map.sections, parse(SAMPLE).unwrap().sections);
     }
 
     #[test]

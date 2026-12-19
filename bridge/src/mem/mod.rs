@@ -272,6 +272,15 @@ mod tests {
     use super::*;
     use crate::module::find_module;
 
+    /// Result of `f`, or a failed test after 1 s (emu#059: no hang).
+    pub(super) fn in_time<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+        let (done, result) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(f()));
+        result
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("no result within 1 s")
+    }
+
     /// Build folder with an ESP32-S3 ELF, map and partition table, and
     /// optionally `app.bin` of `bin` bytes.
     fn build_dir(name: &str, factory: u32, bin: Option<usize>) -> PathBuf {
@@ -484,6 +493,49 @@ mod tests {
             module(),
             "EMU044",
             format!("partition table '{}' has no app partition", table.display()),
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn map_regions_outside_the_chip_are_refused() {
+        // emu#059 negative: region `b` starts outside every window and ends
+        // where `dram0_0_seg` ends; then a region beyond 64 bits.
+        let dir = build_dir("outside", 0x10_0000, None);
+        let elf = dir.join("app.elf");
+        let map = dir.join("other.map");
+        let text = std::fs::read_to_string(dir.join("app.map")).unwrap();
+        let check = |region: &str, code: &str, message: String| {
+            let changed = text.replace("*default*", &format!("{region}\n*default*"));
+            assert_ne!(changed, text);
+            std::fs::write(&map, changed).unwrap();
+            let (elf, map) = (elf.clone(), map.clone());
+            let error = in_time(move || {
+                static_report(
+                    &elf,
+                    module(),
+                    &Inputs {
+                        map: Some(&map),
+                        partitions: None,
+                    },
+                )
+                .unwrap_err()
+            });
+            assert_eq!((error.code(), error.to_string()), (code, message));
+        };
+        check(
+            "b 0x30000000 0xFCDB700",
+            "EMU011",
+            format!("firmware '{}' is not for esp32s3", elf.display()),
+        );
+        check(
+            "b 0xffffffffffffff00 0x1000",
+            "EMU044",
+            format!(
+                "link map '{}' is not a GNU ld map file: \
+                 memory region line 7 ends beyond the 64-bit address space",
+                map.display()
+            ),
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
