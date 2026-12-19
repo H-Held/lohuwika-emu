@@ -19,7 +19,8 @@ use crate::module::Module;
 
 /// Start of a report line.
 pub const MARKER: &str = "lohuwika-mem v1 ";
-/// Longest line kept; longer output without a newline is not a report.
+/// Longest report line in bytes, without the newline; a longer line is no
+/// report (emu#061).
 const LINE_MAX: usize = 512;
 
 /// Values of one report line.
@@ -67,6 +68,8 @@ pub fn parse_line(line: &str) -> Option<Values> {
 #[derive(Debug, Default)]
 pub struct Watch {
     line: Vec<u8>,
+    /// The current line is longer than `LINE_MAX`; `line` holds its start.
+    too_long: bool,
     first: Option<Values>,
     last: Option<Values>,
 }
@@ -75,13 +78,18 @@ impl Watch {
     pub fn feed(&mut self, bytes: &[u8]) {
         for &byte in bytes {
             if byte == b'\n' {
-                if let Some(values) = parse_line(&String::from_utf8_lossy(&self.line)) {
+                if !self.too_long
+                    && let Some(values) = parse_line(&String::from_utf8_lossy(&self.line))
+                {
                     self.first.get_or_insert(values);
                     self.last = Some(values);
                 }
                 self.line.clear();
+                self.too_long = false;
             } else if self.line.len() < LINE_MAX {
                 self.line.push(byte);
+            } else {
+                self.too_long = true;
             }
         }
     }
@@ -229,6 +237,64 @@ mod tests {
         let report = watch.report(None);
         assert_eq!(report.text(), "heap: not reported (firmware lacks hooks)\n");
         assert_eq!(report.json(), "{\"module\":null,\"hooks\":false}");
+    }
+
+    const SHORT: &str = "lohuwika-mem v1 internal_free=1 internal_min=1 spiram_cfg=0 spiram_total=0 spiram_free=0 spiram_min=0 main_stack_min=2500";
+
+    /// `SHORT` after log output without a newline; `len` bytes in total.
+    fn padded(len: usize) -> Vec<u8> {
+        let mut line = vec![b'x'; len - SHORT.len()];
+        line.extend_from_slice(SHORT.as_bytes());
+        line
+    }
+
+    #[test]
+    fn over_long_line_is_no_report() {
+        // emu#061 negative: byte 512 falls inside the last number, the kept
+        // part ends with `main_stack_min=25`.
+        let line = padded(LINE_MAX + 2);
+        assert!(line[..LINE_MAX].ends_with(b"main_stack_min=25"));
+        for chunk in [1, 7, line.len()] {
+            let mut watch = Watch::default();
+            for bytes in line.chunks(chunk) {
+                watch.feed(bytes);
+            }
+            watch.feed(b"\n");
+            assert_eq!(
+                watch.report(None).text(),
+                "heap: not reported (firmware lacks hooks)\n"
+            );
+        }
+        // One byte too long: cut to `main_stack_min=250`.
+        let mut watch = Watch::default();
+        watch.feed(&padded(LINE_MAX + 1));
+        watch.feed(b"\n");
+        assert_eq!(watch.first, None);
+        assert_eq!(watch.last, None);
+    }
+
+    #[test]
+    fn line_up_to_the_limit_is_a_report() {
+        // emu#061 positive: 511 and exactly 512 bytes.
+        for len in [LINE_MAX - 1, LINE_MAX] {
+            let mut watch = Watch::default();
+            watch.feed(&padded(len));
+            watch.feed(b"\n");
+            assert_eq!(watch.last, parse_line(SHORT), "{len} bytes");
+            assert_eq!(watch.last.unwrap().main_stack_min, 2500, "{len} bytes");
+        }
+    }
+
+    #[test]
+    fn valid_line_after_an_over_long_line_counts() {
+        let mut watch = Watch::default();
+        watch.feed(&padded(LINE_MAX + 2));
+        watch.feed(b"\n");
+        watch.feed(START.as_bytes());
+        let values = parse_line(START.trim_end());
+        assert!(values.is_some());
+        assert_eq!(watch.first, values);
+        assert_eq!(watch.last, values);
     }
 
     #[test]

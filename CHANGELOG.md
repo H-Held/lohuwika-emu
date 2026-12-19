@@ -128,6 +128,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Runtime memory report: a UART0 line longer than 512 bytes is no report
+  (before: the cut line was read, with a wrong last number) (emu#061). (Z)
 - `mem`: a link map region outside the chip's memory that ends where a known
   region ends gives `EMU011` (before: endless loop, memory grew until the
   process was killed); addresses and sizes beyond 64 bits in the map give

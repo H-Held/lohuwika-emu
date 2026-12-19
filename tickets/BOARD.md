@@ -22,7 +22,6 @@ counts.
 | 054 | [Panic with reboot: keep the panic text before QEMU ends](054-panic-text-before-reset/rd.md) | ready | medium | none | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
 | 060 | [Upload: bytes sent again after a rollback keep 115200 baud](060-upload-resend-baud/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 061 | [Runtime memory report: cut over-long line is read as a report](061-mem-runtime-long-line/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 062 | [ESP32-S3 demo firmware: delivered ELF cannot be started](062-esp32s3-elf-firmware/rd.md) | ready | easy | - | dev | none |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | ready | expert | - | dev | none |
 | 064 | [ESP32 and ESP32-S3: radio states as `power` messages](064-esp32-radio-power-states/rd.md) | ready | hard | - | dev | none |
