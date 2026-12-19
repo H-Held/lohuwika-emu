@@ -26,6 +26,8 @@ const PROTO_UDP: u8 = 17;
 pub const POLL_PS: u64 = 1_000_000_000;
 /// TCP retransmission timeout towards the firmware.
 const RTO_PS: u64 = 200_000_000_000;
+/// Repeats without a new ACK before a TCP flow ends: 30 s (emu#067).
+const RTO_REPEATS: u32 = 150;
 /// Idle UDP flows close after this time.
 const UDP_IDLE_PS: u64 = 30_000_000_000_000;
 const MSS: usize = 1460;
@@ -161,6 +163,8 @@ struct TcpFlow {
     fin_seq: Option<u32>,
     client_fin: bool,
     last_send: u64,
+    /// Retransmission timeouts since the last new ACK.
+    repeats: u32,
     closed: bool,
 }
 
@@ -506,6 +510,7 @@ impl Gateway {
                         fin_seq: None,
                         client_fin: false,
                         last_send: now,
+                        repeats: 0,
                         closed: false,
                     };
                     let segment = tcp(&ends, iss, flow.rcv_nxt, SYN | ACK, &[]);
@@ -553,6 +558,7 @@ impl Gateway {
                 flow.buffer.drain(..drain);
                 flow.snd_una = ack;
                 flow.last_send = now;
+                flow.repeats = 0;
             }
         }
         let mut answer = false;
@@ -584,6 +590,13 @@ impl Gateway {
             flow.read_host();
             flow.flush_to_host();
             if flow.snd_una != flow.snd_nxt && now.saturating_sub(flow.last_send) >= RTO_PS {
+                if flow.repeats >= RTO_REPEATS {
+                    // The firmware is gone.
+                    flow.closed = true;
+                    let _ = flow.stream.shutdown(Shutdown::Both);
+                    continue;
+                }
+                flow.repeats += 1;
                 flow.last_send = now;
                 if flow.syn_acked {
                     // Go back to the oldest unacknowledged byte; FIN again
@@ -707,5 +720,195 @@ impl TcpFlow {
             self.snd_nxt = self.snd_nxt.wrapping_add(1);
             self.last_send = now;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+    use std::time::Instant;
+
+    use super::*;
+
+    const AP: [u8; 4] = [192, 168, 4, 1];
+    /// 200 ms: the retransmission timeout.
+    const STEP: u64 = 200 * POLL_PS;
+    const HOUR: u64 = 3_600_000 * POLL_PS;
+    /// First sequence number after our SYN.
+    const FIRST: u32 = 0x1000_0001;
+
+    /// A gateway with a host server; the firmware side is played by hand.
+    struct Net {
+        gateway: Gateway,
+        listener: TcpListener,
+        now: u64,
+    }
+
+    impl Net {
+        fn new() -> Self {
+            Self {
+                gateway: Gateway::new([2; 6], AP, HostBridge::Nat),
+                listener: TcpListener::bind("127.0.0.1:0").unwrap(),
+                now: 0,
+            }
+        }
+
+        /// Segment from the firmware; frames sent back.
+        fn firmware(&mut self, seq: u32, ack: u32, flags: u8) -> Vec<Vec<u8>> {
+            // `tcp` writes from `remote` to `client`: ends swapped.
+            let ends = Ends {
+                client_ip: AP,
+                client_port: self.listener.local_addr().unwrap().port(),
+                remote_ip: [192, 168, 4, 100],
+                remote_port: 50000,
+            };
+            let frame = ethernet([2; 6], [4; 6], ETH_IPV4, &tcp(&ends, seq, ack, flags, &[]));
+            self.gateway.input(self.now, &frame)
+        }
+
+        /// SYN; `finish`: also the ACK of the SYN-ACK. Returns the host side.
+        fn connect(&mut self, finish: bool) -> TcpStream {
+            let answer = self.firmware(100, 0, SYN);
+            assert_eq!(answer.len(), 1);
+            assert_eq!(segment(&answer[0]).1, SYN | ACK);
+            if finish {
+                assert!(self.firmware(101, FIRST, ACK).is_empty());
+            }
+            self.listener.accept().unwrap().0
+        }
+
+        /// Polls without moving the simulated time until `bytes` came from
+        /// the host.
+        fn wait_for(&mut self, bytes: usize) {
+            let start = Instant::now();
+            let mut seen = 0;
+            while seen < bytes {
+                assert!(start.elapsed() < Duration::from_secs(10), "no host data");
+                for frame in self.gateway.poll(self.now) {
+                    seen += segment(&frame).2.len();
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+
+        /// Runs `time` with a silent firmware; number of frames sent.
+        fn silence(&mut self, time: u64) -> usize {
+            let end = self.now + time;
+            let mut frames = 0;
+            while self.now < end && self.gateway.next_poll(self.now).is_some() {
+                self.now += STEP;
+                frames += self.gateway.poll(self.now).len();
+            }
+            self.now = end;
+            frames
+        }
+    }
+
+    /// Sequence number, flags and data of a TCP frame.
+    fn segment(frame: &[u8]) -> (u32, u8, Vec<u8>) {
+        let p = parse_ipv4(&frame[14..]).unwrap().payload;
+        let seq = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
+        (seq, p[13], p[usize::from(p[12] >> 4) * 4..].to_vec())
+    }
+
+    fn ended(net: &Net) -> bool {
+        net.gateway.tcp.is_empty() && net.gateway.next_poll(net.now).is_none()
+    }
+
+    /// The host side reads the end of the connection.
+    fn host_sees_end(mut host: TcpStream) -> bool {
+        host.set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        match host.read(&mut [0; 16]) {
+            Ok(n) => n == 0,
+            Err(error) => error.kind() == ErrorKind::ConnectionReset,
+        }
+    }
+
+    #[test]
+    fn unanswered_syn_ack_ends_the_flow() {
+        // emu#067 C1, C5.
+        let mut net = Net::new();
+        let host = net.connect(false);
+        let frames = net.silence(HOUR);
+        assert!((1..=200).contains(&frames), "{frames} frames");
+        assert!(ended(&net));
+        assert!(host_sees_end(host));
+        // Same ports again.
+        let mut host = net.connect(true);
+        host.write_all(b"again").unwrap();
+        net.wait_for(5);
+        assert_eq!(net.gateway.tcp.len(), 1);
+    }
+
+    #[test]
+    fn unacknowledged_data_ends_the_flow() {
+        // emu#067 C2.
+        let mut net = Net::new();
+        let mut host = net.connect(true);
+        host.write_all(b"hello").unwrap();
+        net.wait_for(5);
+        let frames = net.silence(HOUR);
+        assert!((1..=200).contains(&frames), "{frames} frames");
+        assert!(ended(&net));
+        assert!(host_sees_end(host));
+    }
+
+    #[test]
+    fn unacknowledged_fin_ends_the_flow() {
+        // emu#067 R3: the FIN repeats count too.
+        let mut net = Net::new();
+        drop(net.connect(true));
+        let start = Instant::now();
+        while net.gateway.tcp[0].fin_seq.is_none() {
+            assert!(start.elapsed() < Duration::from_secs(10), "no FIN");
+            net.gateway.poll(net.now);
+        }
+        let frames = net.silence(HOUR);
+        assert!((1..=200).contains(&frames), "{frames} frames");
+        assert!(ended(&net));
+    }
+
+    #[test]
+    fn late_acknowledgements_keep_the_flow() {
+        // emu#067 C3: each ACK comes after 29.8 s of silence.
+        let mut net = Net::new();
+        let mut host = net.connect(true);
+        let sent: Vec<u8> = (0..5000u32).map(|n| (n % 251) as u8).collect();
+        host.write_all(&sent).unwrap();
+        net.wait_for(sent.len());
+        let mut got = Vec::new();
+        while got.len() < sent.len() {
+            for _ in 0..148 {
+                net.now += STEP;
+                net.gateway.poll(net.now);
+            }
+            net.now += STEP;
+            let next = FIRST + got.len() as u32;
+            let data = net
+                .gateway
+                .poll(net.now)
+                .iter()
+                .map(|frame| segment(frame))
+                .find(|(seq, _, data)| *seq == next && !data.is_empty())
+                .expect("the oldest byte is sent again")
+                .2;
+            got.extend(data);
+            net.firmware(101, FIRST + got.len() as u32, ACK);
+        }
+        assert_eq!(got, sent);
+        assert_eq!(net.silence(HOUR), 0);
+        assert_eq!(net.gateway.tcp.len(), 1);
+    }
+
+    #[test]
+    fn idle_flow_stays_open() {
+        // emu#067 C4: nothing unacknowledged, no limit.
+        let mut net = Net::new();
+        let mut host = net.connect(true);
+        assert_eq!(net.silence(HOUR), 0);
+        assert_eq!(net.gateway.tcp.len(), 1);
+        host.write_all(b"late").unwrap();
+        net.wait_for(4);
     }
 }

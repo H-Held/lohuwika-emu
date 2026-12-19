@@ -130,5 +130,7 @@ on the QEMU line protocol `wifi <ps> <hex>` both ways.
 - No WPA3, WEP, enterprise, 802.11n aggregation, power save, roaming,
   ESP-NOW (emu#026), promiscuous mode.
 - NAT: no ICMP to the host, no inbound connections; TCP window 8 segments.
+  A TCP connection ends when the firmware acknowledges nothing for 30 s
+  (150 repeats, 200 ms apart).
 - Tests: [bridge/tests/wifi.rs](../bridge/tests/wifi.rs),
   [cli/tests/esp32/wifi.rs](../cli/tests/esp32/wifi.rs).
