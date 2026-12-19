@@ -95,11 +95,11 @@ mod speed_medium {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
-    /// `gpio_bank1` to 150 ms; events and stderr.
+    /// `gpio_bank1` to 170 ms (TC-052-3: 20 ms more, later start); events and stderr.
     fn bank1_run() -> (Vec<Message>, String) {
         let (child, mut client) = serve();
         let mut events = Vec::new();
-        run(&mut client, 150 * MS, 20 * MS, &mut events);
+        run(&mut client, 170 * MS, 20 * MS, &mut events);
         let stderr = close(client, child);
         (events, stderr)
     }

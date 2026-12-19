@@ -8,7 +8,7 @@
 //! skipped.
 //!
 //! Times: QEMU runs with `-icount shift=2` (4 ns per instruction of either
-//! core). ROM, bootloader and ESP-IDF start take about 41 ms of virtual time
+//! core). ROM, bootloader and ESP-IDF start take about 60 ms of virtual time
 //! before `app_main`; the ROM prints its banner on UART0 (GPIO43) during
 //! that time.
 
@@ -271,6 +271,9 @@ mod speed_medium {
     /// Longest horizon of one `advance`: 20 ms take well under 1 s on the
     /// host, inside the client's 10 s per message.
     const CHUNK: u64 = 20 * MS;
+    // TC-052-3: the runs of this file end 20 ms later (80 and 75 ms instead of
+    // 60 and 55 ms): the ROM log now takes its line time (emu#052), so the
+    // firmware starts about 19 ms later. Limits and tolerances unchanged.
 
     fn firmware(name: &str) -> String {
         format!("downloads/examples/esp32s3/{name}.bin")
@@ -439,12 +442,12 @@ mod speed_medium {
         );
     }
 
-    /// Edges of `blink` on GPIO2 up to 60 ms, `advance` horizons of at most
+    /// Edges of `blink` on GPIO2 up to 80 ms, `advance` horizons of at most
     /// `step` ps.
     fn blink_edges(step: u64) -> (Vec<(u64, u8)>, String) {
         let (child, mut client) = serve(&firmware("blink"), &[]);
         client.pinmap_modes("esp32s3", &[("GPIO2", "out")]);
-        let events = run_in_steps(&mut client, &mut 0, 60 * MS, step);
+        let events = run_in_steps(&mut client, &mut 0, 80 * MS, step);
         let stderr = close(client, child);
         (edges(&events, "GPIO2"), stderr)
     }
@@ -452,7 +455,7 @@ mod speed_medium {
     #[test]
     fn blink_toggles_gpio2_every_millisecond() {
         // R5: edges at n x 1 ms within 10 us. The firmware starts after the
-        // boot (about 41 ms), at the next whole millisecond (decision: the
+        // boot (about 60 ms), at the next whole millisecond (decision: the
         // edges are counted from there, not from 1 ms).
         let (edges, stderr) = blink_edges(CHUNK);
         assert!(edges.len() >= 10, "{edges:?}");
@@ -481,7 +484,7 @@ mod speed_medium {
         // change the guest (patch 0004: fixed turns of the two cores).
         let (reference, _) = blink_edges(CHUNK);
         assert!(!reference.is_empty());
-        for step in [60 * MS, 7_300 * US, 999 * US] {
+        for step in [80 * MS, 7_300 * US, 999 * US] {
             assert_eq!(blink_edges(step).0, reference, "step {step} ps");
         }
     }
@@ -531,9 +534,9 @@ mod speed_medium {
 
     /// C24: the same firmware twice, same events.
     fn assert_identical(name: &str, capabilities: &[&str], pins: &[(&str, &str)]) {
-        let first = event_list(&firmware(name), capabilities, pins, 60 * MS);
+        let first = event_list(&firmware(name), capabilities, pins, 80 * MS);
         assert!(!first.is_empty(), "{name}");
-        let second = event_list(&firmware(name), capabilities, pins, 60 * MS);
+        let second = event_list(&firmware(name), capabilities, pins, 80 * MS);
         assert_eq!(first, second, "{name}");
     }
 
@@ -563,7 +566,7 @@ mod speed_medium {
     fn ledc_is_one_pwm_message_with_period_and_duty() {
         let (child, mut client) = serve(&firmware("ledc"), &["pwm"]);
         client.pinmap_modes("esp32s3", &[("GPIO4", "out")]);
-        let events = run_to(&mut client, 60 * MS);
+        let events = run_to(&mut client, 80 * MS);
         close(client, child);
         let pwms: Vec<_> = events
             .iter()
@@ -594,7 +597,7 @@ mod speed_medium {
         // R6 "or as edges": the engine did not agree to `pwm`.
         let (child, mut client) = serve(&firmware("ledc"), &[]);
         client.pinmap_modes("esp32s3", &[("GPIO4", "out")]);
-        let events = run_to(&mut client, 60 * MS);
+        let events = run_to(&mut client, 80 * MS);
         close(client, child);
         // From the first edge, three periods.
         let all = edges(&events, "GPIO4");
@@ -700,7 +703,7 @@ mod speed_medium {
     fn uart_baud_is_the_one_of_the_divider() {
         let (child, mut client) = serve(&firmware("uart_echo"), &["uart"]);
         client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
-        let events = run_to(&mut client, 60 * MS);
+        let events = run_to(&mut client, 80 * MS);
         close(client, child);
         let bauds: Vec<u64> = events
             .iter()
@@ -813,7 +816,7 @@ mod speed_medium {
         // emu#028 C3, C7, C10: boot clocks, WAITI idle, wake-up, 80 MHz.
         let (child, mut client) = serve(&firmware("power"), &["power", "uart"]);
         client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
-        let events = run_to(&mut client, 55 * MS);
+        let events = run_to(&mut client, 75 * MS);
         close(client, child);
         let trace = common::power_lines(&events);
         let expected = include_str!("traces/esp32s3_power.power");
@@ -855,7 +858,7 @@ mod speed_medium {
         // `power 1`).
         let (child, mut client) = serve(&firmware("power"), &["uart"]);
         client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
-        let events = run_to(&mut client, 55 * MS);
+        let events = run_to(&mut client, 75 * MS);
         close(client, child);
         assert_eq!(common::power_lines(&events), Vec::<String>::new());
         assert!(logged_us(&events, 'C') > 0);

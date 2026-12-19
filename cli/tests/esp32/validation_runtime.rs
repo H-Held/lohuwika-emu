@@ -393,7 +393,7 @@ mod speed_medium {
                 "{}: ROM banner at {rom_at} ps",
                 chip.target
             );
-            // About 41 ms (esp32.rs) plus the PSRAM probe; under 100 ms.
+            // About 60 ms (esp32.rs) plus the PSRAM probe; under 100 ms.
             assert!(
                 app_main < 100 * MS,
                 "{}: app_main at {app_main} ps",
@@ -405,38 +405,26 @@ mod speed_medium {
     }
 
     #[test]
-    fn boot_log_at_info_ends_the_session_with_emu015() {
-        // Negative. ESP-IDF default log level INFO (validate/bootlog):
-        // bootloader and app start print about 2 KB at once. The UART TX
-        // FIFO drains instantly, more than 1024 bytes wait for the line:
-        // EMU015, QEMU stops, the queued bytes are lost. Real chip: boots,
-        // the log takes its line time (gap test below).
+    fn boot_log_at_info_keeps_the_session() {
+        // ESP-IDF default log level INFO (validate/bootlog): bootloader and
+        // app start print about 2 KB. TC-052-2: was
+        // `boot_log_at_info_ends_the_session_with_emu015`; with the TX FIFO
+        // (emu#052 R1) the log waits for the line, no EMU015.
         for chip in CHIPS {
             let mut run = Run::start(chip, &bootlog(chip), &[]);
             let ready = run.until(BOOT, |text| text.contains("VAL ready 1"));
             let text = run.text();
             let end = std::mem::replace(&mut run.end, End::Alive);
             let (code, _, stderr) = run.finish();
-            println!("{}: {end:?} at text {text:?}", chip.target);
-            assert!(!ready, "{}", chip.target);
-            assert!(!text.contains("VAL "), "{text}");
-            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
-            assert_eq!(
-                end,
-                endpoint_error("EMU015: UART0: more than 1024 bytes wait for the line"),
-                "{}",
-                chip.target
-            );
-            assert_eq!(code, Some(1));
-            assert_eq!(
-                stderr,
-                "error EMU015: UART0: more than 1024 bytes wait for the line\n"
-            );
+            assert!(ready, "{}: {end:?} at text {text:?}", chip.target);
+            assert_eq!(end, End::Alive, "{}", chip.target);
+            assert_eq!(code, Some(0), "{stderr}");
+            assert!(!stderr.contains("EMU015"), "{stderr}");
         }
     }
 
     #[test]
-    #[ignore = "gap emu#052: UART TX FIFO never full; boot logs over 1024 bytes end the session (EMU015) instead of slowing the boot"]
+    // TC-052-1: no longer ignored.
     fn gap_boot_log_at_info_arrives_and_delays_app_main() {
         // Real chip: ROM banner, 2nd stage bootloader log, app start log,
         // app_main. The log leaves at 115200 baud through a 128-byte FIFO;
@@ -877,11 +865,8 @@ mod speed_medium {
 
     #[test]
     fn printf_flood_inside_the_bridge_queue_is_line_timed() {
-        // 500 bytes at once (with the lohuwika_mem lines below the 1024 bytes of the
-        // line queue). Real chip: all bytes arrive, one frame (10
+        // 500 bytes at once. As on the chip: all bytes arrive, one frame (10
         // bits) apart; printf blocks until all but 128 (FIFO) are out.
-        // Emulator: same bytes and line timing, but printf returns at once
-        // (TX FIFO drains instantly; gap test below).
         for chip in CHIPS {
             let mut run = Run::boot(chip, firmware(chip), &[]);
             assert!(
@@ -913,7 +898,9 @@ mod speed_medium {
                 chip.target
             );
             assert!(
-                vals["flood_us"] < 5_000,
+                // TC-052-2: was below 5 ms. 372 x 86.8 us = 32.3 ms (emu#052
+                // R1); all 500 bytes take 43.4 ms.
+                (32_000..43_400).contains(&vals["flood_us"]),
                 "{}: printf took {} us",
                 chip.target,
                 vals["flood_us"]
@@ -922,7 +909,7 @@ mod speed_medium {
     }
 
     #[test]
-    #[ignore = "gap emu#052: UART TX FIFO drains instantly; printf never waits for the 115200 baud line"]
+    // TC-052-1: no longer ignored.
     fn gap_printf_flood_blocks_like_a_real_uart() {
         // Real chip: 500 bytes, 128 fit the FIFO, the rest leave at 86.8 us
         // each: printf returns after at least (500 - 128) x 86.8 us = 32 ms.
@@ -936,34 +923,25 @@ mod speed_medium {
     }
 
     #[test]
-    fn printf_flood_past_the_bridge_queue_ends_the_session() {
-        // Negative of the test above: 3000 bytes at once; more than 1024
-        // bytes waiting for the line end the session with EMU015. Real
-        // chip: no loss (gap test below).
+    fn printf_flood_past_the_bridge_queue_keeps_the_session() {
+        // 3000 bytes, more than the 1024 of the bridge queue. TC-052-2: was
+        // `printf_flood_past_the_bridge_queue_ends_the_session`; printf now
+        // waits for the TX FIFO (emu#052 R1). EMU015 for firmware that
+        // ignores a full FIFO: bridge/tests/abi.rs.
         for chip in CHIPS {
             let mut run = Run::boot(chip, firmware(chip), &[]);
             let done = run.command("flood 3000", 500 * MS);
             let end = std::mem::replace(&mut run.end, End::Alive);
             let (code, _, stderr) = run.finish();
-            println!("{}: {end:?} {code:?} {stderr:?}", chip.target);
-            assert!(!done, "{}", chip.target);
-            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
-            assert_eq!(
-                end,
-                endpoint_error("EMU015: UART0: more than 1024 bytes wait for the line"),
-                "{}",
-                chip.target
-            );
-            assert_eq!(code, Some(1));
-            assert_eq!(
-                stderr,
-                "error EMU015: UART0: more than 1024 bytes wait for the line\n"
-            );
+            assert!(done, "{}: {end:?}", chip.target);
+            assert_eq!(end, End::Alive, "{}", chip.target);
+            assert_eq!(code, Some(0), "{stderr}");
+            assert!(!stderr.contains("EMU015"), "{stderr}");
         }
     }
 
     #[test]
-    #[ignore = "gap emu#052: more than 1024 bytes waiting for the UART line end the session (EMU015); a real chip blocks printf and loses nothing"]
+    // TC-052-1: no longer ignored.
     fn gap_printf_flood_of_3000_bytes_arrives() {
         for chip in CHIPS {
             let mut run = Run::boot(chip, firmware(chip), &[]);
@@ -999,9 +977,8 @@ mod speed_medium {
 
     #[test]
     fn isr_output_during_a_printf_flood_is_not_lost() {
-        // Real chip and emulator: every '!' of the ISR and every byte of
-        // main arrive. Emulator: main's 600 bytes enter the line queue at
-        // once, the ISR marks follow them (gap test below).
+        // As on the chip: every '!' of the ISR and every byte of main
+        // arrive; the marks mix into main's text while its printf waits.
         for chip in CHIPS {
             let (inside, all, main_us) = mixed(chip);
             println!(
@@ -1009,12 +986,13 @@ mod speed_medium {
                 chip.target
             );
             assert_eq!(all, 60, "{}: marks", chip.target);
-            assert!(inside <= 2, "{}: {inside} marks inside", chip.target);
+            // TC-052-2: was at most 2 marks (emu#052 R1).
+            assert!(inside >= 30, "{}: {inside} marks inside", chip.target);
         }
     }
 
     #[test]
-    #[ignore = "gap emu#052: UART TX FIFO drains instantly; ISR output does not interleave with a blocked printf as on a real chip"]
+    // TC-052-1: no longer ignored.
     fn gap_isr_output_interleaves_with_a_blocked_printf() {
         // Real chip: main's printf blocks about 41 ms ((600 - 128) x
         // 86.8 us); the 1 ms ISR puts its '!' into the FIFO meanwhile:

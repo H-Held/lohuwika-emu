@@ -224,17 +224,18 @@ mod speed_medium {
             .collect()
     }
 
-    /// `blink` to 50 ms, EN low and GPIO0 `gpio0` at 50 ms, EN high at
-    /// 60 ms, run to `end`, horizons of at most `step`. (Inputs after an
-    /// early stop would be dropped, DRAFT.md section 7: all at 50 ms.)
+    /// `blink` to 70 ms, EN low and GPIO0 `gpio0` at 70 ms, EN high at
+    /// 80 ms, run to `end`, horizons of at most `step`. (Inputs after an
+    /// early stop would be dropped, DRAFT.md section 7: all at 70 ms.)
+    /// TC-052-3: every time 20 ms later, so that `blink` runs at the pulse.
     fn en_pulse(gpio0: u8, end: u64, step: u64) -> (Vec<Message>, String) {
         let (child, mut client) = serve("blink");
         let mut events = Vec::new();
-        run(&mut client, 50 * MS, step, &mut events);
-        input(&mut client, 50 * MS, "EN", 0);
-        input(&mut client, 50 * MS, "GPIO0", gpio0);
-        run(&mut client, 60 * MS, step, &mut events);
-        input(&mut client, 60 * MS, "EN", 1);
+        run(&mut client, 70 * MS, step, &mut events);
+        input(&mut client, 70 * MS, "EN", 0);
+        input(&mut client, 70 * MS, "GPIO0", gpio0);
+        run(&mut client, 80 * MS, step, &mut events);
+        input(&mut client, 80 * MS, "EN", 1);
         run(&mut client, end, step, &mut events);
         let stderr = close(client, child);
         (events, stderr)
@@ -244,21 +245,21 @@ mod speed_medium {
     fn gpio0_low_at_en_rise_enters_download_mode() {
         // R1 (positive): EN low holds the chip, GPIO0 low at the rising
         // edge selects the ROM download mode.
-        let (events, _) = en_pulse(0, 100 * MS, CHUNK);
-        assert!(text(&events, 0, 50 * MS).contains(FLASH_BOOT));
-        // Chip off from 50 ms: GPIO2 reported low once, then quiet.
+        let (events, _) = en_pulse(0, 120 * MS, CHUNK);
+        assert!(text(&events, 0, 70 * MS).contains(FLASH_BOOT));
+        // Chip off from 70 ms: GPIO2 reported low once, then quiet.
         let edges = gpio2(&events);
-        let off: Vec<_> = edges.iter().filter(|(t, _)| *t >= 50 * MS).collect();
+        let off: Vec<_> = edges.iter().filter(|(t, _)| *t >= 70 * MS).collect();
         assert!(
-            off.is_empty() || off == [&(50 * MS, 0)],
+            off.is_empty() || off == [&(70 * MS, 0)],
             "GPIO2 after EN low: {off:?}"
         );
         assert_eq!(
-            text(&events, 50 * MS, 60 * MS),
+            text(&events, 70 * MS, 80 * MS),
             "",
             "no output while EN is low"
         );
-        let after = text(&events, 60 * MS, 100 * MS);
+        let after = text(&events, 80 * MS, 120 * MS);
         assert!(after.contains(DOWNLOAD), "{after:?}");
         assert!(!after.contains(FLASH_BOOT), "{after:?}");
     }
@@ -266,28 +267,28 @@ mod speed_medium {
     #[test]
     fn gpio0_high_at_en_rise_boots_the_flash_again() {
         // R1: the same pulse with GPIO0 high restarts the firmware.
-        let (events, _) = en_pulse(1, 110 * MS, CHUNK);
-        let after = text(&events, 60 * MS, 110 * MS);
+        let (events, _) = en_pulse(1, 150 * MS, CHUNK);
+        let after = text(&events, 80 * MS, 150 * MS);
         assert!(after.contains(FLASH_BOOT), "{after:?}");
         assert!(!after.contains("DOWNLOAD"), "{after:?}");
-        // blink starts about 41 ms after the rise, at a whole millisecond
+        // blink starts about 60 ms after the rise, at a whole millisecond
         // of its own clock (which starts at the rise).
         let restarted: Vec<_> = gpio2(&events)
             .into_iter()
-            .filter(|(t, _)| *t > 60 * MS)
+            .filter(|(t, _)| *t > 80 * MS)
             .collect();
         assert!(restarted.len() >= 5, "{restarted:?}");
         for (t, _) in &restarted {
-            assert!((t - 60 * MS) % MS <= 10 * US, "edge at {t} ps");
+            assert!((t - 80 * MS) % MS <= 10 * US, "edge at {t} ps");
         }
     }
 
     #[test]
     fn en_pulse_does_not_depend_on_the_step_size() {
         // The reset runs at the EN edge, not at the end of a horizon.
-        let (reference, _) = en_pulse(0, 80 * MS, CHUNK);
-        assert!(text(&reference, 60 * MS, 80 * MS).contains(DOWNLOAD));
-        let (other, _) = en_pulse(0, 80 * MS, 1_300 * US);
+        let (reference, _) = en_pulse(0, 100 * MS, CHUNK);
+        assert!(text(&reference, 80 * MS, 100 * MS).contains(DOWNLOAD));
+        let (other, _) = en_pulse(0, 100 * MS, 1_300 * US);
         assert_eq!(other, reference);
     }
 
@@ -338,9 +339,10 @@ mod speed_medium {
         run(&mut client, 10 * MS, CHUNK, &mut events);
         assert!(events.is_empty(), "{events:?}");
         input(&mut client, 10 * MS, "EN", 1);
-        run(&mut client, 60 * MS, CHUNK, &mut events);
+        // TC-052-3: 80 ms instead of 60 ms, the firmware starts later.
+        run(&mut client, 80 * MS, CHUNK, &mut events);
         close(client, child);
-        let banner = text(&events, 10 * MS, 60 * MS);
+        let banner = text(&events, 10 * MS, 80 * MS);
         assert!(banner.starts_with("ESP-ROM:esp32s3"), "{banner:?}");
         assert!(banner.contains(FLASH_BOOT), "{banner:?}");
         assert!(!gpio2(&events).is_empty());
