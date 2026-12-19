@@ -158,21 +158,47 @@ mod speed_medium {
 
     /// Input ranges of the ESP32-S3 in V, as ESP-IDF documents them.
     const ESP32S3_RANGE: [f64; 4] = [0.95, 1.25, 1.75, 3.1];
+    /// ESP-IDF cuts each term of its correction (three, at 12 dB five) to
+    /// whole mV; a chip shows the same. Half of the sum, in mV.
+    const ESP32S3_ROUNDING: [f64; 4] = [1.0, 1.0, 1.0, 1.5];
 
+    // Test change TC-075-1 (docs/TEST_CHANGES.md): expected an ideal straight
+    // line and no calibration values; emu#075 R2 asks for calibrated readings.
     #[test]
-    fn esp32s3_codes_follow_the_input_range() {
-        // Ranges 950, 1250, 1750, 3100 mV; no calibration values in the eFuse.
-        const RANGE: [f64; 4] = [0.95, 1.25, 1.75, 3.1];
-        for (adc1, adc2) in [(0.3, 0.9), (0.9, 1.2)] {
-            for (unit, atten, code, mv) in first_results(&ESP32S3, adc1, adc2) {
-                let volts: f64 = if unit == 1 { adc1 } else { adc2 };
-                let want = (volts / RANGE[atten] * 4095.0).min(4095.0);
-                assert!(
-                    (f64::from(code) - want).abs() <= 1.0,
-                    "ADC{unit} attenuation {atten}: {code}, want {want}"
-                );
-                assert_eq!(mv, -1);
-            }
+    fn esp32s3_calibrated_readings_are_the_engine_voltage() {
+        // Each conversion another voltage, 2 to 98 % of the range.
+        let asked = RefCell::new(Vec::new());
+        let (_, text) = run(&ESP32S3, 1_300 * MS, 5 * MS, &|_| {
+            let mut asked = asked.borrow_mut();
+            // Two conversions before the first line.
+            let line = asked.len().saturating_sub(2);
+            let part = 0.02 + 0.96 * ((line / 8 * 7 + line % 8) % 24) as f64 / 23.0;
+            asked.push(part * ESP32S3_RANGE[line % 4]);
+            asked[asked.len() - 1]
+        });
+        let asked = asked.into_inner();
+        let mut errors = [const { Vec::new() }; 8];
+        let numbers = |line: &str| {
+            let n: Result<Vec<usize>, _> = line.split(' ').map(str::parse).collect();
+            n.ok().filter(|n| n.len() == 4)
+        };
+        for (i, n) in text.lines().filter_map(numbers).enumerate() {
+            let atten = n[1];
+            assert_eq!((n[0], atten), (i % 8 / 4 + 1, i % 4), "{n:?}");
+            let (want, lsb) = (asked[i + 2] * 1000.0, ESP32S3_RANGE[atten] / 4.096);
+            let off = n[3] as f64 - want;
+            assert!(
+                off.abs() <= 2.0 * lsb + ESP32S3_ROUNDING[atten],
+                "{n:?}: want {want} mV"
+            );
+            errors[i % 8].push(off);
+        }
+        // Without the rounding, on average: within 2 LSB.
+        for (i, errors) in errors.iter().enumerate() {
+            assert!(errors.len() >= 20, "{i}: {}", errors.len());
+            let mean = errors.iter().sum::<f64>() / errors.len() as f64;
+            let lsb = ESP32S3_RANGE[i % 4] / 4.096;
+            assert!(mean.abs() <= 2.0 * lsb, "{i}: {mean} mV");
         }
     }
 
