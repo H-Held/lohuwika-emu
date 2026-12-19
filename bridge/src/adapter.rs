@@ -59,6 +59,13 @@ pub trait Adapter: Send {
         }
     }
 
+    /// Reason why `pin` cannot be mapped at all (`P0010` in `pinmap`), for
+    /// pins the target lists without a mode (emu#049). Default: none.
+    fn pin_refused(&self, pin: &str) -> Option<String> {
+        let _ = pin;
+        None
+    }
+
     /// Reason why `pin` cannot be mapped as `out` (`P0010` in `pinmap`),
     /// for pins the target lists without an output driver. Default: none.
     fn output_refused(&self, pin: &str) -> Option<String> {

@@ -499,7 +499,7 @@ impl Adapter for Qemu {
     }
 
     fn caps(&self, pin: &str) -> PinCaps {
-        pin_caps(self.chip, pin)
+        pin_caps(self.chip, self.module, pin)
     }
 
     fn run_report(&self) -> Option<RunReport> {
@@ -517,6 +517,15 @@ impl Adapter for Qemu {
         let level = u8::from(level == Level::High);
         self.child
             .send(&format!("input {} {field} {level}", time.as_ps()))
+    }
+
+    fn pin_refused(&self, pin: &str) -> Option<String> {
+        let module = self.module?;
+        let part = module_use(module, pin)?;
+        Some(format!(
+            "{pin} is used by the {part} of module '{}'",
+            module.name
+        ))
     }
 
     fn output_refused(&self, pin: &str) -> Option<String> {
@@ -594,9 +603,17 @@ fn has_en(chip: &Chip) -> bool {
     chip.pins.contains(&"EN")
 }
 
+/// [`Module::reserved`] for a pin name.
+fn module_use(module: &Module, pin: &str) -> Option<&'static str> {
+    module.reserved(gpio_number(pin)?)
+}
+
 /// `EN` and input-only pins have no output; `EN` and every GPIO pad are
-/// inputs (emu#046).
-fn pin_caps(chip: &Chip, pin: &str) -> PinCaps {
+/// inputs (emu#046). Pins that `module` uses itself offer nothing (emu#049).
+fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
+    if module.is_some_and(|module| module_use(module, pin).is_some()) {
+        return PinCaps::default();
+    }
     let en = pin == "EN" && has_en(chip);
     let gpio = chip.pins.contains(&pin) && gpio_number(pin).is_some();
     PinCaps {
@@ -711,7 +728,7 @@ mod tests {
         // emu#023 R1
         assert_eq!(ESP32S3.pins.last(), Some(&"EN"));
         let caps = |chip, pin| {
-            let caps = pin_caps(chip, pin);
+            let caps = pin_caps(chip, None, pin);
             (caps.output, caps.input)
         };
         assert_eq!(caps(&ESP32S3, "EN"), (false, true));

@@ -41,10 +41,10 @@ no voltages. The circuit engine (LoHuWiKa) has them.
 Fast reference tests: `cargo test --release --locked -p lohuwika-emu-bridge --lib reference`
 
 ```text
-test result: ok. 17 passed; 0 failed; 4 ignored; 0 measured; 67 filtered out
+test result: ok. 18 passed; 0 failed; 2 ignored; 0 measured; 99 filtered out
 ```
 
-With `-- --ignored`: the 4 gap tests fail, as expected.
+With `-- --ignored`: the 2 gap tests fail, as expected.
 
 | Check | Real chip | Target | Result |
 |---|---|---|---|
@@ -63,19 +63,20 @@ With `-- --ignored`: the 4 gap tests fail, as expected.
 | ADC channels (ESP32 18, S3 20) | `adc` | none | **gap emu#047** |
 | DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#047** |
 | ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | none | **gap emu#048** |
-| Module flash/PSRAM pins not usable | taken by module | offered as outputs | **gap emu#049** |
+| Module flash/PSRAM pins not usable | taken by module | no mode offered, `P0010 ... is used by the flash of module ...` | pass (emu#049 closed) |
 
 "Pins with functions they must not have": checked negative for every pin:
 no `out` on input-only pads, no `adc` outside ADC channels, no pin outside
-the pad set (`no_pin_offers_a_mode_the_chip_cannot_have`). Found: only the
-module pins of emu#049 (target offers what the module takes).
+the pad set (`no_pin_offers_a_mode_the_chip_cannot_have`), no mode on a pin
+the module takes (`module_refuses_its_flash_and_psram_pins`).
 
 QEMU tests: `cargo test --release --locked -p lohuwika-emu --test esp32 validation_pins`
 ```text
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 96 filtered out; finished in 15.98s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 119 filtered out; finished in 9.65s
 ```
 
-All 20 modules start with `blink`; their pin list equals the bare chip (gap emu#049).
+All 20 modules start with `blink`; their pin list equals the bare chip, without
+modes on the flash and PSRAM pins.
 
 ## All gaps of the suite
 
@@ -84,7 +85,7 @@ All 20 modules start with `blink`; their pin list equals the bare chip (gap emu#
 | emu#046 (closed) | was: GPIO input only on `EN`, strapping, UART RX. Now every pad | A |
 | emu#047 | no ADC, DAC, touch | A |
 | emu#048 | ESP32: no `EN`, no strapping | A |
-| emu#049 | module flash/PSRAM pins still offered | A |
+| emu#049 (closed) | was: module flash/PSRAM pins still offered. Now: no mode, `P0010` | A |
 | emu#050 | done here: `--flash-endurance <cycles>` per test, `EMU045` warning or `EMU046` error (data errors not modelled) | B |
 | emu#051 | flash erase ~0.1 ms instead of ~45 ms | B |
 | emu#052 | UART TX never blocks; >1024 bytes queued = `EMU015` | B |
