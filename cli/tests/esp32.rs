@@ -898,6 +898,11 @@ mod demo;
 #[path = "esp32/gpio_in.rs"]
 mod gpio_in;
 
+// emu#047: one-shot ADC (`speed_medium` tests, CI job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/adc.rs"]
+mod adc;
+
 // Validation suite (emu#045): pin functions against the datasheet table,
 // module against bare chip, memory sizes.
 #[path = "esp32/validation_pins.rs"]

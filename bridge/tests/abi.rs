@@ -433,3 +433,57 @@ fn quit_while_bytes_wait_at_a_reset_ends_the_emulator() {
     );
     assert_eq!(code, Some(0));
 }
+
+#[test]
+fn sample_waits_for_the_value_of_the_engine() {
+    // emu#047: no time passes, the same run goes on after `value`.
+    let host = host_with(1, "adc", &["FIXTURE_ADC"]);
+    let (lines, code) = run(
+        &host,
+        "adc 4 36\nrun 2500\nvalue 1650000\nvalue -300000\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "sample 1000 4",
+            "adc 1000 1650000",
+            "sample 2000 4",
+            "adc 2000 -300000",
+            "stopped 2500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn sample_without_node_or_value_is_an_error() {
+    // Negative: no `adc` line, GPIO4 not in it, another line than `value`.
+    let host = || host_with(1, "adcbad", &["FIXTURE_ADC"]);
+    for map in ["", "adc\n", "adc 5 36\n"] {
+        let (lines, code) = run(&host(), &format!("{map}run 2500\nvalue 1\n"));
+        assert_eq!(
+            lines,
+            [
+                "ready",
+                "log EMU012 ADC2 channel 0 is GPIO4, not mapped with mode 'adc'",
+                "error EMU012 ADC channel 0 has no mapped node",
+            ],
+            "{map:?}"
+        );
+        assert_eq!(code, Some(1));
+    }
+    for answer in ["value", "value 1x", "run 3000"] {
+        let (lines, code) = run(&host(), &format!("adc 4\nrun 2500\n{answer}\n"));
+        assert_eq!(
+            lines[2],
+            format!("error EMU015 expected 'value', got '{answer}'")
+        );
+        assert_eq!(code, Some(1));
+    }
+    for line in ["adc 64", "adc x", "adc4"] {
+        let (lines, code) = run(&host(), &format!("{line}\nrun 2500\n"));
+        assert_eq!(lines[1], format!("error EMU015 unknown command '{line}'"));
+        assert_eq!(code, Some(1));
+    }
+}

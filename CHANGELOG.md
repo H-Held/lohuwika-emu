@@ -134,6 +134,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Targets `esp32`, `esp32s3` with `--radio`: `power` messages of `domain`
   `radio` (`off`, `rx`, `tx` per frame) when the engine agreed `power`
   ([docs/power.md](docs/power.md), emu#064). (Y)
+- Targets `esp32` and `esp32s3`: one-shot ADC (emu#047). The pins of ADC1 and
+  ADC2 offer mode `adc`, the endpoint offers `sample`; firmware reads the node
+  voltage of the engine. Needs a new QEMU build (`scripts/build-qemu.sh`).
+  Firmware that converts a pin without a mapped node ends with `EMU012`
+  (before: it hung). See `docs/adc.md`. (Y)
 
 ### Changed
 
