@@ -16,7 +16,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::child::require_files;
-use crate::line_child::{LineChild, Wire};
+use crate::hex::{hex, unhex};
+use crate::line_child::{LineChild, Wire, frame_bits};
 use crate::mem::{RunReport, Watch};
 use crate::module::{Module, PsramMode};
 use crate::radio::{AccessPoint, RadioConfig, RadioError};
@@ -307,20 +308,6 @@ impl Wifi {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) {
-        return None;
-    }
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
-        .collect()
-}
-
 #[derive(Debug)]
 pub struct Qemu {
     chip: &'static Chip,
@@ -577,19 +564,6 @@ fn uart_receiver(chip: &Chip, pin: &str) -> bool {
     } else {
         chip.uart_pins.iter().any(|(_, rx)| *rx == pin)
     }
-}
-
-/// Bits per frame of `8N1`-like formats: start, data, parity, stop.
-fn frame_bits(format: &str) -> u64 {
-    let bytes = format.as_bytes();
-    let data = bytes
-        .first()
-        .map_or(8, |b| u64::from(b.saturating_sub(b'0')));
-    let parity = u64::from(bytes.get(1).is_some_and(|b| *b != b'N'));
-    let stop = bytes
-        .get(2)
-        .map_or(1, |b| u64::from(b.saturating_sub(b'0')));
-    1 + data + parity + stop
 }
 
 /// The chip has the `EN` input (ESP32-S3, emu#023).

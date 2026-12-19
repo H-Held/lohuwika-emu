@@ -14,7 +14,7 @@
 
 use std::fmt::Write as _;
 
-use super::json_string;
+use crate::json::json_string;
 use crate::module::Module;
 
 /// Start of a report line.

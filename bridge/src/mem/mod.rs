@@ -12,9 +12,10 @@ mod partition;
 mod runtime;
 
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::Error;
+use crate::json::json_string;
 use crate::module::Module;
 
 pub use layout::Usage;
@@ -45,22 +46,6 @@ pub struct StaticReport {
     pub module: &'static Module,
     pub regions: Vec<Usage>,
     pub app: App,
-}
-
-fn json_string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if u32::from(c) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", u32::from(c));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 fn optional(value: Option<u64>) -> String {
@@ -170,11 +155,6 @@ impl StaticReport {
     }
 }
 
-/// `elf` with another extension, or a file in the ELF's folder.
-fn beside(elf: &Path, extension: &str) -> PathBuf {
-    elf.with_extension(extension)
-}
-
 /// Static memory report of `elf` for `module` (emu#022 R3). Errors:
 /// `EMU011` (not an Xtensa ELF, or not for the module's chip), `EMU044`
 /// (link map or partition table), `EMU040` (app does not fit, R5).
@@ -192,7 +172,7 @@ pub fn static_report(
 
     let map_path = inputs
         .map
-        .map_or_else(|| beside(elf, "map"), Path::to_path_buf);
+        .map_or_else(|| elf.with_extension("map"), Path::to_path_buf);
     let map_shown = map_path.display().to_string();
     let map_text = std::fs::read(&map_path).map_err(|_| Error::BuildFile {
         text: format!("link map '{map_shown}' not found; give it with '--map <file>'"),
@@ -239,7 +219,7 @@ pub fn static_report(
         text: format!("partition table '{table_shown}' has no app partition"),
     })?;
 
-    let bin = beside(elf, "bin");
+    let bin = elf.with_extension("bin");
     let (image, image_file) = match std::fs::metadata(&bin) {
         Ok(meta) if meta.is_file() => (
             meta.len(),
@@ -271,6 +251,7 @@ pub fn static_report(
 mod tests {
     use super::*;
     use crate::module::find_module;
+    use std::path::PathBuf;
 
     /// Result of `f`, or a failed test after 1 s (emu#059: no hang).
     pub(super) fn in_time<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {

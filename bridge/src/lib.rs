@@ -11,6 +11,8 @@
 mod adapter;
 pub mod child;
 mod error;
+mod hex;
+mod json;
 mod line_child;
 pub mod mem;
 pub mod module;

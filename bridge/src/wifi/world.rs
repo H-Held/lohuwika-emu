@@ -25,6 +25,7 @@ use std::io::Write;
 use super::frame::{self, BROADCAST, Bss, ETHERTYPE_EAPOL, Frame, Kind};
 use super::msg::{ApSettings, Command, Event, Iface, ScanRecord};
 use super::net::Gateway;
+use crate::hex::hex;
 use crate::radio::{AccessPoint, Channel, ChannelKind, Delivery, Medium, RadioConfig, RadioError};
 
 const US: u64 = 1_000_000;
@@ -256,7 +257,6 @@ struct Link {
     bssid: [u8; 6],
     ssid: Vec<u8>,
     channel: u8,
-    wpa2: bool,
     last_beacon: u64,
     rssi: f64,
     token: u64,
@@ -514,7 +514,7 @@ impl World {
             })?;
         self.run_until(t_ps.max(self.now))?;
         let Some(command) = Command::decode(bytes) else {
-            let head: String = bytes.iter().take(16).map(|b| format!("{b:02x}")).collect();
+            let head = hex(&bytes[..bytes.len().min(16)]);
             self.warnings.push((
                 "EMU071",
                 format!("wifi message from '{node}' not understood: {head}"),
@@ -1988,7 +1988,6 @@ impl World {
             bssid: target.bssid,
             ssid: join.ssid.clone(),
             channel: target.channel,
-            wpa2: target.wpa2,
             last_beacon: now,
             rssi,
             token,
@@ -2024,7 +2023,6 @@ impl World {
                     return;
                 };
                 let (bssid, channel) = (link.bssid, link.channel);
-                let _ = link.wpa2;
                 let mut dst = [0u8; 6];
                 dst.copy_from_slice(&eth[..6]);
                 let ethertype = u16::from_be_bytes([eth[12], eth[13]]);
