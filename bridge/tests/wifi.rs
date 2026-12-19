@@ -641,24 +641,28 @@ fn firmware_disconnect_reports_reason_8_and_deauthenticates() {
     assert!(new.is_empty(), "{new:?}");
 }
 
+/// Value of `name` in a line of the radio trace, without quotes.
+fn trace_field<'l>(line: &'l str, name: &str) -> &'l str {
+    let at = line.find(&format!("\"{name}\":")).unwrap() + name.len() + 3;
+    line[at..]
+        .split([',', '}'])
+        .next()
+        .unwrap()
+        .trim_matches('"')
+}
+
 /// Data frames (to the AP) and their attempts in the trace: (len, airtime ps).
 fn data_frames(lines: &[String], src: &str) -> Vec<(u64, u64, String)> {
     lines
         .iter()
         .filter(|l| l.contains(&format!("\"src\":\"{src}\"")) && l.contains("\"dst\":\"ap1\""))
         .map(|l| {
-            let field = |name: &str| -> String {
-                let at = l.find(&format!("\"{name}\":")).unwrap() + name.len() + 3;
-                l[at..]
-                    .split([',', '}'])
-                    .next()
-                    .unwrap()
-                    .trim_matches('"')
-                    .to_string()
-            };
-            let t: u64 = field("t").parse().unwrap();
-            let t_end: u64 = field("t_end").parse().unwrap();
-            (field("len").parse().unwrap(), t_end - t, field("result"))
+            let number = |name: &str| trace_field(l, name).parse::<u64>().unwrap();
+            (
+                number("len"),
+                number("t_end") - number("t"),
+                trace_field(l, "result").to_string(),
+            )
         })
         .filter(|(len, ..)| *len > 1000)
         .collect()
@@ -1454,11 +1458,7 @@ fn tx_intervals(states: &[RadioState]) -> Vec<(u64, u64)> {
 
 /// Frames of `src` in the radio trace: [start, end), one per frame.
 fn sent_frames(lines: &[String], src: &str) -> Vec<(u64, u64)> {
-    let number = |line: &str, name: &str| -> u64 {
-        let at = line.find(&format!("\"{name}\":")).unwrap() + name.len() + 3;
-        let digits = line[at..].split([',', '}']).next().unwrap();
-        digits.parse().unwrap()
-    };
+    let number = |line: &str, name: &str| trace_field(line, name).parse::<u64>().unwrap();
     let frames: std::collections::BTreeSet<(u64, u64)> = lines
         .iter()
         .filter(|line| line.contains(&format!("\"src\":\"{src}\"")))
