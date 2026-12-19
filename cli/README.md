@@ -25,6 +25,24 @@ version 0), then exits.
   protocol error (sent or received), `EMU027` if the client closes without
   `bye`.
 
+## Trace and replay
+
+```sh
+lohuwika-emu serve --target atmega328p --firmware blink.hex --trace t.jsonl
+lohuwika-emu replay t.jsonl --target atmega328p --firmware blink.hex
+lohuwika-emu trace stats t.jsonl --json
+```
+
+- `serve --trace <file>`: one JSON line per protocol message. The same run
+  gives the same file. `--trace-wall` adds the real time, so files differ.
+  `--trace-max-msg-bytes <n>` cuts longer messages (default 0: no limit); a
+  cut trace cannot be replayed.
+- `replay`: sends the engine messages again and compares every answer:
+  `replay ok: <n> messages` (exit 0) or `EMU034` with the first difference
+  (exit 1). Target options as for `serve`, without `--serial`.
+- `trace stats`: count and bytes per message type, largest messages, time span.
+- Format and limits: [docs/trace.md](../docs/trace.md).
+
 ## Version as JSON (contract for lohuwika-studio)
 
 `lohuwika-emu --version --json` prints exactly one line to stdout, exit 0:
@@ -283,7 +301,11 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `EMU029` | An adapter offers a capability the endpoint does not implement (`checkpoint`; library error of `Endpoint::new`, no target offers it) | 1 |
+| `EMU030` | Trace file cannot be written or read; `serve` stops before the client can connect | 1 |
+| `EMU031` | `replay`: trace is for another target | 1 |
+| `EMU032` | `replay`, `trace stats`: a trace line is not valid JSON, no trace record, or cut | 1 |
 | `EMU033` | Warning: AVR UART byte lost, receiver overrun (RX FIFO full) | - |
+| `EMU034` | `replay`: the endpoint answers differently (first `seq`, expected, got) | 1 |
 | `EMU045` | Warning: an erase past the `--flash-endurance` limit of a 4 KiB flash sector (once per sector) | - |
 | `EMU046` | Erase past the `--flash-endurance` limit with `--flash-endurance-action error` | 1 |
 | `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |

@@ -9,6 +9,7 @@ use super::message::{
     ByeReason, Hello, Message, Mode, PinInfo, Polarity, Power, Pwm, Role, StopReason, TargetInfo,
     Uart,
 };
+use crate::trace::TraceWriter;
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
 use crate::{
     Adapter, Error, Level, PowerEvent, PwmEvent, SampleRequest, SimTime, StartOptions, Stop,
@@ -175,6 +176,8 @@ pub struct Endpoint {
     /// `power` changes after the horizon they were reported in (emu#028
     /// R4), sorted by time: sent in a later horizon with `t` unchanged.
     held_power: Vec<PowerEvent>,
+    /// Records the messages of the session (emu#012).
+    trace: Option<TraceWriter>,
 }
 
 impl std::fmt::Debug for Endpoint {
@@ -228,6 +231,7 @@ impl Endpoint {
             ignored: Vec::new(),
             pwm_edges: Vec::new(),
             held_power: Vec::new(),
+            trace: None,
         })
     }
 
@@ -267,6 +271,17 @@ impl Endpoint {
         };
         let capabilities = adapter.capabilities();
         Self::new(info, adapter, capabilities)
+    }
+
+    /// Records every message of the session from now on (emu#012).
+    pub fn set_trace(&mut self, trace: TraceWriter) {
+        self.trace = Some(trace);
+    }
+
+    /// The trace and the accepted time for its records.
+    pub(crate) fn trace(&mut self) -> Option<(&mut TraceWriter, u64)> {
+        let t = self.t_acc;
+        self.trace.as_mut().map(|trace| (trace, t))
     }
 
     pub const fn state(&self) -> State {

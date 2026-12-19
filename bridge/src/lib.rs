@@ -27,6 +27,7 @@ mod scripted;
 pub mod session;
 mod simavr;
 mod target;
+pub mod trace;
 pub mod transport;
 mod types;
 pub mod upload;
