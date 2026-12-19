@@ -22,6 +22,7 @@ counts.
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | ready | expert | - | dev | none |
 | 064 | [ESP32 and ESP32-S3: radio states as `power` messages](064-esp32-radio-power-states/rd.md) | ready | hard | - | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
+| 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 
 ## Releases
 
@@ -57,6 +58,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
+- 009: code done, merge needs Henry's answer on golden traces
+  ([question](../decisions/open/2026-12-19-009-trace-hello-golden.md)). 070: needs 009 (2026-12-19).
 - 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
   2026-12-11) (Henry, 2026-12-11).
 
@@ -66,7 +69,10 @@ None.
 
 ## Open decisions
 
-None. Closed on 2026-12-09:
+- [009: change the hello line in four recorded traces?](../decisions/open/2026-12-19-009-trace-hello-golden.md)
+  (blocks the merge of 009)
+
+Closed on 2026-12-09:
 [006](../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md),
 [007](../decisions/closed/2026-12-09-007-stm32-ci-codes.md),
 [008](../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md).
