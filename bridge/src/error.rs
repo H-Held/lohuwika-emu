@@ -74,6 +74,11 @@ pub enum Error {
         path: String,
         chip: &'static str,
     },
+    /// ESP32 firmware that cannot be read or is an ELF file (emu#062).
+    /// `text` is the full message after the code.
+    FlashFile {
+        text: String,
+    },
     /// STM32 firmware missing, not an ARM ELF or for another core
     /// (emu#007). `text` is the full message after the code.
     ArmFirmware {
@@ -200,7 +205,7 @@ impl Error {
             Self::AdcUnmapped { .. } => "EMU012",
             Self::Emulator { .. } => "EMU015",
             Self::AbiMismatch { .. } => "EMU016",
-            Self::FlashImage { .. } => "EMU018",
+            Self::FlashImage { .. } | Self::FlashFile { .. } => "EMU018",
             Self::ArmFirmware { .. } => "EMU019",
             Self::RenodeVersion { .. } => "EMU020",
             Self::RtlOptions { .. } => "EMU006",
@@ -277,6 +282,7 @@ impl fmt::Display for Error {
             | Self::AbiMismatch { text }
             | Self::Strapping { text }
             | Self::FlashWorn { text }
+            | Self::FlashFile { text }
             | Self::BuildFile { text } => f.write_str(text),
             Self::FlashImage { path, chip } => {
                 write!(f, "firmware '{path}' is not a valid {chip} flash image")

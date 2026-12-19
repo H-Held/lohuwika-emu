@@ -79,7 +79,8 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
 ```
 
 - Firmware: a merged flash image of 2, 4, 8 or 16 MiB (bootloader at 0,
-  e.g. `esptool merge-bin --pad-to-size 4MB`). Checked before QEMU starts.
+  e.g. `esptool merge-bin --pad-to-size 4MB`). Checked before QEMU starts. The
+  ELF of the build does not start (no bootloader, no partition table).
 - Time: `-icount shift=2`, 4 ns per instruction of either core (both cores
   share one virtual clock). `resolution_ps` 1. The cores take turns of 1000
   instructions (patch 0004), so events do not depend on the `advance` step
@@ -272,7 +273,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU015` | Emulator program reported an internal error | 1 |
 | `EMU016` | Device model of another hook ABI version (QEMU patches) | 1 |
 | `EMU017` | Warning: firmware wrote an unmodelled register (once per address) | - |
-| `EMU018` | Firmware missing or not a valid ESP32-S3 flash image | 1 |
+| `EMU018` | ESP32 or ESP32-S3 firmware cannot be read, is an ELF file, or is no valid flash image of the chip (one text each) | 1 |
 | `EMU019` | Firmware missing, not an ARM ELF, or for another STM32 core | 1 |
 | `EMU020` | Fetched Renode is not the pinned release | 1 |
 | `EMU022` | Warning: STM32 UART byte dropped, receiver disabled | - |
