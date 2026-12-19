@@ -229,6 +229,61 @@ impl AccessPoint {
     }
 }
 
+/// Simulated phone `[[radio.ble_central]]` (emu#027): a radio node that runs
+/// a script as Bluetooth LE central.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BleCentral {
+    /// Radio node; default id `phone<k>` (k from 1, file order), 8 dBm.
+    pub node: Node,
+    /// Script file (JSON lines), relative to the co-simulation file.
+    pub script: String,
+    /// File for the log; `None`: stderr.
+    pub log: Option<String>,
+}
+
+impl BleCentral {
+    /// Reads every `[[radio.ble_central]]` of a co-simulation file (file
+    /// order). Errors: `EMU064` with the line, `EMU063` tx power.
+    pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let tables = read_tables(text)?.map_or_else(Vec::new, |tables| tables.centrals);
+        tables
+            .into_iter()
+            .enumerate()
+            .map(|(index, table)| ble_central(Reader::new(table), index + 1))
+            .collect()
+    }
+}
+
+fn ble_central(mut r: Reader, k: usize) -> Result<BleCentral, RadioError> {
+    let id = r.text("id")?.unwrap_or_else(|| format!("phone{k}"));
+    if id.is_empty() {
+        let line = r.line("id");
+        return Err(RadioError::config(line, "node id must not be empty"));
+    }
+    let script = r.text("script")?.ok_or_else(|| r.missing("script"))?;
+    let place = r
+        .numbers::<3>("position")?
+        .ok_or_else(|| r.missing("position"))?;
+    position(&place).map_err(|reason| RadioError::config(r.line("position"), reason))?;
+    let mut node = Node::new(&id, place);
+    node.tx_power_dbm = r.number("tx_power_dbm")?.unwrap_or(8.0);
+    tx_power(node.tx_power_dbm)?;
+    if let Some(gain) = r.number("antenna_gain_dbi")? {
+        in_range("antenna_gain_dbi", gain, -20.0, 20.0)
+            .map_err(|reason| RadioError::config(r.line("antenna_gain_dbi"), reason))?;
+        node.antenna_gain_dbi = gain;
+    }
+    if let Some(sensitivity) = r.number("sensitivity_dbm")? {
+        in_range("sensitivity_dbm", sensitivity, -120.0, 0.0)
+            .map_err(|reason| RadioError::config(r.line("sensitivity_dbm"), reason))?;
+        node.sensitivity_dbm = Some(sensitivity);
+    }
+    let log = r.text("log")?;
+    r.finish()?;
+    Ok(BleCentral { node, script, log })
+}
+
 impl RadioConfig {
     /// Reads the `[radio]` part of a co-simulation file. `Ok(None)`: the
     /// file has none of `[radio]`, `[[radio.node]]`, `[[radio.wall]]`,
@@ -441,6 +496,8 @@ struct Tables {
     /// `[[radio.ap]]` (emu#025): read by [`AccessPoint::parse`], skipped by
     /// `RadioConfig::parse`.
     aps: Vec<Table>,
+    /// `[[radio.ble_central]]` (emu#027): read by [`BleCentral::parse`].
+    centrals: Vec<Table>,
 }
 
 enum Section {
@@ -453,6 +510,7 @@ enum Section {
     Wall,
     Interferer,
     Ap,
+    BleCentral,
 }
 
 fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
@@ -462,6 +520,7 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
         walls: Vec::new(),
         interferers: Vec::new(),
         aps: Vec::new(),
+        centrals: Vec::new(),
     };
     let mut seen = false;
     let mut section = Section::Root;
@@ -496,7 +555,15 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
                     tables.aps.push(table(line, "[[radio.ap]]"));
                     Section::Ap
                 }
-                ("radio.node" | "radio.wall" | "radio.interferer" | "radio.ap", false) => {
+                ("radio.ble_central", true) => {
+                    tables.centrals.push(table(line, "[[radio.ble_central]]"));
+                    Section::BleCentral
+                }
+                (
+                    "radio.node" | "radio.wall" | "radio.interferer" | "radio.ap"
+                    | "radio.ble_central",
+                    false,
+                ) => {
                     return Err(RadioError::config(
                         line,
                         format!("use [[{name}]] (array of tables)"),
@@ -533,6 +600,7 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
             Section::Wall => tables.walls.last_mut(),
             Section::Interferer => tables.interferers.last_mut(),
             Section::Ap => tables.aps.last_mut(),
+            Section::BleCentral => tables.centrals.last_mut(),
         };
         let Some(target) = target else {
             continue;
