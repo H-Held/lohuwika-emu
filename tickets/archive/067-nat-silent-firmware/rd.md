@@ -1,10 +1,10 @@
 # 067 - Wi-Fi NAT: TCP flow to a silent firmware never ends
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one file, unit tests)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 065)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/067-nat-silent-firmware
 - Merge into: dev
