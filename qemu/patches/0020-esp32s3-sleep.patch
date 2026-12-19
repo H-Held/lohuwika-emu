@@ -439,7 +439,7 @@
  
      if (hold == env->runstall) {
          return;
-@@ -364,6 +368,104 @@
+@@ -364,6 +368,116 @@
      efuse->efuses_internal.blocks.rd_repeat_data3 |= bits;
  }
  
@@ -482,6 +482,8 @@
 +{
 +    static const int sram[] = { ESP32S3_MEMREGION_DRAM, ESP32S3_MEMREGION_IRAM };
 +
++    /* Reports first: see esp32s3_lohuwika_sleep() */
++    esp32_gpio_release(&s->gpio.parent);
 +    for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
 +        esp32s3_update_runstall(s, i);
 +    }
@@ -489,7 +491,6 @@
 +        address_space_set(&address_space_memory, esp32s3_memmap[sram[i]].base, 0,
 +                          esp32s3_memmap[sram[i]].size, MEMTXATTRS_UNSPECIFIED);
 +    }
-+    esp32_gpio_release(&s->gpio.parent);
 +}
 +
 +/* lohuwika-emu (emu#063): pad levels for the wake-up sources. */
@@ -506,37 +507,48 @@
 + * timers on the XTAL and APB clocks stand still, the firmware goes on after
 + * the call. Deep sleep: the digital part has no power, the chip boots again
 + * with the RTC memory and time kept.
++ *
++ * Order: with both cores stopped, setting a timer lets the -icount clock jump
++ * to the next deadline at once. So reports (they set the bridge's timer) come
++ * before the stop, and a core runs again before any timer is set.
++ *
++ * Core 1 starts WAKE_CORE1_NS after core 0: when both become ready at once,
++ * the state of the vCPU loop decides which one takes the first turn (4 us).
 + */
++#define WAKE_CORE1_NS 1000
++
 +static void esp32s3_lohuwika_sleep(void *opaque, int n, int level)
 +{
 +    Esp32s3SocState *s = ESP32S3_SOC(opaque);
 +    Esp32s3RtcSleep before = s->lohuwika_sleep;
 +
-+    s->lohuwika_sleep = level;
 +    if (level == ESP32S3_RTC_LIGHT_SLEEP) {
++        lohuwika_emu_cpu_sleep("light_sleep");
++        s->lohuwika_sleep = level;
 +        esp_systimer_stop(&s->systimer.parent);
 +        for (int i = 0; i < ARRAY_SIZE(s->timg); i++) {
-+            esp_timg_stop(&s->timg[i].parent);
++            esp_timg_stop(&s->timg[i]);
 +        }
 +        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
 +            esp32s3_update_runstall(s, i);
 +        }
-+        lohuwika_emu_cpu_sleep("light_sleep");
 +    } else if (level == ESP32S3_RTC_DEEP_SLEEP) {
-+        esp32s3_lohuwika_digital_off(s);
 +        lohuwika_emu_cpu_sleep("deep_sleep");
++        s->lohuwika_sleep = level;
++        esp32s3_lohuwika_digital_off(s);
 +    } else {
++        s->lohuwika_sleep = level;
++        esp32s3_update_runstall(s, 0);
 +        if (before == ESP32S3_RTC_DEEP_SLEEP) {
 +            esp32s3_lohuwika_reset(s);
 +        } else {
 +            esp_systimer_resume(&s->systimer.parent);
 +            for (int i = 0; i < ARRAY_SIZE(s->timg); i++) {
-+                esp_timg_resume(&s->timg[i].parent);
++                esp_timg_resume(&s->timg[i]);
 +            }
 +        }
-+        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
-+            esp32s3_update_runstall(s, i);
-+        }
++        timer_mod(s->cpu_reset_hold[1], qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + WAKE_CORE1_NS);
++        esp32s3_update_runstall(s, 1);
 +        lohuwika_emu_cpu_sleep_end();
 +    }
 +}
@@ -544,7 +556,7 @@
  static void esp32s3_lohuwika_boot(Esp32s3SocState *s, bool reset)
  {
      int g0 = s->lohuwika_level[0], g3 = s->lohuwika_level[3];
-@@ -381,31 +483,10 @@
+@@ -381,31 +495,10 @@
      esp32s3_lohuwika_efuses(s);
      s->lohuwika_held = false;
      if (reset) {
@@ -580,7 +592,7 @@
      } else {
          for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
              esp32s3_update_runstall(s, i);
-@@ -429,30 +510,22 @@
+@@ -429,30 +522,22 @@
          if (level) {
              esp32s3_lohuwika_boot(s, true);
          } else {
@@ -620,7 +632,7 @@
      }
  }
  
-@@ -655,6 +728,10 @@
+@@ -655,6 +740,10 @@
  
      qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_DIG_RESET_GPIO, 0,
                                  qdev_get_gpio_in_named(dev, ESP32S3_RTC_DIG_RESET_GPIO, 0));
@@ -631,7 +643,7 @@
      qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_CLK_UPDATE_GPIO, 0,
                                  qdev_get_gpio_in_named(dev, ESP32S3_RTC_CLK_UPDATE_GPIO, 0));
      for (int i = 0; i < ms->smp.cpus; ++i) {
-@@ -807,6 +884,7 @@
+@@ -807,6 +896,7 @@
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_cpu_reset,  ESP32S3_RTC_CPU_RESET_GPIO, ESP32S3_CPU_COUNT);
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_cpu_stall,  ESP32S3_RTC_CPU_STALL_GPIO, ESP32S3_CPU_COUNT);
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);

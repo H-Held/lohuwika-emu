@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The LoHuWiKa Authors
 //
-// sleep (emu#063): light sleep 50 ms with timer wake-up, light sleep until
+// sleep (emu#063): two light sleeps of 50 ms with timer wake-up (ESP-IDF
+// measures its wake-up time in the first one), light sleep until
 // GPIO4 is high, deep sleep 100 ms with timer wake-up. After the deep sleep
 // the chip boots again; a variable in RTC memory counts the boots. GPIO5 high
 // at the first boot: deep sleep without a wake-up source instead. Every line
@@ -40,6 +41,7 @@ void app_main(void)
 
 	esp_sleep_enable_timer_wakeup(50 * 1000);
 	light_sleep("timer");
+	light_sleep("again");
 
 	esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
 	gpio_wakeup_enable(GPIO_NUM_4, GPIO_INTR_HIGH_LEVEL);

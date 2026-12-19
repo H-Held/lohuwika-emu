@@ -29,8 +29,8 @@ flash image and starts (`serve --target esp32s3 --firmware demo.bin`);
 `esp32s3-demo.elf` does not start, it is for the debugger and for
 `lohuwika-emu mem`. The same holds for every ESP32 and ESP32-S3 example.
 
-`esp32s3/sleep` (emu#063): light sleep 50 ms (timer), light sleep until GPIO4
-is high, deep sleep 100 ms (timer), then a second boot with a counter kept in
+`esp32s3/sleep` (emu#063): two light sleeps of 50 ms (timer), light sleep
+until GPIO4 is high, deep sleep 100 ms (timer), then a second boot with a counter kept in
 RTC memory. GPIO5 high at the first boot: deep sleep without a wake-up source.
 
 `esp32/` (emu#021): ESP-IDF blink (GPIO2 and GPIO33), ledc (high and low

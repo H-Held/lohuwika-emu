@@ -1,20 +1,17 @@
 # 063 - Progress
 
-Updated: 2026-12-19 19:15 UTC. Base: `origin/dev` at lock time.
+Updated: 2026-12-19 20:30 UTC. Base: `origin/dev` at lock time.
 
 ## State
 
 - Before: firmware `sleep` hangs at the first `esp_light_sleep_start`, last
   line `boot 1 cause=0`, no power message (QEMU without `0020`).
-- `qemu/patches/0020-esp32s3-sleep.patch` written: RTC_CNTL sleep registers,
-  main timer alarm, wake-up by timer, GPIO, EXT1; light and deep sleep in the
-  ESP32-S3 machine. Not tested yet.
-- Example firmware `examples/esp32s3/sleep` builds.
+- `qemu/patches/0020-esp32s3-sleep.patch`, example `examples/esp32s3/sleep`,
+  8 tests in `cli/tests/esp32/sleep.rs`: all pass. clippy ok.
 
 ## Next step
 
-Build QEMU, run the firmware, write `cli/tests/esp32/sleep.rs` (C1 to C5,
-sleep without source, `EN` during a sleep), docs, full run.
+Full run, `SUMMARY.md`, merge. New ticket: Wi-Fi in a sleep (open problems).
 
 ## Decisions and assumptions
 
@@ -28,6 +25,24 @@ sleep without source, `EN` during a sleep), docs, full run.
   subtracts this time from the sleep.
 - 2026-12-19: light sleep stops system timer and timer groups (XTAL and APB
   are off on the chip); ESP-IDF corrects `esp_timer` from the RTC time.
+
+- 2026-12-19: example with `CONFIG_PM_SLP_IRAM_OPT=y`: without it ESP-IDF ends
+  the first light sleep 8.6 ms early (`DEFAULT_SLEEP_OUT_OVERHEAD_US`), on the
+  chip too. C1 checks the second sleep: ESP-IDF measures its wake-up time in
+  the first.
+- 2026-12-19: C2: `active` 309 us after the edge (clock wait), not at the edge.
+- 2026-12-19: at a wake-up core 1 starts 1 us after core 0. Both at once: the
+  vCPU loop decided the order, the run moved by 4 us with capability `power`.
+
+## Errors found on the way
+
+- GPIO wake-up came 9.45 ms late: a timer set while both cores stand lets the
+  `-icount` clock jump. Reports come before the stop now, timers after the
+  start of core 0.
+
+## Tests
+
+- 1 s light sleep: 5 ms wall time, 1 s idle: 34 ms.
 
 ## Open problems
 
