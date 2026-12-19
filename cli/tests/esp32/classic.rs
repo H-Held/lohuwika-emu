@@ -13,7 +13,7 @@ use std::process::Command;
 use super::common::{finish, spawn_in};
 use super::{PROGRAM, root, temp_dir, touch};
 
-const ROMS: [&str; 2] = [
+pub(super) const ROMS: [&str; 2] = [
     "downloads/esp32/rom/esp32-v3-rom.bin",
     "downloads/esp32/rom/esp32-v3-rom-app.bin",
 ];
