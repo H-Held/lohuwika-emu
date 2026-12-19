@@ -341,6 +341,8 @@ pub struct Qemu {
     module: Option<&'static Module>,
     watch: Watch,
     wifi: Option<Wifi>,
+    /// The engine wants `power` and there is a Wi-Fi device (emu#064).
+    radio_power: bool,
 }
 
 impl Qemu {
@@ -419,6 +421,7 @@ impl Qemu {
             module,
             watch: Watch::default(),
             wifi,
+            radio_power: false,
         })
     }
 
@@ -445,6 +448,9 @@ impl Qemu {
             }
             wifi.world.run_until(reached.max(wifi.world.now()))?;
             wifi.warn();
+            // emu#064: radio states of this node among QEMU's own outputs.
+            let mut states = wifi.world.take_radio_states();
+            states.retain(|change| self.radio_power && change.node == wifi.node);
             let mut lines = Vec::new();
             for output in wifi.world.take_events() {
                 if output.node == wifi.node {
@@ -454,6 +460,14 @@ impl Qemu {
             }
             for line in lines {
                 self.child.send(&line)?;
+            }
+            if !states.is_empty() {
+                self.child.put_back(stop);
+                for change in states {
+                    self.child
+                        .insert_power(radio_power(change.time_ps, change.state));
+                }
+                continue;
             }
             match stop {
                 Stop::Reached(_) if reached < until.as_ps() => {}
@@ -547,6 +561,11 @@ impl Adapter for Qemu {
     /// WAITI changes often (FreeRTOS idle): QEMU reports power states only
     /// when the engine wants them.
     fn enable_power(&mut self) -> Result<(), Error> {
+        if self.wifi.is_some() {
+            // emu#064: the radio is off until `esp_wifi_start`.
+            self.radio_power = true;
+            self.child.insert_power(radio_power(0, "off"));
+        }
         self.child.send("power 1")
     }
 
@@ -581,6 +600,17 @@ impl Adapter for Qemu {
 
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         self.child.send(&format!("discard {}", time.as_ps()))
+    }
+}
+
+/// State of domain `radio` (emu#064), without clock and detail.
+fn radio_power(time_ps: u64, state: &str) -> PowerEvent {
+    PowerEvent {
+        time: SimTime::from_ps(time_ps),
+        domain: "radio".to_string(),
+        state: state.to_string(),
+        clock_hz: None,
+        detail: None,
     }
 }
 

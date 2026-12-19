@@ -56,7 +56,7 @@ mod speed_medium {
     use super::super::client::Client;
     use super::super::root;
     use super::*;
-    use lohuwika_emu_bridge::protocol::{Encoding, Message};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message, Power};
 
     const MS: u64 = 1_000_000_000;
     const S: u64 = 1_000 * MS;
@@ -120,26 +120,25 @@ mod speed_medium {
     }
 
     fn serve(chip: &str, radio: &str) -> (Child, Client) {
-        let mut child = spawn_in(
-            &root(),
-            &[
-                "serve",
-                "--target",
-                chip,
-                "--firmware",
-                &firmware(chip),
-                "--radio",
-                radio,
-                "--encoding",
-                "json",
-            ],
-        );
+        serve_with(chip, &firmware(chip), &["--radio", radio], &["uart"])
+    }
+
+    fn serve_with(
+        chip: &str,
+        firmware: &str,
+        options: &[&str],
+        capabilities: &[&str],
+    ) -> (Child, Client) {
+        let mut args = vec!["serve", "--target", chip, "--firmware", firmware];
+        args.extend(options);
+        args.extend(["--encoding", "json"]);
+        let mut child = spawn_in(&root(), &args);
         let Ok(spec) = super::super::common::read_listening(&mut child) else {
             let (code, _, stderr) = finish(child);
             panic!("serve did not start (exit {code:?}): {stderr}");
         };
         let mut client = Client::connect(&spec, Encoding::Json);
-        client.hello_with(&["uart"]);
+        client.hello_with(capabilities);
         let tx = if chip == "esp32" { "GPIO1" } else { "GPIO43" };
         client.pinmap_modes(chip, &[(tx, "out")]);
         (child, client)
@@ -207,6 +206,75 @@ mod speed_medium {
     #[test]
     fn esp32_fetches_the_page_through_the_access_point() {
         fetches_the_page("esp32");
+    }
+
+    /// `power` messages and UART0 text up to `done` or `end` ps.
+    fn power_until(client: &mut Client, done: &str, end: u64) -> (Vec<Power>, String) {
+        // Every WAITI stops the run.
+        client.no_drain();
+        let (mut t_acc, mut text, mut powers) = (0, String::new(), Vec::new());
+        while t_acc < end && !text.contains(done) {
+            for message in client.advance((t_acc + 200 * MS).min(end)).unwrap() {
+                match message {
+                    Message::Stopped { at, .. } => t_acc = at,
+                    Message::Uart(uart) => text.push_str(&String::from_utf8_lossy(&uart.data)),
+                    Message::Power(power) => powers.push(power),
+                    _ => {}
+                }
+            }
+        }
+        (powers, text)
+    }
+
+    #[test]
+    fn radio_states_come_as_power_messages() {
+        // emu#064 R1, R2: `off` from reset to `esp_wifi_start`, then `rx`
+        // and `tx` in turn while the example joins (no PSK match: it ends
+        // early). The frames themselves: bridge/tests/wifi.rs.
+        let radio = cosim("wifi-power", "another-psk", 5.0);
+        let options = ["--radio", radio.to_str().unwrap()];
+        let image = firmware("esp32s3");
+        let (child, mut client) = serve_with("esp32s3", &image, &options, &["power", "uart"]);
+        let (powers, text) = power_until(&mut client, "wifi: disconnected 15", 10 * S);
+        close(client, child);
+        assert!(text.contains("wifi: disconnected 15"), "{text:?}");
+        assert!(
+            powers.windows(2).all(|pair| pair[0].t <= pair[1].t),
+            "time order"
+        );
+        // R4: the reset state of the CPU stays the first message.
+        assert_eq!((powers[0].domain.as_str(), powers[0].t), ("cpu", 0));
+        let states: Vec<_> = powers.iter().filter(|p| p.domain == "radio").collect();
+        assert_eq!((states[0].state.as_str(), states[0].t), ("off", 0));
+        assert_eq!(states[1].state, "rx");
+        assert!(
+            states[1].t > 10 * MS,
+            "esp_wifi_start at {} ps",
+            states[1].t
+        );
+        assert!(states.len() > 10, "{states:?}");
+        for (n, power) in states.iter().enumerate().skip(1) {
+            let want = if n % 2 == 1 { "rx" } else { "tx" };
+            assert_eq!(power.state, want, "message {n}");
+            assert_eq!((power.clock_hz, &power.detail), (None, &None));
+        }
+        for pair in states[1..].windows(2).filter(|pair| pair[0].state == "tx") {
+            // Management frames at 1 Mbit/s: preamble 192 us, 14 bytes and more.
+            let air = pair[1].t - pair[0].t;
+            assert!((304_000_000..3_000_000_000).contains(&air), "{air} ps");
+        }
+        std::fs::remove_dir_all(radio.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn without_radio_only_the_cpu_reports_power() {
+        // Negative (emu#064 R3): no Wi-Fi device, no `radio` message.
+        let image = "downloads/examples/esp32s3/power.bin";
+        let (child, mut client) = serve_with("esp32s3", image, &[], &["power", "uart"]);
+        let (powers, _) = power_until(&mut client, "no such text", 60 * MS);
+        close(client, child);
+        assert!(powers.len() > 3, "{powers:?}");
+        assert!(powers.iter().all(|p| p.domain == "cpu"), "{powers:?}");
     }
 
     #[test]
