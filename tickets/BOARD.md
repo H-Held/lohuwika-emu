@@ -11,7 +11,7 @@ counts.
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
+| 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |

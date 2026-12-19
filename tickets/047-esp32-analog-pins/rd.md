@@ -1,10 +1,10 @@
 # 047 - ADC, DAC and touch pins on ESP32 and ESP32-S3
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (ADC model with attenuation, DAC, touch; protocol `adc` mode)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/047-esp32-analog-pins
 - Merge into: dev
