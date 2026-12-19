@@ -1,10 +1,10 @@
 # 061 - Runtime memory report: cut over-long line is read as a report
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one flag in `Watch`, tests)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 057)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/061-mem-runtime-long-line
 - Merge into: dev
