@@ -31,6 +31,19 @@ use crate::{
     Error, Level, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, Stop, UartEvent,
 };
 
+/// Bits per frame of `8N1`-like formats: start, data, parity, stop.
+pub(crate) fn frame_bits(format: &str) -> u64 {
+    let bytes = format.as_bytes();
+    let data = bytes
+        .first()
+        .map_or(8, |b| u64::from(b.saturating_sub(b'0')));
+    let parity = u64::from(bytes.get(1).is_some_and(|b| *b != b'N'));
+    let stop = bytes
+        .get(2)
+        .map_or(1, |b| u64::from(b.saturating_sub(b'0')));
+    1 + data + parity + stop
+}
+
 /// How one emulator program writes times and pins.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Wire {

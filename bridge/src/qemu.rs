@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use crate::child::require_files;
 use crate::hex::{hex, unhex};
-use crate::line_child::{LineChild, Wire};
+use crate::line_child::{LineChild, Wire, frame_bits};
 use crate::mem::{RunReport, Watch};
 use crate::module::{Module, PsramMode};
 use crate::radio::{AccessPoint, RadioConfig, RadioError};
@@ -564,19 +564,6 @@ fn uart_receiver(chip: &Chip, pin: &str) -> bool {
     } else {
         chip.uart_pins.iter().any(|(_, rx)| *rx == pin)
     }
-}
-
-/// Bits per frame of `8N1`-like formats: start, data, parity, stop.
-fn frame_bits(format: &str) -> u64 {
-    let bytes = format.as_bytes();
-    let data = bytes
-        .first()
-        .map_or(8, |b| u64::from(b.saturating_sub(b'0')));
-    let parity = u64::from(bytes.get(1).is_some_and(|b| *b != b'N'));
-    let stop = bytes
-        .get(2)
-        .map_or(1, |b| u64::from(b.saturating_sub(b'0')));
-    1 + data + parity + stop
 }
 
 /// The chip has the `EN` input (ESP32-S3, emu#023).

@@ -22,6 +22,7 @@ use super::config::{Interferer, InterfererKind, RadioConfig};
 use super::physics::{
     Channel, band_fraction, crosses, dbm_to_mw, distance_m, mw_to_db, noise_dbm, path_loss_db,
 };
+use crate::json::json_string;
 
 /// Result of one frame at one receiver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -733,20 +734,4 @@ fn unit_random(seed: u64, src: usize, index: u64, dst: usize) -> f64 {
         x = z ^ (z >> 31);
     }
     (x >> 11) as f64 / (1u64 << 53) as f64
-}
-
-fn json_string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if u32::from(c) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", u32::from(c));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
