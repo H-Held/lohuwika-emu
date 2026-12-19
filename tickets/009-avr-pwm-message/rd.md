@@ -1,10 +1,10 @@
 # 009 - AVR target: `pwm` message for timer PWM, notice for long edge-only runs
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (timer mode detection in the simavr bridge, start and stop of PWM trains, exact times)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/009-avr-pwm-message
 - Merge into: dev
