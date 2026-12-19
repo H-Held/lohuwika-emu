@@ -269,11 +269,13 @@ mod speed_medium {
 
     #[test]
     fn without_radio_only_the_cpu_reports_power() {
-        // Negative (emu#064 R3): no Wi-Fi device, no `radio` message.
-        let image = "downloads/examples/esp32s3/power.bin";
-        let (child, mut client) = serve_with("esp32s3", image, &[], &["power", "uart"]);
-        let (powers, _) = power_until(&mut client, "no such text", 60 * MS);
+        // Negative (emu#064 R3, eval C3): the same firmware without a Wi-Fi
+        // device: `esp_wifi_init` fails, no `radio` message.
+        let image = firmware("esp32s3");
+        let (child, mut client) = serve_with("esp32s3", &image, &[], &["power", "uart"]);
+        let (powers, text) = power_until(&mut client, "ESP_ERR_NOT_FOUND", 500 * MS);
         close(client, child);
+        assert!(text.contains("ESP_ERR_NOT_FOUND"), "{text:?}");
         assert!(powers.len() > 3, "{powers:?}");
         assert!(powers.iter().all(|p| p.domain == "cpu"), "{powers:?}");
     }

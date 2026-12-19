@@ -1533,6 +1533,34 @@ fn radio_states_of_a_station_follow_its_frames() {
 }
 
 #[test]
+fn one_udp_packet_at_1_mbit_is_one_tx_of_its_air_time() {
+    // Eval C1: 100 bytes of UDP data from a station far away (1 Mbit/s).
+    // Frame: 24 header, 8 LLC/SNAP, 20 IPv4, 8 UDP, 100 data, 4 FCS = 164
+    // bytes; 192 us preamble + 164 x 8 us = 1504 us.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0)]),
+        vec![ap("ap1", "home", "", 6, 1500.0)],
+        &["esp"],
+    );
+    sim.start_sta("esp");
+    connected(&sim.connect("esp", "home", ""));
+    let ip = dhcp_lease(&mut sim, "esp");
+    sim.run(50 * MS);
+    sim.world.take_radio_states();
+    let packet = udp(ip, 5000, [192, 168, 4, 1], 9, &[7; 100]);
+    sim.tx("esp", Iface::Sta, eth(BSSID1, STA_MAC, 0x0800, &packet));
+    sim.run(50 * MS);
+    let states = sim.world.take_radio_states();
+    let names: Vec<_> = states.iter().map(|s| s.state).collect();
+    assert_eq!(names, ["tx", "rx"], "{states:?}");
+    let air = states[1].time_ps - states[0].time_ps;
+    assert!(
+        air.abs_diff(1_504_000_000) <= 15_040_000,
+        "{air} ps, expected 1504 us within 1 %"
+    );
+}
+
+#[test]
 fn radio_states_of_an_access_point_show_its_beacons() {
     // R1, R2: 1 Mbit/s beacons every 102.4 ms. The simulated access point
     // and the idle node are no emulators: no states.

@@ -4,13 +4,15 @@ Updated: 2026-12-19 19:00 UTC
 
 ## State
 
-Code, simulation tests, docs done. CLI tests written, not run yet (QEMU build
-is in use by the full run of 052).
+Code, docs and all tests of `eval.md` done: C1
+`one_udp_packet_at_1_mbit_is_one_tx_of_its_air_time`, C2
+`radio_states_of_a_station_follow_its_frames`, C3
+`without_radio_only_the_cpu_reports_power`, C4 the tests of 028. Full run
+pending.
 
 ## Next step
 
-Run `cargo test -p lohuwika-emu --release --test esp32 -- wifi::`, then lints and
-the full run.
+Full run, `SUMMARY.md`, merge, then the cleanup ticket (5th ticket since 069).
 
 ## Decisions and assumptions
 
