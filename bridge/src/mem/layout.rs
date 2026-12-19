@@ -108,30 +108,32 @@ fn split_regions(map: &MapFile, types: &[MemType]) -> Vec<Split> {
                     .find(|base| *base <= origin && origin < base + t.length)
                     .map(|base| (kind, base))
             });
-            if let Some((kind, base)) = found {
-                let used = length.min(types[kind].length - (origin - base));
-                splits.push(Split {
-                    origin,
-                    length: used,
-                    kind,
-                });
-                origin += used;
-                length -= used;
-            } else {
-                // A zero size reservation at the end of a known region.
-                let end = origin + length;
-                match splits.iter().find(|s| s.origin + s.length == end) {
-                    Some(owner) => {
-                        let kind = owner.kind;
-                        splits.push(Split {
-                            origin,
-                            length,
-                            kind,
-                        });
-                    }
-                    None => break,
+            let Some((kind, base)) = found else {
+                // Outside every window. Kept: a zero size reservation at the
+                // end of a known region. The rest is skipped (emu#059:
+                // esp-idf-size 2.4.0 loops forever if such a region is not
+                // empty and ends where a known one ends); `foreign_regions`
+                // names regions that start here.
+                if length == 0
+                    && let Some(owner) = splits.iter().find(|s| s.origin + s.length == origin)
+                {
+                    let kind = owner.kind;
+                    splits.push(Split {
+                        origin,
+                        length,
+                        kind,
+                    });
                 }
-            }
+                break;
+            };
+            let used = length.min(types[kind].length - (origin - base));
+            splits.push(Split {
+                origin,
+                length: used,
+                kind,
+            });
+            origin += used;
+            length -= used;
             if length == 0 {
                 break;
             }
@@ -348,6 +350,7 @@ pub fn image_size(elf: &[Section]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::super::mapfile::{Region, parse};
+    use super::super::tests::in_time;
     use super::*;
 
     fn section(name: &str, kind: u32, address: u64, size: u64) -> Section {
@@ -463,6 +466,98 @@ mod tests {
                 name: "DRAM",
                 used: 0x10,
                 total: Some(0x2c200)
+            }]
+        );
+    }
+
+    fn region(name: &str, origin: u64, length: u64) -> Region {
+        Region {
+            name: name.to_string(),
+            origin,
+            length,
+        }
+    }
+
+    /// [`usage`] of `regions` with 0x10 bytes `.data` at `address`.
+    fn usage_of(regions: Vec<Region>, address: u64, types: &'static [MemType]) -> Vec<Usage> {
+        let map = MapFile {
+            regions,
+            sections: vec![Output {
+                name: ".data".to_string(),
+                address,
+                size: 0x10,
+                inputs: vec![input(address, 0x10)],
+            }],
+        };
+        let elf = [section(".data", SHT_PROGBITS, address, 0x10)];
+        let layout = in_time(move || usage(&map, &elf, types));
+        assert!(layout.unplaced.is_empty());
+        layout.usage
+    }
+
+    #[test]
+    fn region_outside_ending_at_a_known_end_is_skipped() {
+        // emu#059 negative: looped forever. `b` ends where `a` ends.
+        let a = region("a", 0x3FC8_8000, 0x1000);
+        let b = region("b", 0x3000_0000, 0xFC8_9000);
+        assert_eq!(a.origin + a.length, b.origin + b.length);
+        let only_a = usage_of(vec![a.clone()], 0x3FC8_8000, ESP32S3);
+        assert_eq!(
+            only_a,
+            [Usage {
+                name: "DIRAM",
+                used: 0x10,
+                total: Some(0x1000)
+            }]
+        );
+        assert_eq!(usage_of(vec![a, b], 0x3FC8_8000, ESP32S3), only_a);
+    }
+
+    #[test]
+    fn region_partly_inside_counts_its_inside_part() {
+        // Only the part up to the end of the DRAM window (0x3FD00000).
+        let dram = region("dram", 0x3FCF_8000, 0x10000);
+        assert_eq!(
+            usage_of(vec![dram], 0x3FCF_8000, ESP32S3),
+            [Usage {
+                name: "DRAM",
+                used: 0x10,
+                total: Some(0x8000)
+            }]
+        );
+    }
+
+    #[test]
+    fn zero_size_reservation_at_a_region_end_is_kept() {
+        // emu#059 positive: RTC FAST ends at 0x3FF82000, outside every
+        // window. An empty region elsewhere outside is skipped.
+        let map = MapFile {
+            regions: vec![
+                region("rtc", 0x3FF8_0000, 0x2000),
+                region("reserved", 0x3FF8_2000, 0),
+                region("empty", 0x3000_0000, 0),
+            ],
+            sections: vec![],
+        };
+        assert!(foreign_regions(&map, ESP32).is_empty());
+        let regions = map.regions.clone();
+        let splits: Vec<_> = in_time(move || split_regions(&map, ESP32))
+            .iter()
+            .map(|s| (s.origin, s.length, ESP32[s.kind].name))
+            .collect();
+        assert_eq!(
+            splits,
+            [
+                (0x3FF8_0000, 0x2000, "RTC FAST"),
+                (0x3FF8_2000, 0, "RTC FAST")
+            ]
+        );
+        assert_eq!(
+            usage_of(regions, 0x3FF8_0000, ESP32),
+            [Usage {
+                name: "RTC FAST",
+                used: 0x10,
+                total: Some(0x2000)
             }]
         );
     }

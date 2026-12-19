@@ -44,3 +44,4 @@
 | 025 | Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium | done | 2026-12-14 | dev | [025](025-esp32-wifi/SUMMARY.md) |
 | 046 | Every GPIO of ESP32 and ESP32-S3 offers mode `in` | done | 2026-12-14 | dev | [046](046-esp32-gpio-inputs/SUMMARY.md) |
 | 020 | ESP32-S3 demo firmware for the product example | done | 2026-12-14 | dev | [020](020-esp32s3-demo-firmware/SUMMARY.md) |
+| 059 | `mem`: link map region outside the chip windows hangs | done | 2026-12-19 | dev | [059](059-mem-map-region-hang/SUMMARY.md) |

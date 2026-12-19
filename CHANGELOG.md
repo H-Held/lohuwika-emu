@@ -130,6 +130,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - Runtime memory report: a UART0 line longer than 512 bytes is no report
   (before: the cut line was read, with a wrong last number) (emu#061). (Z)
+- `mem`: a link map region outside the chip's memory that ends where a known
+  region ends gives `EMU011` (before: endless loop, memory grew until the
+  process was killed); addresses and sizes beyond 64 bits in the map give
+  `EMU044` (before: panic in debug builds) (emu#059). (Z)
 - `mem`: an ESP32 ELF with an ESP32-S3 module gives `EMU011` (`firmware
   '<elf>' is not for esp32s3`), as the reverse; before: exit 0 and an S3
   table. Rule: a linker region outside the module chip's memory types
