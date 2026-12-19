@@ -75,7 +75,8 @@ fn serve_with(firmware: &str, caps: &[&str]) -> (Child, Client) {
     let mut client = Client::connect(&spec, Encoding::Json);
     let hello = client.hello_with(caps);
     // Test-Change TC-028-2: `power` offered always (emu#028 R1).
-    assert_eq!(hello.capabilities, ["power", "sample", "uart"]);
+    // Test-Change TC-009-1: `pwm` offered (emu#009 R1).
+    assert_eq!(hello.capabilities, ["power", "pwm", "sample", "uart"]);
     (child, client)
 }
 
