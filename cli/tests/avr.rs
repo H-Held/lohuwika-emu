@@ -44,32 +44,18 @@ fn firmware(name: &str) -> String {
 /// Runs `serve` for `firmware`; returns the process and a connected client
 /// after the handshake (capabilities `sample` and `uart`).
 fn serve(firmware: &str) -> (Child, Client) {
-    let mut child = spawn_in(
-        &root(),
-        &[
-            "serve",
-            "--target",
-            "atmega328p",
-            "--firmware",
-            firmware,
-            "--encoding",
-            "json",
-        ],
-    );
-    let Ok(spec) = common::read_listening(&mut child) else {
-        let (code, _, stderr) = finish(child);
-        panic!("serve did not start (exit {code:?}): {stderr}");
-    };
-    let mut client = Client::connect(&spec, Encoding::Json);
-    let hello = client.hello_with(&["sample", "uart"]);
-    // Test-Change TC-028-2: `power` offered too (emu#028 R1); not agreed here.
-    assert_eq!(hello.capabilities, ["power", "sample", "uart"]);
-    (child, client)
+    serve_with(firmware, &["sample", "uart"])
 }
 
 #[cfg(target_os = "linux")]
 /// Like [`serve`], the engine agrees `power` too (emu#028).
 fn serve_power(firmware: &str) -> (Child, Client) {
+    serve_with(firmware, &["power", "uart"])
+}
+
+#[cfg(target_os = "linux")]
+/// [`serve`] with the engine capabilities `caps`.
+fn serve_with(firmware: &str, caps: &[&str]) -> (Child, Client) {
     let mut child = spawn_in(
         &root(),
         &[
@@ -87,7 +73,8 @@ fn serve_power(firmware: &str) -> (Child, Client) {
         panic!("serve did not start (exit {code:?}): {stderr}");
     };
     let mut client = Client::connect(&spec, Encoding::Json);
-    let hello = client.hello_with(&["power", "uart"]);
+    let hello = client.hello_with(caps);
+    // Test-Change TC-028-2: `power` offered always (emu#028 R1).
     assert_eq!(hello.capabilities, ["power", "sample", "uart"]);
     (child, client)
 }

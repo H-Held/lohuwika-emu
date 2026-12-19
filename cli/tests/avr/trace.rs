@@ -18,17 +18,12 @@ mod speed_medium {
         end: u64,
     }
 
-    fn example(name: &str) -> Example {
-        let (name, pins, input, end): (_, &[_], &[u8], _) = match name {
-            "blink" => ("blink", &[("PB1", "out")], b"", 2_000 * MS),
-            "pwm" => ("pwm", &[("PD6", "out")], b"", 5 * MS),
-            "adc" => ("adc", &[("PC0", "adc"), ("PD1", "out")], b"", 40 * MS),
-            "uart_echo" => (
-                "uart_echo",
-                &[("PD0", "in"), ("PD1", "out")],
-                b"ABC",
-                10 * MS,
-            ),
+    fn example(name: &'static str) -> Example {
+        let (pins, input, end): (&[_], &[u8], _) = match name {
+            "blink" => (&[("PB1", "out")], b"", 2_000 * MS),
+            "pwm" => (&[("PD6", "out")], b"", 5 * MS),
+            "adc" => (&[("PC0", "adc"), ("PD1", "out")], b"", 40 * MS),
+            "uart_echo" => (&[("PD0", "in"), ("PD1", "out")], b"ABC", 10 * MS),
             other => panic!("no example {other}"),
         };
         Example {
