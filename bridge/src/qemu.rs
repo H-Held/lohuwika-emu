@@ -59,6 +59,8 @@ pub struct Chip {
     uart_routing: bool,
     /// Pins without an output driver.
     input_only: &'static [&'static str],
+    /// GPIOs with a channel of ADC1 or ADC2 (emu#047).
+    adc: &'static [u32],
     /// Inputs latched at the rising edge of `EN` (emu#023); empty: no `EN`.
     /// Reference data only since emu#046: every GPIO sends its level, QEMU
     /// latches the strapping pins itself.
@@ -91,6 +93,10 @@ pub static ESP32S3: Chip = Chip {
     uart_pins: &[("GPIO43", "GPIO44"), ("GPIO17", "GPIO18")],
     uart_routing: true,
     input_only: &[],
+    adc: &[
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, // ADC1
+        11, 12, 13, 14, 15, 16, 17, 18, 19, 20, // ADC2
+    ],
     // emu#023 R1: GPIO0 and GPIO46 (boot mode), GPIO45 (VDD_SPI), GPIO3
     // (JTAG source).
     strapping: &["GPIO0", "GPIO3", "GPIO45", "GPIO46"],
@@ -122,6 +128,10 @@ pub static ESP32: Chip = Chip {
     ],
     uart_routing: false,
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
+    adc: &[
+        36, 37, 38, 39, 32, 33, 34, 35, // ADC1
+        4, 0, 2, 15, 13, 12, 14, 27, 25, 26, // ADC2
+    ],
     // emu#048: GPIO0 and GPIO2 (boot mode), GPIO12 (MTDI, flash voltage),
     // GPIO15 (MTDO, ROM log) and GPIO5 (SDIO timing).
     strapping: &["GPIO0", "GPIO2", "GPIO5", "GPIO12", "GPIO15"],
@@ -585,7 +595,22 @@ impl Adapter for Qemu {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["power".to_string(), "pwm".to_string(), "uart".to_string()]
+        ["power", "pwm", "sample", "uart"]
+            .map(str::to_string)
+            .to_vec()
+    }
+
+    fn map_adc(&mut self, pins: &[String]) -> Result<(), Error> {
+        let mut line = "adc".to_string();
+        for pin in pins.iter().filter_map(|pin| gpio_number(pin)) {
+            line.push_str(&format!(" {pin}"));
+        }
+        self.child.send(&line)
+    }
+
+    fn value(&mut self, volts: f64) -> Result<(), Error> {
+        self.child.close_sample()?;
+        self.child.send(&format!("value {}", microvolts(volts)))
     }
 
     /// WAITI changes often (FreeRTOS idle): QEMU reports power states only
@@ -636,6 +661,11 @@ impl Adapter for Qemu {
     }
 }
 
+/// Node voltage for the `value` line; beyond +-100 V: the limit, NaN: 0.
+fn microvolts(volts: f64) -> i64 {
+    (volts.clamp(-100.0, 100.0) * 1e6).round() as i64
+}
+
 /// State of domain `radio` (emu#064), without clock and detail.
 fn radio_power(time_ps: u64, state: &str) -> PowerEvent {
     PowerEvent {
@@ -683,7 +713,7 @@ fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
     PinCaps {
         output: !en && !chip.input_only.contains(&pin),
         input: en || gpio,
-        adc: false,
+        adc: gpio_number(pin).is_some_and(|gpio| chip.adc.contains(&gpio)),
     }
 }
 
@@ -736,6 +766,16 @@ mod tests {
         assert!(!uart_receiver(&ESP32, "GPIO46"));
         assert_eq!(gpio_number("GPIO46"), Some(46));
         assert_eq!(gpio_number("EN"), None);
+    }
+
+    #[test]
+    fn node_voltages_become_microvolts() {
+        assert_eq!(microvolts(1.65), 1_650_000);
+        assert_eq!(microvolts(-0.3), -300_000);
+        // Limits: nothing an ADC input can see.
+        assert_eq!(microvolts(1e300), 100_000_000);
+        assert_eq!(microvolts(f64::NEG_INFINITY), -100_000_000);
+        assert_eq!(microvolts(f64::NAN), 0);
     }
 
     #[test]

@@ -11,7 +11,6 @@ counts.
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
@@ -20,7 +19,7 @@ counts.
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa protocol message |
-| 075 | [ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi](075-esp32-adc-rest/rd.md) | blocked | expert | none | dev | 047 |
+| 075 | [ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi](075-esp32-adc-rest/rd.md) | ready | expert | none | dev | none |
 
 ## Releases
 
@@ -120,3 +119,6 @@ Closed on 2026-12-09:
 - TC-051-1 (emu#051): erase time test no longer ignored, upper bound added.
 - TC-051-2 (emu#051): upload cut later with a smaller image, same text expected.
 - TC-051-3 (emu#051): three complete upload tests are class slow.
+- TC-047-1 (emu#047): ADC pin test no longer ignored, gap test removed.
+- TC-047-2 (emu#047): QEMU endpoints offer `sample`.
+- TC-047-3 (emu#047): `hello` offers `adc` on the ADC channels.

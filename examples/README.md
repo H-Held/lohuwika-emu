@@ -36,6 +36,11 @@ missing GPIO24, GPIO28 to GPIO31, then GPIO4 toggles) for the ESP32
 `esp32/sdkconfig.defaults`. Built by `scripts/build-examples-esp32.sh`
 (with `esp32s3/`) into `downloads/examples/esp32/`.
 
+`esp32-adc/` (emu#047): one-shot ADC, one source for both chips, built as
+`adc.bin`. Every 50 ms one conversion per attenuation on one pin of ADC1 and
+ADC2; UART0 lines `<unit> <attenuation> <code> <mV>`. See
+[docs/adc.md](../docs/adc.md).
+
 `esp32s3-wifi-http/` (emu#025): ESP-IDF project that joins the simulated
 access point of its `cosim.toml` (WPA2-PSK), gets an address by DHCP,
 fetches `http://192.168.4.1:18080/hello` (port 18080 of the host through

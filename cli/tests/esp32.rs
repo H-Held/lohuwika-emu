@@ -299,7 +299,8 @@ mod speed_medium {
         let hello = client.hello_with(capabilities);
         // The endpoint offers all; agreed are those in `capabilities`.
         // Test-Change TC-028-2: `power` offered too (emu#028 R1).
-        assert_eq!(hello.capabilities, ["power", "pwm", "uart"]);
+        // Test-Change TC-047-2: and `sample` (emu#047 R1).
+        assert_eq!(hello.capabilities, ["power", "pwm", "sample", "uart"]);
         (child, client)
     }
 
@@ -897,6 +898,11 @@ mod demo;
 #[cfg(target_os = "linux")]
 #[path = "esp32/gpio_in.rs"]
 mod gpio_in;
+
+// emu#047: one-shot ADC (`speed_medium` tests, CI job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/adc.rs"]
+mod adc;
 
 // Validation suite (emu#045): pin functions against the datasheet table,
 // module against bare chip, memory sizes.
