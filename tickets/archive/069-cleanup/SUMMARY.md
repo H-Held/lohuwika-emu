@@ -1,7 +1,13 @@
-# 069 - Progress
+# 069 - Summary
 
-Base: `dev` `c79d831`. Reviewed: changes since cleanup 065 (`25eb50e..c79d831`)
-in `bridge/src`, `cli/src`, `bridge/tests`, `cli/tests`.
+- Result: review of 067, 066, 062, 012, 010: 14 findings, 7 fixed, 7 kept with
+  reason, no bug. Report:
+  [2026-12-19-069-cleanup](../../../docs/reviews/2026-12-19-069-cleanup.md).
+- Merged into: dev
+- Version impact: none
+- Last complete progress: commit `cdadade`, `tickets/069-cleanup/PROGRESS.md`
+
+## Findings
 
 | # | File | Kind | Finding | Result |
 |---|---|---|---|---|
@@ -20,5 +26,29 @@ in `bridge/src`, `cli/src`, `bridge/tests`, `cli/tests`.
 | F13 | `bridge/src/session.rs`, `protocol/error.rs`, `protocol/message.rs`, `bridge/src/error.rs`, `bridge/src/lib.rs`, `bridge/tests/endpoint_error.rs`, `bridge/tests/protocol.rs`, `bridge/tests/client/mod.rs` | other | 010 read again: nothing found | kept |
 | F14 | `cli/tests/cli.rs`, `esp32.rs`, `esp32/*.rs`, `rtl.rs`, `stm32.rs`, `traces/` | other | test changes of 010, 012, 062 read again: nothing found | kept |
 
-No bug found. No test merged or removed.
-Next: full test run, report in `docs/reviews/`, SUMMARY, merge.
+## Decisions
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-19 | No benchmark | only error paths, comments and tests changed |
+
+## Rejected approaches
+
+- None.
+
+## Tests
+
+| Command | Result (summary line) |
+|---|---|
+| `cargo test --workspace --release --locked` (all time classes, all emulators) on `cdadade` | 559 passed, 0 failed, 11 ignored (known gaps) |
+| `cargo fmt --check`, `cargo clippy ... -D warnings`, `cargo deny check` | ok |
+
+## Test changes
+
+- None. One new test (F7); no test merged or removed, no expectation changed.
+
+## Not verified, open points
+
+- Windows, macOS and WSL not run here.
+- Not reviewed: files of locked ticket 018 (`scripts/`, `THIRD_PARTY.md`,
+  packaging docs); no ticket of this round changed `scripts/`.
