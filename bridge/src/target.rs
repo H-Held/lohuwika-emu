@@ -236,9 +236,7 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
     let flash_size = match options.module {
         Some(module) => module.flash_bytes(),
         None => std::fs::metadata(firmware)
-            .map_err(|error| Error::FlashFile {
-                text: format!("firmware '{}' cannot be read: {error}", firmware.display()),
-            })?
+            .map_err(|error| crate::qemu::unreadable(firmware, &error))?
             .len(),
     };
     listener

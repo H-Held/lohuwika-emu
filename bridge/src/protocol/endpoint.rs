@@ -312,7 +312,6 @@ impl Endpoint {
         &self.agreed
     }
 
-    /// Marks the session closed (error sent, connection lost).
     /// Ends a running `advance` from another thread (client gone), if the
     /// adapter can.
     pub fn stopper(&self) -> Option<crate::Stopper> {
@@ -324,6 +323,7 @@ impl Endpoint {
         self.adapter.run_report()
     }
 
+    /// Marks the session closed (error sent, connection lost).
     pub const fn close(&mut self) {
         self.state = State::Closed;
     }

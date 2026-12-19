@@ -154,6 +154,13 @@ fn esp32_uart_tx_pin(field: &str) -> String {
     uart_tx_pin(&ESP32, field)
 }
 
+/// `EMU018`: the firmware file cannot be read (emu#062).
+pub fn unreadable(path: &Path, error: &std::io::Error) -> Error {
+    Error::FlashFile {
+        text: format!("firmware '{}' cannot be read: {error}", path.display()),
+    }
+}
+
 /// Checks a flash image for `chip`: size 2, 4, 8 or 16 MiB (QEMU's flash
 /// model), the bootloader image header at its flash offset (ESP32-S3 0,
 /// ESP32 0x1000): magic 0xE9 and the chip ID in the extended header (offset
@@ -164,9 +171,7 @@ pub fn check_flash_image(chip: &Chip, path: &Path) -> Result<(), Error> {
         path: path.display().to_string(),
         chip: chip.name,
     };
-    let unreadable = |error: std::io::Error| Error::FlashFile {
-        text: format!("firmware '{}' cannot be read: {error}", path.display()),
-    };
+    let unreadable = |error: std::io::Error| unreadable(path, &error);
     let mut file = File::open(path).map_err(unreadable)?;
     let size = file.metadata().map_err(unreadable)?.len();
     let mut start = Vec::new();

@@ -259,6 +259,30 @@ fn errors_of_the_connection_are_named_not_compared() {
 }
 
 #[test]
+fn trace_of_a_session_without_engine_message() {
+    let line = |code: &str, text: &str| {
+        format!(
+            "{{\"seq\":1,\"dir\":\"out\",\"sim_t_ps\":0,\"bytes\":90,\"msg\":{{\"type\":\"bye\",\
+             \"reason\":\"error\",\"code\":\"{code}\",\"text\":\"{text}\"}}}}\n"
+        )
+    };
+    let silent = line("P0006", "timeout: no hello within 5000 ms");
+    assert_eq!(
+        replay("silent", &silent, "scripted"),
+        ok("replay ok: 0 messages\n\
+            note: seq 1 not compared: P0006 comes from the connection\n")
+    );
+    // Any other answer needs a message before it.
+    let (code, _, stderr) = replay("orphan", &line("P0013", "x"), "scripted");
+    assert_eq!(code, Some(1));
+    assert!(
+        stderr.starts_with("error EMU034: replay differs at seq 1: expected {\"type\":\"bye\"")
+            && stderr.ends_with(", got no message\n"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn trace_of_another_target_is_emu031() {
     let (text, _) = record("target", "json", &[], &demo);
     let other = text.replace("\"id\":\"scripted\"", "\"id\":\"atmega328p\"");

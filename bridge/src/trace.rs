@@ -551,16 +551,17 @@ fn is_emulator_error(message: &Message) -> bool {
 /// `bye` with an error that comes from the connection: timeout, or a frame
 /// that is no message and so not in the trace.
 fn connection_error(record: &Record) -> Option<String> {
-    let msg = record.msg.as_ref()?;
-    let code = text(msg, "code").and_then(Code::parse)?;
-    matches!(code, Code::P0004 | Code::P0005 | Code::P0006)
-        .then_some(())
-        .filter(|()| record.kind == "bye")?;
-    Some(format!(
-        "seq {} not compared: {} comes from the connection",
-        record.seq,
-        code.as_str()
-    ))
+    if record.kind != "bye" {
+        return None;
+    }
+    let code = text(record.msg.as_ref()?, "code").and_then(Code::parse)?;
+    matches!(code, Code::P0004 | Code::P0005 | Code::P0006).then(|| {
+        format!(
+            "seq {} not compared: {} comes from the connection",
+            record.seq,
+            code.as_str()
+        )
+    })
 }
 
 fn difference(seq: u64, expected: Option<&Item>, got: Option<&Item>) -> Error {
