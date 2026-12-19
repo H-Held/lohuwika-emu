@@ -112,6 +112,8 @@ fn help_shows_every_command() {
     // commands `modules` and `mem` (emu#022 R1, R3, R4).
     // TC-025-2: and `--radio`, `--radio-node` for esp32 and esp32s3
     // (emu#025 R2).
+    // TC-012-1: and `--trace`, `--trace-wall`, `--trace-max-msg-bytes` plus the
+    // commands `replay` and `trace stats` (emu#012 R1 to R5).
     let help = "Usage: lohuwika-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -133,6 +135,13 @@ fn help_shows_every_command() {
                 \x20                        esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]\n\
                 \x20                        reports the first erase past <cycles> of a 4 KiB flash sector:\n\
                 \x20                        warning EMU045 (warn, default) or error EMU046 (error, ends the session)\n\
+                \x20                        --trace <file> records every message as a JSON line; --trace-wall adds\n\
+                \x20                        the real time, --trace-max-msg-bytes <n> cuts longer messages\n\
+                \x20 replay <trace> --target <id> [--firmware <file>]\n\
+                \x20                        Send the engine messages of a trace again and compare every answer;\n\
+                \x20                        the other target options as for serve\n\
+                \x20 trace stats <trace> [--json]\n\
+                \x20                        Count and bytes per message type, largest messages, time span\n\
                 \x20 modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory\n\
                 \x20 mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]\n\
                 \x20                        Memory use of an ESP-IDF app per region and in its app partition;\n\

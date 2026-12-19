@@ -101,3 +101,4 @@ None. Closed on 2026-12-09:
 - TC-046-1 (emu#046): every GPIO is an input; `every_gpio_is_an_input` no longer ignored, gap tests of 046 removed.
 - TC-020-1 (emu#020): demo `btn` tests run, gap test of 046 removed.
 - TC-062-1 (emu#062): missing ESP32 firmware file: `EMU018` text with the system error.
+- TC-012-1 (emu#012): help names `serve --trace`, `replay`, `trace stats`.
