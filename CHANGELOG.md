@@ -119,6 +119,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `--trace-max-msg-bytes`), `lohuwika-emu replay` and `lohuwika-emu trace
   stats`; library module `trace`; `EMU030` to `EMU032`, `EMU034`; format in
   `docs/trace.md`. (Y)
+- Target `esp32`: pin `EN` and strapping pins GPIO0, 2, 4, 5, 12, 15 latched
+  at its rising edge: ROM download mode, flash boot, `EMU050` for GPIO12 high
+  (1.8 V flash supply). The ROM log says `boot:0x13` instead of `boot:0x12`.
+  Run `sh scripts/build-qemu.sh` again (patch `0015`, emu#048). (Y)
 
 ### Changed
 

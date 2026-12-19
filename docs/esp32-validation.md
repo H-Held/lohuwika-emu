@@ -62,7 +62,7 @@ With `-- --ignored`: the 2 gap tests fail, as expected.
 | Every GPIO is an input | yes | same: `in` on every pad, level in `GPIO_IN`/`GPIO_IN1` and GPIO interrupts | pass (emu#046 closed) |
 | ADC channels (ESP32 18, S3 20) | `adc` | none | **gap emu#047** |
 | DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#047** |
-| ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | none | **gap emu#048** |
+| ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | same, latched at `EN` | pass (emu#048 closed) |
 | Module flash/PSRAM pins not usable | taken by module | no mode offered, `P0010 ... is used by the flash of module ...` | pass (emu#049 closed) |
 
 "Pins with functions they must not have": checked negative for every pin:
@@ -84,7 +84,7 @@ modes on the flash and PSRAM pins.
 |---|---|---|
 | emu#046 (closed) | was: GPIO input only on `EN`, strapping, UART RX. Now every pad | A |
 | emu#047 | no ADC, DAC, touch | A |
-| emu#048 | ESP32: no `EN`, no strapping | A |
+| emu#048 (closed) | was: ESP32 without `EN` and strapping | A |
 | emu#049 (closed) | was: module flash/PSRAM pins still offered. Now: no mode, `P0010` | A |
 | emu#050 | done here: `--flash-endurance <cycles>` per test, `EMU045` warning or `EMU046` error (data errors not modelled) | B |
 | emu#051 | flash erase ~0.1 ms instead of ~45 ms | B |

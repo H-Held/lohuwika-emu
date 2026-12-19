@@ -28,6 +28,11 @@ use common::{finish, spawn_in};
 // Target `esp32` (emu#021).
 #[path = "esp32/classic.rs"]
 mod classic;
+// EN and strapping pins of `esp32` (emu#048; `speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/classic_en.rs"]
+mod classic_en;
 // Wi-Fi on the simulated radio medium (emu#025).
 #[path = "esp32/wifi.rs"]
 mod wifi;

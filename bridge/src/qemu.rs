@@ -102,7 +102,7 @@ pub static ESP32S3: Chip = Chip {
 };
 
 /// ESP32 (emu#021). Pins of ESP-IDF's `SOC_GPIO_VALID_GPIO_MASK`; GPIO34 to
-/// GPIO39 are inputs only.
+/// GPIO39 are inputs only; then the chip enable `EN` (CHIP_PU, emu#048).
 pub static ESP32: Chip = Chip {
     id: "esp32",
     name: "ESP32",
@@ -112,7 +112,7 @@ pub static ESP32: Chip = Chip {
         "GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9",
         "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18",
         "GPIO19", "GPIO20", "GPIO21", "GPIO22", "GPIO23", "GPIO25", "GPIO26", "GPIO27", "GPIO32",
-        "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39",
+        "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "EN",
     ],
     uart_pins: &[
         ("GPIO1", "GPIO3"),
@@ -121,8 +121,9 @@ pub static ESP32: Chip = Chip {
     ],
     uart_routing: false,
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
-    // No `EN` and strapping inputs on the ESP32 machine (emu#023 is ESP32-S3).
-    strapping: &[],
+    // emu#048: GPIO0 and GPIO2 (boot mode), GPIO12 (MTDI, flash voltage),
+    // GPIO15 (MTDO, ROM log) and GPIO5 (SDIO timing).
+    strapping: &["GPIO0", "GPIO2", "GPIO5", "GPIO12", "GPIO15"],
     roms: &ESP32_ROMS,
     data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
@@ -508,7 +509,7 @@ impl Adapter for Qemu {
 
     fn input_edge(&mut self, time: SimTime, pin: &str, level: Level) -> Result<(), Error> {
         // emu#046: every GPIO; QEMU's GPIO model takes the level (GPIO_IN,
-        // interrupts), the ESP32-S3 also latches strapping pins at EN.
+        // interrupts), which also latches the strapping pins at EN.
         let field = match pin {
             "EN" if has_en(self.chip) => "EN",
             _ if gpio_number(pin).is_some() => &pin["GPIO".len()..],
@@ -598,7 +599,7 @@ fn uart_receiver(chip: &Chip, pin: &str) -> bool {
     }
 }
 
-/// The chip has the `EN` input (ESP32-S3, emu#023).
+/// The chip has the `EN` input (ESP32-S3 emu#023, ESP32 emu#048).
 fn has_en(chip: &Chip) -> bool {
     chip.pins.contains(&"EN")
 }
@@ -642,7 +643,9 @@ mod tests {
     #[test]
     fn esp32_pins_and_uart_names() {
         // emu#021 R1: ESP-IDF's valid GPIOs, UART0 to UART2 default pins.
-        assert_eq!(ESP32.pins.len(), 35);
+        // TC-048-2: and `EN` (emu#048).
+        assert_eq!(ESP32.pins.len(), 36);
+        assert_eq!(ESP32.pins.last(), Some(&"EN"));
         for pin in ["GPIO0", "GPIO20", "GPIO33", "GPIO39"] {
             assert!(ESP32.pins.contains(&pin), "{pin}");
         }
@@ -739,13 +742,12 @@ mod tests {
         ] {
             assert_eq!(caps(&ESP32S3, pin), (true, true), "{pin}");
         }
+        // TC-048-2: `EN` of the ESP32, as on the ESP32-S3.
+        assert_eq!(caps(&ESP32, "EN"), (false, true));
         assert_eq!(caps(&ESP32, "GPIO0"), (true, true));
         assert_eq!(caps(&ESP32, "GPIO36"), (false, true));
-        // Negative: no EN on the ESP32 (emu#021); pads the chip lacks and
-        // other names offer nothing.
-        assert!(!ESP32.pins.contains(&"EN"));
+        // Negative: pads the chip lacks and other names offer nothing.
         for (chip, pin) in [
-            (&ESP32, "EN"),
             (&ESP32, "GPIO24"),
             (&ESP32S3, "GPIO22"),
             (&ESP32S3, "GPIO49"),

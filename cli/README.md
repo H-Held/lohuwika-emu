@@ -201,8 +201,17 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
   1024 per UART (`EMU015` beyond).
 - Flash image: the bootloader header is at 0x1000 (ESP-IDF's ESP32
   layout).
-- No `EN`, strapping inputs or `--serial` (emu#023 is `esp32s3` only):
-  `--serial` with `--target esp32` is `EMU055`.
+- Pin `EN` (mode `in` only, emu#048): low stops the chip (outputs reported
+  low, RAM cleared); the rising edge latches `GPIO0`, `GPIO2`, `GPIO4`,
+  `GPIO5`, `GPIO12`, `GPIO15` and restarts the ROM. Default (internal
+  pulls: `GPIO0`, `GPIO5`, `GPIO15` high, others low): flash boot
+  `boot:0x13`. `GPIO0` low with `GPIO2` low: download mode `boot:0x3`.
+  `GPIO12` high (flash supply 1.8 V, the flash needs 3.3 V): `EMU050`.
+  Inputs at time 0 set the power-on strapping; `EN` low at time 0 holds
+  the chip. `GPIO15` low: no ROM log. Not modelled: efuses that fix the
+  flash supply, SDIO download.
+- No `--serial` (emu#023 is `esp32s3` only): with `--target esp32` it is
+  `EMU055`.
 
 ### Modules and memory (emu#022)
 
@@ -311,7 +320,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU034` | `replay`: the endpoint answers differently (first `seq`, expected, got) | 1 |
 | `EMU045` | Warning: an erase past the `--flash-endurance` limit of a 4 KiB flash sector (once per sector) | - |
 | `EMU046` | Erase past the `--flash-endurance` limit with `--flash-endurance-action error` | 1 |
-| `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |
+| `EMU050` | Invalid strapping at the rising edge of `EN` (esp32, esp32s3) | 1 |
 | `EMU051` | `upload`: no sync from ROM bootloader within 1000 ms (stdout names the failed step) | 1 |
 | `EMU052` | `upload`: image larger than the flash | 1 |
 | `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |

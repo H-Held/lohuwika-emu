@@ -92,7 +92,8 @@ mod speed_medium {
         // emu#046 (TC-046-1): every GPIO offers `in`; GPIO2 was `out` only.
         assert_eq!(esp32["GPIO2"], ["out", "in"]);
         assert_eq!(esp32["GPIO3"], ["out", "in"]);
-        assert!(!esp32.contains_key("EN"), "gap emu#048");
+        // TC-048-3: `EN` (emu#048).
+        assert_eq!(esp32["EN"], ["in"]);
 
         let s3 = offered("esp32s3", None);
         let mut want: Vec<u32> = (0..=21).collect();

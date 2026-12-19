@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#048): chip enable (EN) and strapping pins of the ESP32
+# from the engine, as 0005 for the ESP32-S3. EN low stops both cores, clears
+# the internal RAM and reports every driven pin low; EN high latches GPIO0,
+# GPIO2, GPIO4, GPIO5, GPIO12 and GPIO15 into GPIO_STRAP and resets the
+# whole chip at once. Undriven pins have the pulls of the chip: GPIO_STRAP
+# 0x13 (QEMU had 0x12, GPIO5 low). GPIO12 high (flash supply 1.8 V) is
+# EMU050. The SDIO slave DMA reports its links parked: the ROM waits for
+# that in download mode.
+# Applies after 0001 to 0014 (scripts/build-qemu.sh).
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -182,6 +182,8 @@
+     }
+ }
+ 
++static void esp32_cpu_stall(void* opaque, int n, int level);
++
+ static void esp32_soc_reset(DeviceState *dev)
+ {
+     Esp32SocState *s = ESP32_SOC(dev);
+@@ -241,6 +243,10 @@
+         s->cpu[1].env.sregs[CPENABLE] = 0xff;
+     }
+     s->requested_reset = 0;
++    /* lohuwika-emu (emu#048): held until EN is high */
++    for (int i = 0; i < ESP32_CPU_COUNT; ++i) {
++        esp32_cpu_stall(s, i, 0);
++    }
+ }
+ 
+ static void esp32_cpu_stall(void* opaque, int n, int level)
+@@ -253,6 +259,7 @@
+     } else {
+         stall = s->rtc_cntl.cpu_stall_state[1] || s->dport.appcpu_stall_state || (!s->dport.appcpu_clkgate_state);
+     }
++    stall |= s->lohuwika_held;      /* lohuwika-emu (emu#048) */
+ 
+     if (stall != s->cpu[n].env.runstall) {
+         if (!stall) {
+@@ -330,31 +337,158 @@
+     .valid.max_access_size = 4,
+ };
+ 
+-static void esp32_soc_add_quiet_device(MemoryRegion *dest, const char *name, hwaddr dport_base_addr, size_t size)
++/*
++ * lohuwika-emu (emu#048): SDIO slave DMA (SLC). Its links never run: the
++ * link registers (SLC_0RX_LINK 0x3c, 0TX 0x40, 1RX 0x44, 1TX 0x48) read
++ * PARK (bit 31). In the download modes with SDIO (GPIO2 low) the ROM stops
++ * the link and waits for that bit before it prints its banner.
++ */
++static uint64_t esp32_slc_read(void *opaque, hwaddr addr, unsigned size)
++{
++    return addr >= 0x3c && addr <= 0x48 ? 0x80000000 : 0;
++}
++
++static const MemoryRegionOps esp32_slc_ops = {
++    .read = esp32_slc_read,
++    .write = esp32_quiet_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 4,
++    .impl.max_access_size = 4,
++};
++
++static void esp32_soc_add_quiet_ops(MemoryRegion *dest, const char *name, hwaddr dport_base_addr, size_t size,
++                                    const MemoryRegionOps *ops)
+ {
+     MemoryRegion *mr = g_new(MemoryRegion, 1);
+     MemoryRegion *mr_apb = g_new(MemoryRegion, 1);
+     char *name_apb = g_strdup_printf("%s-apb", name);
+-    memory_region_init_io(mr, NULL, &esp32_quiet_ops, NULL, name, size);
++    memory_region_init_io(mr, NULL, ops, NULL, name, size);
+     memory_region_add_subregion_overlap(dest, dport_base_addr, mr, -1000);
+     memory_region_init_alias(mr_apb, NULL, name_apb, mr, 0, size);
+     memory_region_add_subregion_overlap(dest, dport_base_addr - DR_REG_DPORT_APB_BASE + APB_REG_BASE, mr_apb, -1000);
+     g_free(name_apb);
+ }
+ 
+-/* lohuwika-emu (emu#046): GPIO levels from the engine (no EN, no strapping
+- * on this machine, emu#048) */
++static void esp32_soc_add_quiet_device(MemoryRegion *dest, const char *name, hwaddr dport_base_addr, size_t size)
++{
++    esp32_soc_add_quiet_ops(dest, name, dport_base_addr, size, &esp32_quiet_ops);
++}
++
++/* lohuwika-emu (emu#046, emu#048): GPIO levels, chip enable and strapping
++ * pins from the engine */
+ static const struct lohuwika_emu_model esp32_chip_model = { LOHUWIKA_EMU_ABI, "esp32.chip" };
+ 
++/*
++ * EN rises (or the start at time 0 with EN high): the chip latches the
++ * strapping pins into GPIO_STRAP and boots; the ROM picks the boot mode.
++ * Bits (TRM, GPIO_STRAP_REG): 5 GPIO12 (MTDI), 4 GPIO0, 3 GPIO2, 2 GPIO4,
++ * 1 GPIO15 (MTDO), 0 GPIO5. GPIO12 high sets VDD_SDIO to 1.8 V: the 3.3 V
++ * flash of the modules does not start (EMU050).
++ */
++static void esp32_lohuwika_boot(Esp32SocState *s, bool reset)
++{
++    const int *pin = s->lohuwika_level;
++
++    if (pin[12]) {
++        char text[128];
++        snprintf(text, sizeof(text),
++                 "invalid strapping at EN rise: GPIO12=1 sets the flash supply to 1.8 V, "
++                 "the flash needs 3.3 V");
++        lohuwika_emu_fail(&esp32_chip_model, "EMU050", text);
++        return;
++    }
++    s->gpio.strap_mode = (uint32_t)(pin[0] << 4 | pin[2] << 3 | pin[4] << 2 | pin[15] << 1 | pin[5]);
++    s->lohuwika_held = false;
++    if (reset) {
++        /* Power-on reset of the whole chip, now, on the (single, -icount)
++         * vCPU thread: no core executes (as on the ESP32-S3, emu#023). The
++         * RTC controller model keeps its state in a device reset. */
++        Esp32RtcCntlState *rtc = &s->rtc_cntl;
++        for (int i = 0; i < ESP32_CPU_COUNT; i++) {
++            rtc->reset_cause[i] = ESP32_POWERON_RESET;
++            rtc->stat_vector_sel[i] = true;
++            rtc->cpu_stall_state[i] = false;
++        }
++        rtc->options0_reg = 0;
++        rtc->sw_cpu_stall_reg = 0;
++        memset(rtc->scratch_reg, 0, sizeof(rtc->scratch_reg));
++        rtc->rtc_slowclk = ESP32_SLOW_CLK_RC;
++        rtc->rtc_fastclk = ESP32_FAST_CLK_8M;
++        rtc->soc_clk = ESP32_SOC_CLK_XTAL;
++        rtc->xtal_apb_freq = 40000000;
++        rtc->pll_apb_freq = 80000000;
++        s->requested_reset = 0;
++        qemu_system_reset(SHUTDOWN_CAUSE_SUBSYSTEM_RESET);
++        esp32_clk_update(s, 0, 1);
++    } else {
++        for (int i = 0; i < ESP32_CPU_COUNT; i++) {
++            esp32_cpu_stall(s, i, 0);
++        }
++    }
++}
++
++/* EN low: cores stop, outputs float (reported as low), the internal RAM
++ * loses its content. */
++static void esp32_lohuwika_off(Esp32SocState *s)
++{
++    static const int ram[] = {
++        ESP32_MEMREGION_DRAM, ESP32_MEMREGION_IRAM, ESP32_MEMREGION_ICACHE0,
++        ESP32_MEMREGION_ICACHE1, ESP32_MEMREGION_RTCSLOW, ESP32_MEMREGION_RTCFAST_I,
++    };
++
++    s->lohuwika_held = true;
++    for (int i = 0; i < ESP32_CPU_COUNT; i++) {
++        esp32_cpu_stall(s, i, 0);
++    }
++    for (size_t i = 0; i < ARRAY_SIZE(ram); i++) {
++        /* RTC FAST memory is visible to the PRO CPU only */
++        address_space_set(CPU(&s->cpu[0])->as, esp32_memmap[ram[i]].base, 0,
++                          esp32_memmap[ram[i]].size, MEMTXATTRS_UNSPECIFIED);
++    }
++    esp32_gpio_release(&s->gpio);
++}
++
+ static void esp32_lohuwika_input(void *opaque, unsigned pin, int level)
+ {
+     Esp32SocState *s = opaque;
+ 
+-    if (pin < ESP_GPIO_MAX_PINS) {
++    if (pin == LOHUWIKA_EMU_PIN_START) {
++        if (s->lohuwika_en) {
++            esp32_lohuwika_boot(s, false);
++        }
++    } else if (pin == LOHUWIKA_EMU_PIN_EN) {
++        if (level == s->lohuwika_en) {
++            return;
++        }
++        s->lohuwika_en = level;
++        if (level) {
++            esp32_lohuwika_boot(s, true);
++        } else {
++            esp32_lohuwika_off(s);
++        }
++    } else if (pin < ESP_GPIO_MAX_PINS) {
++        s->lohuwika_level[pin] = level;
+         esp32_gpio_input(&s->gpio, pin, level);
+     }
+ }
+ 
++static void esp32_lohuwika_init(Esp32SocState *s)
++{
++    /* Internal pulls at reset: GPIO0, GPIO5, GPIO15 up, GPIO2, GPIO4,
++     * GPIO12 down. */
++    s->lohuwika_en = 1;
++    s->lohuwika_level[0] = 1;
++    s->lohuwika_level[5] = 1;
++    s->lohuwika_level[15] = 1;
++    if (lohuwika_emu_register(&esp32_chip_model) == 0 &&
++        lohuwika_emu_input_handler(&esp32_chip_model, esp32_lohuwika_input, s) == 0) {
++        /* Released by LOHUWIKA_EMU_PIN_START at time 0. */
++        s->lohuwika_held = true;
++    }
++}
++
+ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+ {
+     Esp32SocState *s = ESP32_SOC(dev);
+@@ -512,9 +646,7 @@
+     /* lohuwika-emu (emu#046): GPIO interrupt and pad inputs from the engine */
+     sysbus_connect_irq(SYS_BUS_DEVICE(&s->gpio), 0,
+                        qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
+-    if (lohuwika_emu_register(&esp32_chip_model) == 0) {
+-        lohuwika_emu_input_handler(&esp32_chip_model, esp32_lohuwika_input, s);
+-    }
++    esp32_lohuwika_init(s);
+     /* lohuwika-emu (emu#021): IO_MUX registers of the GPIO model, above the
+      * quiet region "esp32.iomux" */
+     {
+@@ -633,7 +765,7 @@
+     esp32_soc_add_quiet_device(sys_mem, "esp32.rtcio", DR_REG_SENS_BASE, 0x400);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000);
+-    esp32_soc_add_quiet_device(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000);
++    esp32_soc_add_quiet_ops(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000, &esp32_slc_ops);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.slchost", DR_REG_SLCHOST_BASE, 0x1000);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.apbctrl", DR_REG_APB_CTRL_BASE, 0x1000);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.i2s0", DR_REG_I2S_BASE, 0x1000);
+--- a/include/hw/xtensa/esp32.h
++++ b/include/hw/xtensa/esp32.h
+@@ -63,4 +63,10 @@
+     MemoryRegion cpu_specific_mem[ESP32_CPU_COUNT];
+ 
+     uint32_t requested_reset;
++
++    /* lohuwika-emu (emu#048): chip enable and pad levels from the engine.
++     * held: both cores stop (EN low, or before the start at time 0). */
++    bool lohuwika_held;
++    int lohuwika_en;
++    int lohuwika_level[ESP_GPIO_MAX_PINS];
+ } Esp32SocState;
