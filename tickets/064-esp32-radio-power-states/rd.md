@@ -1,10 +1,10 @@
 # 064 - ESP32 and ESP32-S3: radio states as `power` messages
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (state of the simulated Wi-Fi driver per frame, times in the protocol)
 - Task: none
 - Requested by: Henry (answer to LoHuWiKa#106, 2026-12-17)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/064-esp32-radio-power-states
 - Merge into: dev
