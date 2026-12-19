@@ -32,3 +32,10 @@ and the run end in `power_states_of_waiti_and_clock` to 45 ms (own commit,
 - `power_states_of_waiti_and_clock` fails until the decision: golden times.
 - The power message at time 0 says 80 MHz (emu#028), the chip starts at the
   crystal.
+
+## Full run
+
+- 2026-12-19, on 4c444db: `cargo test --workspace --release --locked
+  --no-fail-fast`: 575 passed, 1 failed, 7 ignored. The failure is
+  `speed_medium::power_states_of_waiti_and_clock` (golden times, waits for
+  Henry). fmt, clippy, deny: ok. Linux only.
