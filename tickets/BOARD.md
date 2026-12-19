@@ -19,6 +19,7 @@ counts.
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 | 071 | [Cleanup after 049 to 064](071-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 072 | [ESP32, ESP32-S3: EN low does not turn the simulated Wi-Fi off](072-wifi-en-low/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -31,6 +32,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 072: found by cleanup 071 (2026-12-19).
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
