@@ -106,3 +106,6 @@ build esp32 esp32-adc=adc
 # adc_dma, adc_wifi (emu#075): DMA conversions; ADC2 while Wi-Fi runs.
 build esp32s3 esp32-adc-dma=adc_dma
 build esp32 esp32-adc-dma=adc_dma esp32-adc-wifi=adc_wifi
+# ble_sensor (emu#027): Bluetooth LE with NimBLE, both chips.
+build esp32s3 esp32s3-ble-sensor=ble_sensor
+build esp32 esp32s3-ble-sensor=ble_sensor

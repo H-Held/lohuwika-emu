@@ -23,6 +23,7 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
   - `lohuwika_wifi.c`/`.h`: Wi-Fi mailbox device `lohuwika-wifi` for the
     `esp_wifi` shim (emu#025, [docs/wifi.md](../docs/wifi.md)); added to the
     `esp32` or `esp32s3` machine by `-object lohuwika-emu,id=lohuwika,wifi=on`.
+    A second one for Bluetooth LE (emu#027, [docs/ble.md](../docs/ble.md)).
   - `lohuwika_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
     halting WAITI, `active` with the CPU clock at the wake-up or a clock
     change; reported only after `power 1` from `lohuwika-emu`

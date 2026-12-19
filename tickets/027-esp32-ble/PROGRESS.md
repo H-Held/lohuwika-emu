@@ -2,13 +2,13 @@
 
 ## State
 
-2026-12-20: design, no code yet.
+2026-12-20: code done, checks C1 to C8 green on both chips (`cli/tests/esp32/ble.rs`,
+`bridge/tests/ble.rs`). QEMU must be rebuilt (second mailbox).
 
 ## Next step
 
-1. Controller and link layer in `bridge/src/ble/` with library tests.
-2. Mailbox, shim `examples/components/lohuwika_ble/`, example.
-3. Phone (`[[radio.ble_central]]`, script), CLI tests C1 to C8, docs.
+1. Docs (`docs/ble.md`), CHANGELOG, `scripts/build-examples-esp32.sh`.
+2. Full test run, `SUMMARY.md`, merge.
 
 ## Decisions and assumptions
 
@@ -29,8 +29,10 @@
 
 ## Tests
 
-None yet.
+- `cargo test -p lohuwika-emu-bridge --release --locked --test ble`: 9 passed.
+- `cargo test -p lohuwika-emu --release --locked --test esp32 ble::`: 6 passed.
 
 ## Open problems
 
-- Bluedroid host: not covered by the NimBLE transport. Decide after NimBLE runs.
+- Bluedroid host: needs its own HCI driver component. Not done, the goal says
+  NimBLE or Bluedroid. Documented as a limit.

@@ -5,10 +5,19 @@
 //! host stacks on the simulated controllers of one `World`. `Board` stands
 //! for the firmware: raw HCI, a small GATT server.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+
 use lohuwika_emu_bridge::ble::script;
-use lohuwika_emu_bridge::radio::{Interferer, InterfererKind, Node, RadioConfig, Wall};
+use lohuwika_emu_bridge::radio::{
+    AccessPoint, Channel, Interferer, InterfererKind, Node, RadioConfig, Wall,
+};
 use lohuwika_emu_bridge::wifi::World;
-use lohuwika_emu_bridge::wifi::msg::{Command, Event};
+use lohuwika_emu_bridge::wifi::msg::{ApSettings, Command, Event};
 
 const MS: u64 = 1_000_000_000;
 const S: u64 = 1_000 * MS;
@@ -525,4 +534,90 @@ fn power_off_silences_the_board_and_runs_repeat() {
         (of(&off, "connected").len(), of(&off, "error").len()),
         (0, 1)
     );
+}
+
+/// Wi-Fi and Bluetooth LE of one chip share the radio: the station joins
+/// and stays connected while the phone gets its notifications.
+#[test]
+fn wifi_and_ble_run_on_one_chip() {
+    let mut phone = Node::new("phone", [3.0, 0.0, 0.0]);
+    phone.tx_power_dbm = 8.0;
+    let mut ap = AccessPoint::new("ap", "lab", Channel::wifi(6).unwrap());
+    ap.position = [0.0, 4.0, 0.0];
+    let steps = script::parse(ALL).unwrap();
+    let mut world =
+        World::with_phones(config(), vec![ap], vec![(phone, steps)], &["board"]).unwrap();
+    let mut board = Board::new("board");
+    board.open(&mut world, 1);
+    board.advertise(&mut world, "sensor");
+    let start = Command::Start {
+        mode: 1,
+        sta_mac: [0x24, 0, 0, 0, 0, 1],
+        ap_mac: [0x24, 0, 0, 0, 0, 2],
+        ap: ApSettings::default(),
+    };
+    let connect = Command::Connect {
+        ssid: b"lab".to_vec(),
+        password: Vec::new(),
+        bssid: None,
+        channel: 0,
+    };
+    for command in [start, connect] {
+        world
+            .command("board", world.now(), &command.encode())
+            .unwrap();
+    }
+    let (mut joined, mut lost, mut counter) = (0, 0, 0);
+    let mut notify = 100 * MS;
+    while world.now() < 10 * S {
+        let next = world.next_event().unwrap_or(notify).min(notify);
+        world.run_until(next.max(world.now())).unwrap();
+        for output in world.take_events() {
+            match output.event {
+                Event::Hci(packet) => board.take(&mut world, &packet),
+                Event::StaConnected { .. } => joined += 1,
+                Event::StaDisconnected { .. } => lost += 1,
+                _ => {}
+            }
+        }
+        if world.now() >= notify {
+            notify += 100 * MS;
+            counter += 1;
+            if board.subscribed {
+                board.att(&mut world, &[0x1b, 5, 0, counter]);
+            }
+        }
+    }
+    let log = lines(&mut world);
+    assert_eq!((joined, lost), (1, 0));
+    assert_eq!(of(&log, "done").len(), 1, "{log:#?}");
+    assert!(of(&log, "notify").len() >= 10);
+}
+
+#[test]
+fn radio_states_follow_advertising() {
+    let mut world = world_with(config(), 3.0, "");
+    let board = Board::new("board");
+    board.open(&mut world, 1);
+    board.advertise(&mut world, "sensor");
+    world.run_until(50 * MS).unwrap();
+    let states: Vec<_> = world
+        .take_radio_states()
+        .into_iter()
+        .map(|s| (s.time_ps, s.state))
+        .collect();
+    // ADV_IND with 14 bytes payload: 24 bytes, 192 us; then the radio
+    // listens 150 us, CONNECT_IND (352 us) and 10 us. Three channels.
+    let us = 1_000_000;
+    let mut expected = Vec::new();
+    for k in 0..3 {
+        expected.push((k * 704 * us, "tx"));
+        expected.push((k * 704 * us + 192 * us, "rx"));
+    }
+    expected.push((3 * 704 * us, "off"));
+    assert_eq!(states, expected);
+    // Negative: advertising off, no more states.
+    board.hci(&mut world, 0x200a, &[0]);
+    world.run_until(S).unwrap();
+    assert_eq!(world.take_radio_states(), []);
 }

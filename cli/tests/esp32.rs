@@ -37,6 +37,10 @@ mod classic_en;
 #[path = "esp32/wifi.rs"]
 mod wifi;
 
+// emu#027: Bluetooth LE.
+#[path = "esp32/ble.rs"]
+mod ble;
+
 // Modules and memory reports (emu#022).
 #[path = "esp32/mem.rs"]
 mod mem;

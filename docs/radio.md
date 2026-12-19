@@ -6,7 +6,7 @@ ESP-NOW (emu#026) and BLE (emu#027) plug into it.
 
 State: library `lohuwika_emu_bridge::radio` (`bridge/src/radio/`). Wi-Fi of
 `esp32` and `esp32s3` uses it through `serve --radio` (emu#025,
-[wifi.md](wifi.md)); no protocol message of its own.
+[wifi.md](wifi.md)), Bluetooth LE too (emu#027, [ble.md](ble.md)); no protocol message of its own.
 
 ## Config: `[radio]` in the co-simulation file
 
@@ -14,7 +14,8 @@ The co-simulation file is the TOML file of LoHuWiKa `--cosim` (LoHuWiKa#057).
 `RadioConfig::parse(text)` (or `RadioConfig::load(path)`) reads only `[radio]`, `[[radio.node]]`,
 `[[radio.wall]]` and `[[radio.interferer]]`. All other tables are skipped;
 `[[radio.ap]]` (simulated access points, emu#025) is read by
-`AccessPoint::parse`, see [wifi.md](wifi.md).
+`AccessPoint::parse`, see [wifi.md](wifi.md); `[[radio.ble_central]]`
+(simulated phones, emu#027) by `BleCentral::parse`, see [ble.md](ble.md).
 `Ok(None)` if the file has none of `[radio]`, `[[radio.node]]`,
 `[[radio.wall]]`, `[[radio.interferer]]`; any one of them gives
 `Ok(Some(..))` with defaults for the rest (emu#035).

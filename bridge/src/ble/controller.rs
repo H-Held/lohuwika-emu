@@ -79,10 +79,11 @@ mod op {
     pub const LE_SET_RESOLUTION_ENABLE: u16 = 0x202d;
     pub const LE_SET_RPA_TIMEOUT: u16 = 0x202e;
     pub const LE_READ_MAX_DATA_LENGTH: u16 = 0x202f;
+    pub const LE_SET_PRIVACY_MODE: u16 = 0x204e;
 
     /// Supported commands: (opcode, octet, bit) of the bit mask. Some have
     /// no bit of their own here: not listed.
-    pub const BITS: [(u16, usize, u8); 38] = [
+    pub const BITS: [(u16, usize, u8); 39] = [
         (DISCONNECT, 0, 5),
         (READ_REMOTE_VERSION, 2, 7),
         (SET_EVENT_MASK, 5, 6),
@@ -121,6 +122,7 @@ mod op {
         (LE_ADD_RESOLVING_LIST, 34, 3),
         (LE_REMOVE_RESOLVING_LIST, 34, 4),
         (LE_READ_MAX_DATA_LENGTH, 35, 3),
+        (LE_SET_PRIVACY_MODE, 39, 2),
     ];
 }
 
@@ -137,6 +139,9 @@ const VERSION: u8 = 8;
 pub const FEATURES: u64 = 0x38;
 /// Wait for the start of an answer before the radio goes on.
 const GUARD: u64 = 10 * US;
+
+/// Link index and what it asks for.
+type Orders = Option<(usize, Vec<Order>)>;
 
 /// What the controller wants from its surroundings.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -971,7 +976,10 @@ impl Controller {
             | op::LE_ADD_ACCEPT_LIST
             | op::LE_REMOVE_ACCEPT_LIST
             | op::LE_REMOVE_RESOLVING_LIST => 7,
-            op::SET_EVENT_MASK | op::SET_EVENT_MASK_PAGE_2 | op::LE_SET_EVENT_MASK => 8,
+            op::SET_EVENT_MASK
+            | op::SET_EVENT_MASK_PAGE_2
+            | op::LE_SET_EVENT_MASK
+            | op::LE_SET_PRIVACY_MODE => 8,
             op::LE_CONNECTION_UPDATE => 14,
             op::LE_SET_ADV_PARAMETERS => 15,
             op::LE_CREATE_CONNECTION => 25,
@@ -1030,8 +1038,7 @@ impl Controller {
     }
 
     /// Commands answered by Command Status.
-    #[allow(clippy::type_complete)]
-    fn link_command(&mut self, opcode: u16, p: &[u8]) -> (u8, Option<(usize, Vec<Order>)>) {
+    fn link_command(&mut self, opcode: u16, p: &[u8]) -> (u8, Orders) {
         if opcode == op::LE_CREATE_CONNECTION {
             return (self.create_connection(p), None);
         }
