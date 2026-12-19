@@ -58,3 +58,4 @@
 | 048 | ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15 | done | 2026-12-19 | dev | [048](048-esp32-en-strapping/SUMMARY.md) |
 | 051 | Flash sector erase takes real time | done | 2026-12-19 | dev | [051](051-flash-erase-time/SUMMARY.md) |
 | 054 | Panic with reboot: keep the panic text before QEMU ends | done | 2026-12-19 | dev | [054](054-panic-text-before-reset/SUMMARY.md) |
+| 064 | ESP32 and ESP32-S3: radio states as `power` messages | done | 2026-12-19 | dev | [064](064-esp32-radio-power-states/SUMMARY.md) |
