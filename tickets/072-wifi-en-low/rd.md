@@ -1,10 +1,10 @@
 # 072 - ESP32, ESP32-S3: EN low does not turn the simulated Wi-Fi off
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (Wi-Fi world and QEMU adapter, time of the EN edge)
 - Task: none
 - Requested by: cleanup 071
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/072-wifi-en-low
 - Merge into: dev
