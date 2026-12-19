@@ -19,6 +19,7 @@ counts.
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 | 071 | [Cleanup after 049 to 064](071-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 072 | [ESP32, ESP32-S3: EN low does not turn the simulated Wi-Fi off](072-wifi-en-low/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
