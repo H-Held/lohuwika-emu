@@ -122,7 +122,8 @@ Tests: `memory_fill_of_validate`,
 
 - `nvs 2000`: one key (`nvs_set_u32` + `nvs_commit`) written 2000 times:
   0 failures, last value 1999, 2 of 756 entries used. Virtual time
-  1183 ms (ESP32) / 1210 ms (S3), about 0.6 ms per write.
+  1684 ms (ESP32) / 1685 ms (S3), about 0.8 ms per write (page erases
+  included, emu#051).
 - `wear 300`: phy_init sector (4 KiB) erased, written, read back 300 times:
   0 failures.
 - Real chip: NOR flash sector endurance 100k erase cycles; NVS levels the
@@ -138,9 +139,11 @@ Tests: `memory_fill_of_validate`,
   `flash_endurance_warns_once_per_sector`, `flash_endurance_with_error_ends_the_session_with_emu046`,
   `flash_below_its_endurance_reports_nothing` (limit 20 and 100, 25 erases).
   Real limit 100k: set `--flash-endurance 100000`.
-- **Gap G2 (erase time)**: a sector erase takes 109 us (ESP32) / 179 us
-  (S3) virtual; real typ. 45 ms, max 300 to 400 ms
-  (`gap_sector_erase_takes_real_time`, bound 20 ms).
+- **Erase time** (was gap G2, fixed by emu#051): a sector erase takes
+  45.1 ms (ESP32) / 45.2 ms (S3) virtual; real typ. 45 ms, max 300 to 400 ms
+  (`gap_sector_erase_takes_real_time`, name kept from the gap). 32 KiB
+  120 ms, 64 KiB 150 ms. The flash reports busy (status bit 0) meanwhile.
+  Page programs still take no extra time.
 
 Test: `nvs_rewrites_and_sector_erases_keep_working` (`speed_slow`).
 
@@ -250,7 +253,7 @@ Ignored tests; run with `--ignored`, they fail until fixed.
 | Id | Gap | Test |
 |---|---|---|
 | G1 (emu#050, closed) | was: no flash wear model. Now: limit per test, `EMU045` warning / `EMU046` error | `flash_endurance_*` tests (`speed_medium`) |
-| G2 (emu#051) | flash sector erase 0.1 to 0.2 ms instead of about 45 ms | `gap_sector_erase_takes_real_time` |
+| G2 (emu#051, closed) | was: flash sector erase 0.1 to 0.2 ms instead of about 45 ms | `gap_sector_erase_takes_real_time` |
 | G3 (emu#052) | UART TX FIFO drains at once: printf never waits, ISR output not interleaved | `gap_printf_flood_blocks_like_a_real_uart`, `gap_isr_output_interleaves_with_a_blocked_printf` |
 | G4 (emu#052) | over 1024 bytes waiting for the UART line: `EMU015`, session ends, bytes lost (also ESP-IDF INFO boot log) | `gap_printf_flood_of_3000_bytes_arrives`, `gap_boot_log_at_info_arrives_and_delays_app_main` |
 | G5 (emu#053) | ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |

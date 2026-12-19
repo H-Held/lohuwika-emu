@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#051): a flash erase takes time. The SPI flash model is
+# busy (status register bit 0, WIP) for the typical erase time: 4 KiB 45 ms,
+# 32 KiB 120 ms, 150 ms per 64 KiB. ROM and ESP-IDF poll that bit. Other
+# commands than status read and reset are ignored meanwhile. The content is
+# 0xFF from the start of the erase. Only with the engine; touches only
+# hw/block/m25p80.c, after 0012 (scripts/build-qemu.sh).
+--- a/hw/block/m25p80.c
++++ b/hw/block/m25p80.c
+@@ -37,6 +37,7 @@
+ #include "qapi/error.h"
+ #include "trace.h"
+ #include "hw/misc/lohuwika_emu.h"
++#include "qemu/timer.h"
+ 
+ static const struct lohuwika_emu_model flash_model = { LOHUWIKA_EMU_ABI, "m25p80" };
+ #include "qom/object.h"
+@@ -527,6 +528,8 @@
+     uint8_t ear;
+ 
+     int64_t dirty_page;
++    /* lohuwika-emu (emu#051): an erase runs until this virtual time */
++    int64_t busy_until_ns;
+ 
+     const FlashPartInfo *pi;
+ 
+@@ -605,6 +608,26 @@
+     blk_aio_pwritev(s->blk, off, iov, 0, blk_sync_complete, iov);
+ }
+ 
++/*
++ * lohuwika-emu (emu#051): typical erase times of the SPI NOR flashes on the
++ * ESP modules (W25Q, GD25Q): 4 KiB 45 ms, 32 KiB 120 ms, 150 ms per 64 KiB.
++ */
++static int64_t erase_time_ns(uint32_t len)
++{
++    if (len <= 4 * KiB) {
++        return 45 * SCALE_MS;
++    }
++    if (len <= 32 * KiB) {
++        return 120 * SCALE_MS;
++    }
++    return (int64_t)DIV_ROUND_UP(len, 64 * KiB) * 150 * SCALE_MS;
++}
++
++static bool flash_busy(const Flash *s)
++{
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) < s->busy_until_ns;
++}
++
+ static void flash_erase(Flash *s, int offset, FlashCMD cmd)
+ {
+     uint32_t len;
+@@ -660,6 +683,7 @@
+     }
+     if (registered == 1) {
+         lohuwika_emu_flash_erase(&flash_model, offset, len);
++        s->busy_until_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + erase_time_ns(len);
+     }
+     memset(s->storage + offset, 0xff, len);
+     flash_sync_area(s, offset, len);
+@@ -916,6 +940,7 @@
+     s->reset_enable = false;
+     s->quad_enable = false;
+     s->aai_enable = false;
++    s->busy_until_ns = 0;
+ 
+     switch (get_man(s)) {
+     case MAN_NUMONYX:
+@@ -1181,6 +1206,13 @@
+     s->cmd_in_progress = value;
+     trace_m25p80_command_decoded(s, value);
+ 
++    /* lohuwika-emu (emu#051): during an erase the flash takes only the
++     * status register read and the reset commands. */
++    if (flash_busy(s) && value != RDSR && value != RESET_ENABLE && value != RESET_MEMORY) {
++        qemu_log_mask(LOG_GUEST_ERROR, "M25P80: cmd %x during an erase ignored\n", value);
++        return;
++    }
++
+     if (value != RESET_MEMORY) {
+         s->reset_enable = false;
+     }
+@@ -1361,6 +1393,7 @@
+ 
+     case RDSR:
+         s->data[0] = (!!s->write_enable) << 1;
++        s->data[0] |= flash_busy(s);     /* WIP, emu#051 */
+         s->data[0] |= (!!s->status_register_write_disabled) << 7;
+         s->data[0] |= (!!s->block_protect0) << 2;
+         s->data[0] |= (!!s->block_protect1) << 3;

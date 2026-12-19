@@ -123,6 +123,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   at its rising edge: ROM download mode, flash boot, `EMU050` for GPIO12 high
   (1.8 V flash supply). The ROM log says `boot:0x13` instead of `boot:0x12`.
   Run `sh scripts/build-qemu.sh` again (patch `0015`, emu#048). (Y)
+- Targets `esp32`, `esp32s3`: a flash erase takes the typical time of the
+  chip (4 KiB 45 ms, 32 KiB 120 ms, 64 KiB 150 ms) instead of about 0.1 ms.
+  NVS, OTA and `upload` take longer in simulated time. Run
+  `sh scripts/build-qemu.sh` again (patch `0016`, emu#051). (Y)
 
 ### Changed
 

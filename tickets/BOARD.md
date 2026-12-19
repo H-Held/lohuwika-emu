@@ -12,7 +12,6 @@ counts.
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
-| 051 | [Flash sector erase takes real time](051-flash-erase-time/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | ready | hard | none | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
 | 054 | [Panic with reboot: keep the panic text before QEMU ends](054-panic-text-before-reset/rd.md) | ready | medium | none | dev | none |
@@ -109,3 +108,6 @@ Closed on 2026-12-09:
 - TC-048-1 (emu#048): ESP32 `EN` and strapping test no longer ignored, gap test removed.
 - TC-048-2 (emu#048): 36 ESP32 pins, `EN` is an input.
 - TC-048-3 (emu#048): esp32 `hello` offers `EN`.
+- TC-051-1 (emu#051): erase time test no longer ignored, upper bound added.
+- TC-051-2 (emu#051): upload cut later with a smaller image, same text expected.
+- TC-051-3 (emu#051): three complete upload tests are class slow.

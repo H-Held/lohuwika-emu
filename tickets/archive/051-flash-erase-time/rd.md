@@ -1,10 +1,10 @@
 # 051 - Flash sector erase takes real time
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (erase busy time in the QEMU SPI flash model)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/051-flash-erase-time
 - Merge into: dev
