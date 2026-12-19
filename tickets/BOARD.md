@@ -21,7 +21,6 @@ counts.
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
 | 054 | [Panic with reboot: keep the panic text before QEMU ends](054-panic-text-before-reset/rd.md) | ready | medium | none | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
-| 062 | [ESP32-S3 demo firmware: delivered ELF cannot be started](062-esp32s3-elf-firmware/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | ready | expert | - | dev | none |
 | 064 | [ESP32 and ESP32-S3: radio states as `power` messages](064-esp32-radio-power-states/rd.md) | ready | hard | - | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
@@ -37,6 +36,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).
 - 047 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 027: radio medium (024) on `dev` since 2026-12-11.
