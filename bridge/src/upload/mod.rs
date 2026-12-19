@@ -37,6 +37,10 @@ const HARD_RESET_HOLD: u64 = 100 * MS;
 const TURNAROUND: u64 = MS;
 /// esptool `SYNC_TIMEOUT`, per SYNC attempt.
 const SYNC_TIMEOUT: u64 = 100 * MS;
+/// esptool `_connect_attempt`: pause after a failed SYNC attempt. Without it
+/// the attempts repeat after 104 ms, a multiple of the 4 ms in which the ROM
+/// listens to UART0 and UART1 in turn: all would meet the same phase (emu#052).
+const SYNC_RETRY_PAUSE: u64 = 50 * MS;
 /// No SYNC reply within this time after the reset: `EMU051`.
 pub const SYNC_WINDOW_MS: u64 = 1000;
 /// esptool `DEFAULT_TIMEOUT`.
@@ -301,7 +305,7 @@ impl Host {
             }
             Action::Enter(stage) => self.enter(time, stage, out),
             Action::Reply(frame) => self.reply(time, &frame, out),
-            Action::Timeout(id) => self.timeout(time, id, out),
+            Action::Timeout(id) => self.timeout(time, id),
             Action::Finish => {
                 self.report(time, "done".to_string());
                 self.outcome = Outcome::Done;
@@ -498,7 +502,7 @@ impl Host {
         self.schedule(release, Action::Finish);
     }
 
-    fn timeout(&mut self, time: u64, id: u64, out: &mut Vec<HostOut>) {
+    fn timeout(&mut self, time: u64, id: u64) {
         let Some(awaiting) = self.awaiting.clone() else {
             return;
         };
@@ -507,7 +511,9 @@ impl Host {
         }
         if awaiting.stage == Stage::Sync {
             if time - self.sync_start < SYNC_WINDOW_MS * MS {
-                self.enter(time, Stage::Sync, out);
+                // A late reply is dropped (esptool `flush_input`).
+                self.awaiting = None;
+                self.schedule(time + SYNC_RETRY_PAUSE, Action::Enter(Stage::Sync));
                 return;
             }
             let diagnosis = self.diagnosis();
