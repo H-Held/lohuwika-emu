@@ -156,6 +156,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Targets `esp32`, `esp32s3` with `--radio`: `EN` low turns the simulated
+  Wi-Fi off; before, the station stayed connected and an access point went on
+  with its beacons (emu#072). (Z)
 - `serve --target esp32s3` and `esp32`: an ELF file and a file that cannot be
   read have their own `EMU018` text (before: "not a valid flash image");
   `examples/README.md` names the file that starts (emu#062). (Z)

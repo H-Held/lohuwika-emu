@@ -537,13 +537,7 @@ impl World {
     /// `t_ps` first). A message that is not understood gives an `EMU071`
     /// warning and is dropped.
     pub fn command(&mut self, node: &str, t_ps: u64, bytes: &[u8]) -> Result<(), RadioError> {
-        let index = self
-            .nodes
-            .iter()
-            .position(|n| n.id == node && matches!(n.role, Role::Emu(_)))
-            .ok_or_else(|| RadioError::UnknownNode {
-                id: node.to_string(),
-            })?;
+        let index = self.emulator(node)?;
         self.run_until(t_ps.max(self.now))?;
         let Some(command) = Command::decode(bytes) else {
             let head = hex(&bytes[..bytes.len().min(16)]);
@@ -556,6 +550,43 @@ impl World {
         self.handle_command(index, command)?;
         self.note_radio_states();
         Ok(())
+    }
+
+    /// The chip of emulator node `node` loses its power at `t_ps` (`EN` low,
+    /// emu#072; runs to `t_ps` first). Its radio is off at once: nothing
+    /// queued goes out and no peer is told. A frame that is on the air
+    /// still arrives, the medium has no cut frames.
+    pub fn power_off(&mut self, node: &str, t_ps: u64) -> Result<(), RadioError> {
+        let index = self.emulator(node)?;
+        self.run_until(t_ps.max(self.now))?;
+        let Some(emu) = self.emu(index) else {
+            return Ok(());
+        };
+        emu.mode = 0;
+        emu.sta = StaPhase::Idle;
+        emu.scan = None;
+        emu.ap = None;
+        self.timers.retain(|_, (n, _)| *n != index);
+        self.air.retain(|(src, ..)| *src != index);
+        self.nodes[index].radio.queue.clear();
+        self.tune(index, 0)?;
+        let seq = self.nodes[index].radio.seq;
+        self.nodes[index].radio = Radio {
+            seq,
+            ..Radio::new()
+        };
+        self.note_radio_states();
+        Ok(())
+    }
+
+    /// Index of the emulator node `node`.
+    fn emulator(&self, node: &str) -> Result<usize, RadioError> {
+        self.nodes
+            .iter()
+            .position(|n| n.id == node && matches!(n.role, Role::Emu(_)))
+            .ok_or_else(|| RadioError::UnknownNode {
+                id: node.to_string(),
+            })
     }
 
     // ---------------------------------------------------------- engine

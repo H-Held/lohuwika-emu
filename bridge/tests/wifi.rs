@@ -1587,3 +1587,76 @@ fn radio_states_of_an_access_point_show_its_beacons() {
         assert!((pair[1].0 - pair[0].0).abs_diff(102_400_000_000) <= 300_000_000);
     }
 }
+
+// ------------------------------------------------------- EN low (emu#072)
+
+#[test]
+fn power_off_silences_a_connected_station_without_goodbye() {
+    // C1 to C3: off at the time of the edge, nothing sent any more, no
+    // deauthentication; peers keep sending and get no answer.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0)]),
+        vec![ap("ap1", "home", "secret123", 6, 5.0)],
+        &["esp"],
+    );
+    sim.start_sta("esp");
+    connected(&sim.connect("esp", "home", "secret123"));
+    let ip = dhcp_lease(&mut sim, "esp");
+    for k in 0..5u8 {
+        let packet = udp(ip, 5000, [192, 168, 4, 1], 9, &[k; 1000]);
+        sim.tx("esp", Iface::Sta, eth(BSSID1, STA_MAC, 0x0800, &packet));
+    }
+    sim.world.take_radio_states();
+    let (events, t) = (sim.events.len(), sim.world.now() + MS / 2);
+    sim.world.power_off("esp", t).unwrap();
+    let states = sim.world.take_radio_states();
+    assert_eq!(
+        states.last().map(|s| (s.time_ps, s.state)),
+        Some((t, "off"))
+    );
+    // Frames of the five are still queued at `t`: they must not go out.
+    sim.run(2_000 * MS);
+    assert_eq!(sim.world.take_radio_states(), []);
+    let sent = sent_frames(&sim.trace.lines(), "esp");
+    assert!(sent.iter().all(|(start, _)| *start < t), "{sent:?} {t}");
+    assert!(
+        sim.events[events..].iter().all(|e| e.time_ps <= t),
+        "events for a chip without power"
+    );
+    // C4: the start after power-on joins again.
+    sim.start_sta("esp");
+    connected(&sim.connect("esp", "home", "secret123"));
+    assert_eq!(dhcp_lease(&mut sim, "esp"), ip);
+}
+
+#[test]
+fn power_off_of_an_access_point_is_a_beacon_timeout_for_its_station() {
+    // R2: the station loses the link without a deauthentication (reason 200).
+    let mut sim = Sim::new(
+        config(&[("ap", 0.0), ("sta", 4.0)]),
+        Vec::new(),
+        &["ap", "sta"],
+    );
+    start_both(&mut sim, "ap", 3);
+    sim.start_sta("sta");
+    connected(&sim.connect("sta", "own", ""));
+    let t = sim.world.now();
+    sim.world.power_off("ap", t).unwrap();
+    let lost = sim.wait("sta", 10_000 * MS, |e| {
+        matches!(e, Event::StaDisconnected { .. })
+    });
+    assert_eq!(disconnect_reason(&lost), reason::BEACON_TIMEOUT);
+    let sent = sent_frames(&sim.trace.lines(), "ap");
+    assert!(sent.iter().all(|(start, _)| *start <= t), "{sent:?}");
+}
+
+#[test]
+fn power_off_before_the_start_changes_nothing() {
+    let mut sim = Sim::new(config(&[("esp", 0.0)]), Vec::new(), &["esp"]);
+    sim.world.power_off("esp", 5 * MS).unwrap();
+    assert_eq!(sim.world.now(), 5 * MS);
+    assert_eq!(sim.world.take_radio_states(), []);
+    // Negative: only emulator nodes have a chip.
+    let error = sim.world.power_off("nobody", 6 * MS).unwrap_err();
+    assert_eq!(error.to_string(), "unknown radio node 'nobody'");
+}
