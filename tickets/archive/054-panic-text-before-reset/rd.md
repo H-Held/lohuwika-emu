@@ -1,10 +1,10 @@
 # 054 - Panic with reboot: keep the panic text before QEMU ends
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (flush UART queue at reset)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/054-panic-text-before-reset
 - Merge into: dev

@@ -57,3 +57,4 @@
 | 049 | `serve --module`: refuse the pins the module uses for flash and PSRAM | done | 2026-12-19 | dev | [049](049-module-reserved-pins/SUMMARY.md) |
 | 048 | ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15 | done | 2026-12-19 | dev | [048](048-esp32-en-strapping/SUMMARY.md) |
 | 051 | Flash sector erase takes real time | done | 2026-12-19 | dev | [051](051-flash-erase-time/SUMMARY.md) |
+| 054 | Panic with reboot: keep the panic text before QEMU ends | done | 2026-12-19 | dev | [054](054-panic-text-before-reset/SUMMARY.md) |
