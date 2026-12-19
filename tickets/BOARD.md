@@ -13,7 +13,7 @@ counts.
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | ready | hard | none | dev | none |
-| 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
+| 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | ready | expert | - | dev | none |
 | 064 | [ESP32 and ESP32-S3: radio states as `power` messages](064-esp32-radio-power-states/rd.md) | ready | hard | - | dev | none |
@@ -33,7 +33,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).
-- 047, 052, 053, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
+- 047, 052, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 027: radio medium (024) on `dev` since 2026-12-11.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: LoHuWiKa#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
