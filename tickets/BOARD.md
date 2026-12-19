@@ -27,7 +27,7 @@ counts.
 | 065 | [Cleanup after 020 to 061 (7 tickets since 057)](065-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 066 | [Wi-Fi: station cannot join when the own access point uses another channel](066-wifi-apsta-other-channel/rd.md) | ready | medium | - | dev | none |
 | 067 | [Wi-Fi NAT: TCP flow to a silent firmware never ends](067-nat-silent-firmware/rd.md) | ready | easy | - | dev | none |
-| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | ready | easy | - | dev | 018 |
+| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
 
 ## Releases
 
