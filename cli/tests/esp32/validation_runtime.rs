@@ -393,7 +393,7 @@ mod speed_medium {
                 "{}: ROM banner at {rom_at} ps",
                 chip.target
             );
-            // About 41 ms (esp32.rs) plus the PSRAM probe; under 100 ms.
+            // About 32 ms (esp32.rs) plus the PSRAM probe; under 100 ms.
             assert!(
                 app_main < 100 * MS,
                 "{}: app_main at {app_main} ps",
@@ -1093,9 +1093,9 @@ mod speed_medium {
     #[test]
     fn cycle_counter_rate() {
         // Real chip: CCOUNT counts CPU cycles: 240 MHz x 10 ms = 2400000
-        // (+-1 %). ESP32 target: same. ESP32-S3 target: CCOUNT runs at
-        // 40 MHz although the firmware set 240 MHz (gap test below).
-        for (chip, mhz) in [(ESP32, 240.0), (ESP32S3, 40.0)] {
+        // (+-1 %). Both targets: same. TC-053-1: the ESP32-S3 counted at
+        // 40 MHz before emu#053 (was gap G5).
+        for (chip, mhz) in [(ESP32, 240.0), (ESP32S3, 240.0)] {
             let per_us = ccount_mhz(&compute(chip));
             assert!(
                 (per_us - mhz).abs() <= mhz / 100.0,
@@ -1106,10 +1106,40 @@ mod speed_medium {
     }
 
     #[test]
-    #[ignore = "gap emu#053: ESP32-S3 CCOUNT runs at 40 MHz under QEMU, the CPU clock set by ESP-IDF is 240 MHz"]
     fn gap_esp32s3_cycle_counter_runs_at_240_mhz() {
         let per_us = ccount_mhz(&compute(ESP32S3));
         assert!((per_us - 240.0).abs() <= 2.4, "{per_us} MHz");
+    }
+
+    #[test]
+    fn en_reset_sets_the_cpu_clock_back() {
+        // Negative (emu#053): the 240 MHz of the firmware do not survive
+        // EN low. ROM and bootloader wait in CPU cycles, so the second boot
+        // takes as long as the first only at the reset clock.
+        for chip in CHIPS {
+            let mut run = Run::boot(chip, firmware(chip), &[]);
+            let boot = |text: &str| {
+                let vals = vals(text);
+                (vals["app_main_us"], vals["app_main_ccount"])
+            };
+            let first = run.text();
+            run.input("EN", 0);
+            run.run_for(MS);
+            run.input("EN", 1);
+            let limit = run.t_acc + BOOT;
+            assert!(
+                run.until(limit, |text| text.matches("VAL ready 1").count() == 2),
+                "{}: {:?}\n{}",
+                chip.target,
+                run.end,
+                run.text()
+            );
+            let second = run.text()[first.len()..].to_string();
+            run.finish();
+            println!("{}: {:?} {:?}", chip.target, boot(&first), boot(&second));
+            let (us, again) = (boot(&first).0, boot(&second).0);
+            assert!(us.abs_diff(again) <= 100, "{}: {us} {again}", chip.target);
+        }
     }
 
     #[test]

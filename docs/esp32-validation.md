@@ -89,7 +89,7 @@ modes on the flash and PSRAM pins.
 | emu#050 | done here: `--flash-endurance <cycles>` per test, `EMU045` warning or `EMU046` error (data errors not modelled) | B |
 | emu#051 (closed) | was: flash erase ~0.1 ms instead of ~45 ms | B |
 | emu#052 | UART TX never blocks; >1024 bytes queued = `EMU015` | B |
-| emu#053 | ESP32-S3 CCOUNT 40 MHz instead of 240 MHz | B |
+| emu#053 (closed) | was: ESP32-S3 CCOUNT 40 MHz instead of 240 MHz | B |
 | emu#054 (closed) | was: panic text lost at reboot | B |
 | emu#055 | `mem` takes ESP32 ELF with S3 module | B |
 | emu#056 | 4 ns per instruction, not cycle accurate | B |
