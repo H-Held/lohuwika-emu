@@ -6,7 +6,6 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
-| 010 | Emulator errors as `bye` with the new draft code | in-progress | medium | dennisclaude1 | dev | LoHuWiKa#043 (done, code P0014), emu#007 (done), emu#008 (done) |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
@@ -60,8 +59,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 - 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
   2026-12-11) (Henry, 2026-12-11).
-- 010: needs LoHuWiKa#043 (draft code for emulator errors) on LoHuWiKa `dev`
-  (007 and 008 merged 2026-12-09).
 
 ## Stale locks
 
@@ -101,3 +98,5 @@ None. Closed on 2026-12-09:
 - TC-020-1 (emu#020): demo `btn` tests run, gap test of 046 removed.
 - TC-062-1 (emu#062): missing ESP32 firmware file: `EMU018` text with the system error.
 - TC-012-1 (emu#012): help names `serve --trace`, `replay`, `trace stats`.
+- TC-010-1 (emu#010): emulator errors end with `bye` `P0014` in 9 tests.
+- TC-010-2 (emu#010): `bye` codes go to `P0014`.

@@ -39,7 +39,8 @@ message with the trace. Not compared:
   a broken frame) and answers that are missing because the connection was lost.
   Only at the end of a trace; a `note:` line names them.
 
-If the emulator itself fails, its error is the result (example `EMU012`).
+An emulator error is an answer like any other (`bye` `P0014`, example
+`EMU012`): the same error replays, a new or missing one is `EMU034`.
 
 ## Recorded examples
 

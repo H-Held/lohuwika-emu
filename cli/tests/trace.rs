@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 mod common;
 
-use client::{Client, Got, STEP};
+use client::{Client, STEP};
 use common::{finish, read_listening, spawn_in};
 use lohuwika_emu_bridge::protocol::{Encoding, Message};
 use lohuwika_emu_bridge::trace::{Dir, Trace};
@@ -322,7 +322,12 @@ fn full_disk_ends_the_session_with_emu030() {
     let spec = read_listening(&mut child).unwrap();
     let mut client = Client::connect(&spec, Encoding::Cbor);
     client.send(&Client::engine_hello((0, 0), &[]));
-    assert_eq!(client.recv(STEP), Got::Closed);
+    // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+    let reason = client.expect_endpoint_error();
+    assert!(
+        reason.starts_with("EMU030: cannot write trace '/dev/full': "),
+        "{reason}"
+    );
     let (code, _, stderr) = finish(child);
     assert_eq!(code, Some(1));
     assert!(

@@ -7,13 +7,14 @@ library only; on Windows also `windows-sys` (named pipes).
   scripted test microcontroller. Error codes: [cli/README.md](../cli/README.md).
 - **Protocol** (`src/protocol/`): draft protocol version 0 of LoHuWiKa
   `docs/protocol/DRAFT.md`. All 13 messages, length-prefixed CBOR and JSON
-  lines (own codecs), error texts `P0001` to `P0013` verbatim, endpoint rules
+  lines (own codecs), error texts `P0001` to `P0014` verbatim, endpoint rules
   (`Endpoint`, no I/O: a rejected message changes nothing). The draft wins
   on every conflict.
 - **Transports** (`src/transport.rs`): TCP on loopback only, Unix socket (not
   Windows), Windows named pipe (`src/transport/pipe.rs`, the only module with
   `unsafe`).
 - **Session** (`src/session.rs`): one client; others get `bye` `P0013`.
+  An adapter error is sent as `bye` `P0014`.
   Timeouts `T_HELLO` 5000 ms, `T_FRAME` 1000 ms, `T_BYE` 1000 ms.
 - **Child processes** (`src/child.rs`): `require_files` (`EMU008`),
   `ChildProcess::start` (`EMU009`), `wait_ready` (`EMU010`). Drop kills and

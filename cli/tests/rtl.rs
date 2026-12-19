@@ -176,7 +176,7 @@ mod linux {
         use std::process::Child;
         use std::time::{Duration, Instant};
 
-        use super::super::client::{Client, Got, STEP};
+        use super::super::client::{Client, STEP};
         use super::*;
         use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason};
 
@@ -553,14 +553,11 @@ mod linux {
             client.pinmap_modes("rtl_verilator", &[("led", "out")]);
             client.send(&Message::Advance { until: 1_000_000 });
             let start = Instant::now();
-            loop {
-                match client.recv(STEP) {
-                    Got::Closed => break,
-                    Got::Timeout => panic!("hang after \\$finish"),
-                    Got::Message(message) => panic!("unexpected {message:?}"),
-                    _ => {}
-                }
-            }
+            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+            assert_eq!(
+                client.expect_endpoint_error(),
+                format!("EMU026: design called $finish at {} ps", 6 * HALF)
+            );
             assert!(start.elapsed() < Duration::from_secs(5));
             let (code, stdout, stderr) = finish(child);
             std::fs::remove_dir_all(&dir).unwrap();

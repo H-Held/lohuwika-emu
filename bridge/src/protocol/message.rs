@@ -10,7 +10,7 @@
 //! Checks that need the session (state, `t_acc`, pin map, capabilities, the
 //! `pinmap` order of section 9.2) live in the endpoint and the test client.
 
-use super::error::ProtocolError;
+use super::error::{Code, MAX_BYE_TEXT, ProtocolError, is_endpoint_error};
 use super::item::Item;
 
 /// Largest time in ps (2^63 - 1).
@@ -368,7 +368,7 @@ impl Message {
                     Self::Restore { id, at }
                 })
             }
-            _ => decode_bye(&obj),
+            _ => decode_bye(&obj, sender),
         }
     }
 
@@ -1288,7 +1288,7 @@ fn decode_power(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
     }))
 }
 
-fn decode_bye(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
+fn decode_bye(obj: &Obj<'_>, sender: Role) -> Result<Message, ProtocolError> {
     obj.keys(&["reason", "code", "text"], &["reason"])?;
     let reason = obj.text("reason")?;
     match reason.as_str() {
@@ -1302,10 +1302,20 @@ fn decode_bye(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
             obj.require("text")?;
             let code = obj.text("code")?;
             let text = obj.text("text")?;
-            if super::error::Code::parse(&code).is_none() {
-                return Err(obj.invalid("code", "must be a code P0001 to P0013"));
+            match Code::parse(&code) {
+                None => return Err(obj.invalid("code", "must be a code P0001 to P0014")),
+                Some(Code::P0014) if sender == Role::Engine => {
+                    return Err(obj.invalid("code", "P0014 is sent only by the endpoint"));
+                }
+                Some(Code::P0014) if !is_endpoint_error(&text) => {
+                    return Err(obj.invalid(
+                        "text",
+                        "must match 'endpoint error: <endpoint code>: <message>'",
+                    ));
+                }
+                Some(_) => {}
             }
-            obj.text_len("text", &text, 0, 1024)?;
+            obj.text_len("text", &text, 0, MAX_BYE_TEXT)?;
             Ok(Message::Bye(ByeReason::Error { code, text }))
         }
         _ => {

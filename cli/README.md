@@ -24,6 +24,9 @@ version 0), then exits.
 - Exit 0 after `bye` `done`. Exit 1 with `error <Pxxxx>: <text>` on a
   protocol error (sent or received), `EMU027` if the client closes without
   `bye`.
+- An emulator error after the client connected goes to the engine too: `bye`
+  with code `P0014` and text `endpoint error: <EMU code>: <message>`, then
+  the connection closes. Stderr and exit code as for every error.
 
 ## Trace and replay
 
@@ -285,7 +288,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU009` | Emulator program cannot be started | 1 |
 | `EMU010` | Emulator program exited before the handshake or during the run | 1 |
 | `EMU011` | Firmware missing, not a valid AVR image, or for another chip | 1 |
-| `EMU012` | ADC channel without mapped node, every target (run stops, connection closed without `bye`) | 1 |
+| `EMU012` | ADC channel without mapped node, every target (run stops, `bye` `P0014`) | 1 |
 | `EMU013` | Warning: UART byte dropped, receiver disabled; or bytes on a pin no UART listens on (esp32s3, once per pin) | - |
 | `EMU014` | Warning: firmware changed an unmapped pin (once per pin) | - |
 | `EMU015` | Emulator program reported an internal error | 1 |
@@ -298,7 +301,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU023` | RTL pins file names a port the design does not have | 1 |
 | `EMU024` | RTL pins file names a port wider than 1 bit or an `inout` port | 1 |
 | `EMU025` | RTL design build failed (first Verilator error line) | 1 |
-| `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
+| `EMU026` | RTL design called `$finish` (run stops, `bye` `P0014`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `EMU029` | An adapter offers a capability the endpoint does not implement (`checkpoint`; library error of `Endpoint::new`, no target offers it) | 1 |
 | `EMU030` | Trace file cannot be written or read; `serve` stops before the client can connect | 1 |
@@ -315,6 +318,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU054` | `upload`: image file cannot be read | 1 |
 | `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
 | `P0001` to `P0013` | Protocol error (texts: LoHuWiKa `docs/protocol/DRAFT.md`) | 1 |
+| `P0014` | Only on the wire: an `EMU...` error of this table ended the session | - |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a
 loopback address`, `cannot listen on '<address>': <os error>` (exit 2).

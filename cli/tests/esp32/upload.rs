@@ -127,7 +127,7 @@ fn speed_medium_root() -> std::path::PathBuf {
 mod speed_medium {
     use std::process::Child;
 
-    use crate::client::{Client, STEP};
+    use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
     use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
@@ -303,7 +303,11 @@ mod speed_medium {
         run(&mut client, 20 * MS, CHUNK, &mut events);
         input(&mut client, 20 * MS, "EN", 1);
         client.send(&Message::Advance { until: 30 * MS });
-        assert!(client.closes_within(STEP), "endpoint must close");
+        // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+        assert_eq!(
+            client.expect_endpoint_error(),
+            "EMU050: invalid strapping at EN rise: GPIO0=0 GPIO3=0 GPIO45=0 GPIO46=1"
+        );
         let (code, _, stderr) = finish(child);
         assert_eq!(code, Some(1), "{stderr}");
         assert!(

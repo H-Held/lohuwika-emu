@@ -57,7 +57,7 @@ pub enum Outcome {
 pub enum Failure {
     /// Send `bye` with this error, then close.
     Protocol(ProtocolError),
-    /// The emulator failed. Close without `bye`.
+    /// The emulator failed. Send `bye` `P0014`, then close.
     Adapter(Error),
 }
 
@@ -276,6 +276,11 @@ impl Endpoint {
     /// Records every message of the session from now on (emu#012).
     pub fn set_trace(&mut self, trace: TraceWriter) {
         self.trace = Some(trace);
+    }
+
+    /// Ends the trace: it cannot be written.
+    pub(crate) fn stop_trace(&mut self) {
+        self.trace = None;
     }
 
     /// The trace and the accepted time for its records.

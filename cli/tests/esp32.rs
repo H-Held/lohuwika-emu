@@ -751,6 +751,18 @@ mod speed_medium {
             }
         }
         let (code, stdout, stderr) = finish(child);
+        // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+        assert_eq!(
+            got.pop(),
+            Some(Message::Bye(
+                lohuwika_emu_bridge::protocol::ByeReason::Error {
+                    code: "P0014".to_string(),
+                    text: format!(
+                        "endpoint error: EMU010: '{PROGRAM}' exited with code 0 during the run"
+                    ),
+                }
+            ))
+        );
         assert_eq!(edges(&got, "GPIO2").len(), 1, "{got:?}");
         assert_eq!((code, stdout.as_str()), (Some(1), ""));
         assert_eq!(

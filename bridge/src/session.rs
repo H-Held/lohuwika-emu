@@ -37,8 +37,8 @@ pub enum SessionEnd {
     Sent(ProtocolError),
     /// Connection lost without `bye` (`EMU027`).
     Lost,
-    /// Emulator error, or the trace cannot be written (`EMU030`); closed
-    /// without `bye`.
+    /// Emulator error, or the trace cannot be written (`EMU030`); sent as
+    /// `bye` `P0014` (emu#010).
     Adapter(Error),
 }
 
@@ -238,8 +238,7 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
         if let (Some(payload), Some((trace, t))) = (&wire.payload, endpoint.trace())
             && let Err(error) = trace.received(payload, encoding, t)
         {
-            endpoint.close();
-            break SessionEnd::Adapter(error);
+            break fail_adapter(endpoint, &mut send, &wire, error);
         }
         let message = match received {
             Received::Message(message) => message,
@@ -263,8 +262,7 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
                     break SessionEnd::Lost;
                 }
                 if let Err(error) = trace_sent(endpoint, &replies, encoding) {
-                    endpoint.close();
-                    break SessionEnd::Adapter(error);
+                    break fail_adapter(endpoint, &mut send, &wire, error);
                 }
                 if endpoint.sample_open() {
                     sample_sent = Some(Instant::now());
@@ -284,8 +282,7 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
                 break SessionEnd::Lost;
             }
             Err(Failure::Adapter(error)) => {
-                endpoint.close();
-                break SessionEnd::Adapter(error);
+                break fail_adapter(endpoint, &mut send, &wire, error);
             }
         }
     };
@@ -293,22 +290,47 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
     end
 }
 
+/// Ends the session after a protocol error.
 fn fail(
     endpoint: &mut Endpoint,
     send: &mut impl FnMut(&[Message]) -> io::Result<()>,
     wire: &Wire,
     error: ProtocolError,
 ) -> SessionEnd {
+    say_bye(endpoint, send, wire, &error);
+    SessionEnd::Sent(error)
+}
+
+/// Ends the session after an error of the emulator or the trace.
+fn fail_adapter(
+    endpoint: &mut Endpoint,
+    send: &mut impl FnMut(&[Message]) -> io::Result<()>,
+    wire: &Wire,
+    error: Error,
+) -> SessionEnd {
+    if matches!(error, Error::Trace { .. }) {
+        endpoint.stop_trace();
+    }
+    say_bye(endpoint, send, wire, &ProtocolError::endpoint_error(&error));
+    SessionEnd::Adapter(error)
+}
+
+/// Sends `bye` with `error` and waits up to `T_BYE` for the close.
+fn say_bye(
+    endpoint: &mut Endpoint,
+    send: &mut impl FnMut(&[Message]) -> io::Result<()>,
+    wire: &Wire,
+    error: &ProtocolError,
+) {
     endpoint.close();
-    let bye = [Message::bye_error(&error)];
+    let bye = [Message::bye_error(error)];
     if send(&bye).is_ok() {
-        // The protocol error stays the result; the trace lacks its last line.
+        // The first error stays the result; the trace lacks its last line.
         if let Err(error) = trace_sent(endpoint, &bye, wire.encoding) {
             eprintln!("warning {}: {error}", error.code());
         }
         wire.linger();
     }
-    SessionEnd::Sent(error)
 }
 
 fn trace_sent(
