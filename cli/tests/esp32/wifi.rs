@@ -140,7 +140,7 @@ mod speed_medium {
         let mut client = Client::connect(&spec, Encoding::Json);
         client.hello_with(capabilities);
         let tx = if chip == "esp32" { "GPIO1" } else { "GPIO43" };
-        client.pinmap_modes(chip, &[(tx, "out")]);
+        client.pinmap_modes(chip, &[(tx, "out"), ("EN", "in")]);
         (child, client)
     }
 
@@ -264,6 +264,54 @@ mod speed_medium {
             let air = pair[1].t - pair[0].t;
             assert!((38_666_666..3_000_000_000).contains(&air), "{air} ps");
         }
+        std::fs::remove_dir_all(radio.parent().unwrap()).unwrap();
+    }
+
+    /// Level of `EN` from now on.
+    fn enable(client: &mut Client, level: u8) -> u64 {
+        let t = client.accepted_time();
+        let pin = "EN".to_string();
+        client.send(&Message::Edge { t, pin, level });
+        t
+    }
+
+    #[test]
+    fn en_low_turns_the_radio_off_and_en_high_joins_again() {
+        // emu#072 C1, C2, C4 with the firmware: `off` at the edge, then no
+        // radio message for 500 ms; after EN high it gets its address again.
+        let radio = cosim("wifi-en", "emulated-psk", 5.0);
+        let options = ["--radio", radio.to_str().unwrap()];
+        let image = firmware("esp32s3");
+        let (child, mut client) = serve_with("esp32s3", &image, &options, &["power", "uart"]);
+        let joined = "wifi: got ip 192.168.4.100";
+        let (_, text) = power_until(&mut client, joined, 10 * S);
+        assert!(text.contains(joined), "{text:?}");
+        let off = enable(&mut client, 0);
+        let mut states = Vec::new();
+        while client.accepted_time() < off + 500 * MS {
+            for message in client.advance(off + 500 * MS).unwrap() {
+                match message {
+                    Message::Power(p) if p.domain == "radio" => states.push((p.t, p.state)),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(states, [(off, "off".to_string())]);
+        let on = enable(&mut client, 1);
+        let (mut powers, mut text) = (Vec::new(), String::new());
+        while client.accepted_time() < on + 10 * S && !text.contains(joined) {
+            for message in client.advance(client.accepted_time() + 200 * MS).unwrap() {
+                match message {
+                    Message::Uart(uart) => text.push_str(&String::from_utf8_lossy(&uart.data)),
+                    Message::Power(p) if p.domain == "radio" => powers.push(p),
+                    _ => {}
+                }
+            }
+        }
+        close(client, child);
+        assert!(text.contains(joined), "{text:?}");
+        assert_eq!(powers[0].state, "rx");
+        assert!(powers[0].t > on + 10 * MS, "{:?}", powers[0]);
         std::fs::remove_dir_all(radio.parent().unwrap()).unwrap();
     }
 

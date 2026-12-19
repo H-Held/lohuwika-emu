@@ -106,6 +106,9 @@ Disconnect reasons (`wifi_err_reason_t`):
   timeouts) and gives frames to the firmware at their time. Runs are
   deterministic: same files, same seed, same `advance` calls, same output.
 
+- `EN` low (emu#072): the radio is off at once, nothing queued goes out, no
+  deauthentication. Peers lose the link by timeout. A frame on the air at that
+  time still arrives. After `EN` high the firmware starts and joins again.
 - Radio states `off`, `rx`, `tx` as `power` messages: [power.md](power.md).
 
 ## Firmware link (lohuwika-wifi device)

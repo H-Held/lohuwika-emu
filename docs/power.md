@@ -38,7 +38,7 @@ endpoint. No `clock_hz`, no `detail`.
 
 | State | When |
 |---|---|
-| `off` | from reset to `esp_wifi_start`, after `esp_wifi_stop` |
+| `off` | from reset to `esp_wifi_start`, after `esp_wifi_stop`, from `EN` low |
 | `rx` | station or access point started, not sending |
 | `tx` | from the start to the end of every frame sent, also beacons, probe requests and ACKs; air time at the rate of the frame |
 

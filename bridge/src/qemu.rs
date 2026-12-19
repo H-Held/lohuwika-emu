@@ -11,6 +11,7 @@
 //! 4 ns of virtual time and the clock does not depend on the host, so two
 //! runs give the same events. Idle time (WAITI) jumps to the next timer.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -280,6 +281,8 @@ fn psram_args(module: Option<&Module>) -> Vec<String> {
 pub struct Wifi {
     world: World,
     node: String,
+    /// Times of the falling edges of `EN` still to come (emu#072).
+    en_low: VecDeque<u64>,
 }
 
 impl std::fmt::Debug for Wifi {
@@ -320,7 +323,11 @@ impl Wifi {
             },
         };
         let world = World::new(config, aps, &[node.as_str()])?;
-        let mut wifi = Self { world, node };
+        let mut wifi = Self {
+            world,
+            node,
+            en_low: VecDeque::new(),
+        };
         wifi.warn();
         Ok(wifi)
     }
@@ -434,11 +441,22 @@ impl Qemu {
                 return self.child.advance(until);
             };
             let now = self.child.now().as_ps();
-            let target = match wifi.world.next_event() {
-                Some(t) if t < until.as_ps() => SimTime::from_ps(t.max(now + 1)),
-                _ => until,
+            // emu#072: QEMU also stops where `EN` falls. An edge at the
+            // current time is due before QEMU runs.
+            let en_low = wifi.en_low.front().copied();
+            let next = [wifi.world.next_event(), en_low]
+                .into_iter()
+                .flatten()
+                .min();
+            let stop = if en_low.is_some_and(|t| t <= now) {
+                Stop::Reached(self.child.now())
+            } else {
+                let target = match next {
+                    Some(t) if t < until.as_ps() => SimTime::from_ps(t.max(now + 1)),
+                    _ => until,
+                };
+                self.child.advance(target)?
             };
-            let stop = self.child.advance(target)?;
             let reached = self.child.now().as_ps();
             for (time, text) in self.child.take_wifi() {
                 match unhex(&text) {
@@ -447,6 +465,11 @@ impl Qemu {
                 }
             }
             wifi.world.run_until(reached.max(wifi.world.now()))?;
+            let mut fell = false;
+            while let Some(t) = wifi.en_low.pop_front_if(|t| *t <= reached) {
+                wifi.world.power_off(&wifi.node, t)?;
+                fell = true;
+            }
             wifi.warn();
             // emu#064: radio states of this node among QEMU's own outputs.
             let mut states = wifi.world.take_radio_states();
@@ -470,7 +493,8 @@ impl Qemu {
                 continue;
             }
             match stop {
-                Stop::Reached(_) if reached < until.as_ps() => {}
+                // After an edge at the current time QEMU has not run yet.
+                Stop::Reached(_) if reached < until.as_ps() || fell => {}
                 other => return Ok(other),
             }
         }
@@ -529,6 +553,12 @@ impl Adapter for Qemu {
             _ if gpio_number(pin).is_some() => &pin["GPIO".len()..],
             _ => return Ok(()),
         };
+        if field == "EN"
+            && level == Level::Low
+            && let Some(wifi) = &mut self.wifi
+        {
+            wifi.en_low.push_back(time.as_ps());
+        }
         let level = u8::from(level == Level::High);
         self.child
             .send(&format!("input {} {field} {level}", time.as_ps()))
@@ -599,6 +629,9 @@ impl Adapter for Qemu {
     }
 
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
+        if let Some(wifi) = &mut self.wifi {
+            wifi.en_low.retain(|t| *t <= time.as_ps());
+        }
         self.child.send(&format!("discard {}", time.as_ps()))
     }
 }

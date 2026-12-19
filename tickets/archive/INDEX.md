@@ -60,3 +60,4 @@
 | 054 | Panic with reboot: keep the panic text before QEMU ends | done | 2026-12-19 | dev | [054](054-panic-text-before-reset/SUMMARY.md) |
 | 064 | ESP32 and ESP32-S3: radio states as `power` messages | done | 2026-12-19 | dev | [064](064-esp32-radio-power-states/SUMMARY.md) |
 | 071 | Cleanup after 049 to 064 (5 tickets since 069) | done | 2026-12-19 | dev | [071](071-cleanup/SUMMARY.md) |
+| 072 | ESP32, ESP32-S3: EN low turns the simulated Wi-Fi off | done | 2026-12-19 | dev | [072](072-wifi-en-low/SUMMARY.md) |
