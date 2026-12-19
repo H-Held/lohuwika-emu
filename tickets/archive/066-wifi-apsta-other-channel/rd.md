@@ -1,10 +1,10 @@
 # 066 - Wi-Fi: station cannot join when the own access point uses another channel
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (channel change of a running access point, TX queue, tests)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 065)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/066-wifi-apsta-other-channel
 - Merge into: dev
