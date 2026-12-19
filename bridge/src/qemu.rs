@@ -16,6 +16,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::child::require_files;
+use crate::hex::{hex, unhex};
 use crate::line_child::{LineChild, Wire};
 use crate::mem::{RunReport, Watch};
 use crate::module::{Module, PsramMode};
@@ -305,20 +306,6 @@ impl Wifi {
             eprintln!("warning {code}: {text}");
         }
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) {
-        return None;
-    }
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
-        .collect()
 }
 
 #[derive(Debug)]

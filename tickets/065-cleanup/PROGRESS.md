@@ -4,7 +4,7 @@ Updated: 2026-12-19 12:15 UTC
 
 ## State
 
-Review running. Base: `7a3d6b0`. No code change yet.
+Review running. Base: `7a3d6b0`. Refactor started (F2).
 Read so far: `line_child.rs`, `script.rs`, `qemu.rs`, `protocol/endpoint.rs`
 (changes since 057), `wifi/frame.rs`, `wifi/net.rs`, `wifi/world.rs` (first
 900 lines).
@@ -19,8 +19,8 @@ Read the rest of `wifi/world.rs`, `wifi/msg.rs`, `radio/config.rs`, `rtl.rs`,
 | # | File | Kind | Finding | Result |
 |---|---|---|---|---|
 | F1 | `bridge/src/qemu.rs` | other | `Chip::strapping` is only read by tests (`allow(dead_code)` outside tests) | kept: `qemu_reference.rs` checks the chip data against the reference with it |
-| F2 | `bridge/src/qemu.rs`, `upload/md5.rs`, `wifi/world.rs` | duplication | three times bytes to lower case hex | open |
-| F3 | `bridge/src/wifi/net.rs` | bug? | after a retransmission timeout `snd_nxt` goes back; a late ACK of data sent before then lies past `in_flight` and is ignored. Not reproduced | to check |
+| F2 | `bridge/src/qemu.rs`, `upload/md5.rs`, `wifi/world.rs` | duplication | three times bytes to lower case hex | fixed: `bridge/src/hex.rs`, with tests |
+| F3 | `bridge/src/wifi/net.rs` | other | after a retransmission timeout `snd_nxt` goes back; looked as if a late ACK is ignored | kept: `poll` sends everything up to the window again in the same call, so a late ACK counts. By reading, no test |
 | F4 | `bridge/src/wifi/net.rs` | bug? | a TCP flow whose firmware side went away has no limit: repeated and polled until the end of the run. Not reproduced | to check |
 
 ## Decisions and assumptions
@@ -29,7 +29,10 @@ Read the rest of `wifi/world.rs`, `wifi/msg.rs`, `radio/config.rs`, `rtl.rs`,
 
 ## Tests
 
-None yet.
+| Command | Result (summary line) |
+|---|---|
+| `cargo test --release --locked -p lohuwika-emu-bridge --lib` | 107 passed, 0 failed, 3 ignored |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | ok |
 
 ## Test changes
 

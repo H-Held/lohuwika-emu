@@ -25,6 +25,7 @@ use std::io::Write;
 use super::frame::{self, BROADCAST, Bss, ETHERTYPE_EAPOL, Frame, Kind};
 use super::msg::{ApSettings, Command, Event, Iface, ScanRecord};
 use super::net::Gateway;
+use crate::hex::hex;
 use crate::radio::{AccessPoint, Channel, ChannelKind, Delivery, Medium, RadioConfig, RadioError};
 
 const US: u64 = 1_000_000;
@@ -514,7 +515,7 @@ impl World {
             })?;
         self.run_until(t_ps.max(self.now))?;
         let Some(command) = Command::decode(bytes) else {
-            let head: String = bytes.iter().take(16).map(|b| format!("{b:02x}")).collect();
+            let head = hex(&bytes[..bytes.len().min(16)]);
             self.warnings.push((
                 "EMU071",
                 format!("wifi message from '{node}' not understood: {head}"),
