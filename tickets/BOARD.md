@@ -13,7 +13,7 @@ counts.
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
 | 048 | [ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15](048-esp32-en-strapping/rd.md) | ready | medium | none | dev | none |
-| 049 | [`serve --module`: refuse the pins the module uses for flash and PSRAM](049-module-reserved-pins/rd.md) | ready | medium | none | dev | none |
+| 049 | [`serve --module`: refuse the pins the module uses for flash and PSRAM](049-module-reserved-pins/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 051 | [Flash sector erase takes real time](051-flash-erase-time/rd.md) | ready | medium | none | dev | none |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | ready | hard | none | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | ready | medium | none | dev | none |
