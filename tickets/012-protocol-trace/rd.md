@@ -1,10 +1,10 @@
 # 012 - Protocol trace: record every message, replay as test
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (JSONL writer in the endpoint, replay command, all targets)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/012-protocol-trace
 - Merge into: dev
