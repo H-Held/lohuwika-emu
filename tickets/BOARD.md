@@ -25,6 +25,7 @@ counts.
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | ready | expert | - | dev | none |
 | 064 | [ESP32 and ESP32-S3: radio states as `power` messages](064-esp32-radio-power-states/rd.md) | ready | hard | - | dev | none |
 | 065 | [Cleanup after 020 to 061 (7 tickets since 057)](065-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 066 | [Wi-Fi: station cannot join when the own access point uses another channel](066-wifi-apsta-other-channel/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -38,6 +39,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 ## Can start now
 
 - 065: cleanup, due (7 tickets since 057, 2026-12-19). Before new feature tickets.
+- 066: found by cleanup 065 (2026-12-19).
 - 062: found by LoHuWiKa#058 (2026-12-15): `serve` refuses the ELF that CI and 018 deliver.
 - 047 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 027: radio medium (024) on `dev` since 2026-12-11.
