@@ -18,6 +18,7 @@ counts.
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
+| 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 
 ## Releases
 
@@ -57,6 +58,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
   ([question](../decisions/open/2026-12-19-009-trace-hello-golden.md)). 070: needs 009 (2026-12-19).
 - 053, 052: merge needs Henry's answer on golden times
   ([question](../decisions/open/2026-12-19-053-power-trace-golden.md)).
+- 063: code done, merge needs Henry's answer on golden times
+  ([question](../decisions/open/2026-12-19-063-power-trace-golden.md)). 073: needs 063 (2026-12-19).
 - 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
   2026-12-11) (Henry, 2026-12-11).
 
@@ -70,6 +73,8 @@ None.
   (blocks the merge of 009)
 - [053: change five times in the recorded ESP32-S3 power trace?](../decisions/open/2026-12-19-053-power-trace-golden.md)
   (blocks the merge of 053 and 052)
+- [063: change two times in the recorded ESP32-S3 power trace?](../decisions/open/2026-12-19-063-power-trace-golden.md)
+  (blocks the merge of 063)
 
 Closed on 2026-12-09:
 [006](../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md),
