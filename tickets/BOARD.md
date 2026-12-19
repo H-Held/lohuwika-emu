@@ -18,6 +18,7 @@ counts.
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | ready | expert | - | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
+| 071 | [Cleanup after 049 to 064](071-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
