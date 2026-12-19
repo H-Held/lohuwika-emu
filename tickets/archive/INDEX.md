@@ -59,3 +59,4 @@
 | 051 | Flash sector erase takes real time | done | 2026-12-19 | dev | [051](051-flash-erase-time/SUMMARY.md) |
 | 054 | Panic with reboot: keep the panic text before QEMU ends | done | 2026-12-19 | dev | [054](054-panic-text-before-reset/SUMMARY.md) |
 | 064 | ESP32 and ESP32-S3: radio states as `power` messages | done | 2026-12-19 | dev | [064](064-esp32-radio-power-states/SUMMARY.md) |
+| 071 | Cleanup after 049 to 064 (5 tickets since 069) | done | 2026-12-19 | dev | [071](071-cleanup/SUMMARY.md) |

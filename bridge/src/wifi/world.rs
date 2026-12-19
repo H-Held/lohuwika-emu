@@ -649,10 +649,11 @@ impl World {
             let Role::Emu(emu) = &node.role else {
                 continue;
             };
+            // Frames enter `air` at their start.
             let sending = self
                 .air
                 .iter()
-                .any(|&(src, _, start, end)| src == index && start <= now && now < end);
+                .any(|&(src, _, _, end)| src == index && now < end);
             let state = if sending {
                 "tx"
             } else if emu.mode != 0 {
