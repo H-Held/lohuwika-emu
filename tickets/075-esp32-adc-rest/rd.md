@@ -1,6 +1,6 @@
 # 075 - ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (I2S and GDMA paths, eFuse values, Wi-Fi shim)
 - Task: none
 - Requested by: emu#047
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/075-esp32-adc-rest
 - Merge into: dev
-- Needs: 047
+- Needs: none
 - Related: 025 (Wi-Fi shim), 047
 - Decision: none
 - Version impact: Y
@@ -16,7 +16,7 @@
 ## Goal
 
 emu#047 models conversions that software starts. Missing, see `docs/adc.md`
-(Limits) once 047 is merged.
+(Limits).
 
 ## Requirements
 
