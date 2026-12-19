@@ -93,6 +93,8 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     than status read and reset are ignored meanwhile.
   - `0017`: a guest reset ends QEMU (`-no-reboot`) only after the UART bytes
     that wait for the line are out (emu#054, `lohuwika_emu_core_reset`).
+  - `0018`: CCOUNT and CCOMPARE of the ESP32-S3 count at the CPU clock the
+    firmware selects (emu#053), not at 40 MHz.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`

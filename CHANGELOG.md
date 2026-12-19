@@ -131,6 +131,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   reboot, `esp_restart`, watchdog), UART text that still waits for the line is
   sent before the session ends with `EMU010`. Run
   `sh scripts/build-qemu.sh` again (patch `0017`, emu#054). (Y)
+- Target `esp32s3`: the cycle counter (CCOUNT) runs at the CPU clock the
+  firmware selects (240 MHz) instead of 40 MHz. Waits counted in cycles have
+  their real length; the firmware starts after about 32 ms instead of 41 ms.
+  Run `sh scripts/build-qemu.sh` again (patch `0018`, emu#053). (Y)
 
 ### Changed
 
