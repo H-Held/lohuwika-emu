@@ -59,4 +59,8 @@ merge `dev`, build QEMU, measure the times again. Full run, `SUMMARY.md`, merge.
 
 ## Open problems
 
+- Patch `0020` does not apply after `0018` (053): one hunk in
+  `hw/xtensa/esp32s3.c` (end of `Esp32s3SocState`). Whoever of 053 and 063 merges
+  second makes its patch again. `0021` (047) applies in every order.
+
 - Wi-Fi world: a deep sleep does not turn the radio off yet (as 072 for `EN`).
