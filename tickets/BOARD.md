@@ -6,7 +6,7 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
-| 010 | Emulator errors as `bye` with the new draft code | ready | medium | none | dev | LoHuWiKa#043 (done, code P0014), emu#007 (done), emu#008 (done) |
+| 010 | Emulator errors as `bye` with the new draft code | in-progress | medium | dennisclaude1 | dev | LoHuWiKa#043 (done, code P0014), emu#007 (done), emu#008 (done) |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |

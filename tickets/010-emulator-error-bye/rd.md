@@ -1,10 +1,10 @@
 # 010 - Emulator errors as `bye` with the new draft code
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (small change in the endpoint, all targets, tests)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/010-emulator-error-bye
 - Merge into: dev
