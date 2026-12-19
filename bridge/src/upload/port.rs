@@ -33,6 +33,18 @@ struct Job {
     stream: TcpStream,
 }
 
+/// Format of the host's bytes.
+const FORMAT: &str = "8N1";
+
+/// One byte given to UART0 RX.
+#[derive(Clone, Copy)]
+struct Sent {
+    /// Start bit, ps.
+    time: u64,
+    baud: u64,
+    byte: u8,
+}
+
 /// Wraps the `esp32s3` adapter.
 pub struct UsbUart {
     inner: Box<dyn Adapter>,
@@ -46,8 +58,8 @@ pub struct UsbUart {
     queue: VecDeque<Stop>,
     /// Bytes given to UART0 RX that lie in the future of the chip:
     /// `discard_inputs_after` drops them in the emulator, so they are sent
-    /// again (time ps, byte).
-    sent: Vec<(u64, u8)>,
+    /// again unchanged. A byte that has begun stays in the emulator.
+    sent: Vec<Sent>,
     /// EN inputs from the engine not yet reached (for the diagnosis).
     en: Vec<(u64, Level)>,
 }
@@ -178,16 +190,17 @@ impl UsbUart {
                 }
                 HostOut::Tx { time, baud, data } => {
                     let frame = super::frame_ps(baud);
-                    self.sent.extend(
-                        data.iter()
-                            .enumerate()
-                            .map(|(i, byte)| (time + i as u64 * frame, *byte)),
-                    );
+                    self.sent
+                        .extend(data.iter().enumerate().map(|(i, byte)| Sent {
+                            time: time + i as u64 * frame,
+                            baud,
+                            byte: *byte,
+                        }));
                     self.inner.input_uart(&UartEvent {
                         time: SimTime::from_ps(time),
                         pin: CHIP_RX.to_string(),
                         baud,
-                        format: "8N1".to_string(),
+                        format: FORMAT.to_string(),
                         data,
                     })?;
                 }
@@ -278,7 +291,7 @@ impl Adapter for UsbUart {
             }
             let stop = self.inner.advance(target)?;
             let now = self.inner.now().as_ps();
-            self.sent.retain(|(time, _)| *time > now);
+            self.sent.retain(|sent| sent.time > now);
             if let (Stop::Uart(uart), Some(job)) = (&stop, &mut self.job)
                 && uart.pin == CHIP_TX
             {
@@ -339,19 +352,19 @@ impl Adapter for UsbUart {
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         self.inner.discard_inputs_after(time)?;
         self.en.retain(|(at, _)| *at <= time.as_ps());
-        let resend: Vec<(u64, u8)> = self
+        let resend: Vec<Sent> = self
             .sent
             .iter()
             .copied()
-            .filter(|(at, _)| *at > time.as_ps())
+            .filter(|sent| sent.time > time.as_ps())
             .collect();
-        for (at, byte) in resend {
+        for sent in resend {
             self.inner.input_uart(&UartEvent {
-                time: SimTime::from_ps(at),
+                time: SimTime::from_ps(sent.time),
                 pin: CHIP_RX.to_string(),
-                baud: 115_200,
-                format: "8N1".to_string(),
-                data: vec![byte],
+                baud: sent.baud,
+                format: FORMAT.to_string(),
+                data: vec![sent.byte],
             })?;
         }
         Ok(())

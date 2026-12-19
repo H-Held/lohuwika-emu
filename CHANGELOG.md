@@ -128,6 +128,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `serve --serial`: upload bytes given to the chip again after an early stop
+  keep their baud rate (before: always 115200) (emu#060). (Z)
 - Runtime memory report: a UART0 line longer than 512 bytes is no report
   (before: the cut line was read, with a wrong last number) (emu#061). (Z)
 - `mem`: a link map region outside the chip's memory that ends where a known
