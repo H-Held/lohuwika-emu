@@ -122,7 +122,8 @@ Tests: `memory_fill_of_validate`,
 
 - `nvs 2000`: one key (`nvs_set_u32` + `nvs_commit`) written 2000 times:
   0 failures, last value 1999, 2 of 756 entries used. Virtual time
-  1183 ms (ESP32) / 1210 ms (S3), about 0.6 ms per write.
+  1684 ms (ESP32) / 1685 ms (S3), about 0.8 ms per write (page erases
+  included, emu#051).
 - `wear 300`: phy_init sector (4 KiB) erased, written, read back 300 times:
   0 failures.
 - Real chip: NOR flash sector endurance 100k erase cycles; NVS levels the
