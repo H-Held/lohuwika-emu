@@ -40,6 +40,11 @@ full run, `SUMMARY.md`, merge.
 - `sync_gets_through_at_every_phase_of_the_rom_listening_cycle` fails without
   the pause.
 
+- Full run on 46050df, 2026-12-19: `cargo test --workspace --release --locked
+  --no-fail-fast`: 580 passed, 1 failed, 4 ignored. The failure is
+  `speed_medium::power_states_of_waiti_and_clock` (golden times). fmt, clippy,
+  deny: ok. Linux only.
+
 ## Open problems
 
 - `power_states_of_waiti_and_clock` fails until the decision: golden times.
