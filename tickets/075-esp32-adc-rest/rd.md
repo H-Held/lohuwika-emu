@@ -1,10 +1,10 @@
 # 075 - ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (I2S and GDMA paths, eFuse values, Wi-Fi shim)
 - Task: none
 - Requested by: emu#047
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/075-esp32-adc-rest
 - Merge into: dev
