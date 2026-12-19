@@ -136,6 +136,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   the engine as `bye` `P0014` `endpoint error: <EMU code>: <message>` before
   the connection closes (before: closed without a reason). Stderr and exit
   code unchanged. (Y)
+- `serve --module` (esp32, esp32s3): pins the module uses for flash and PSRAM
+  offer no mode; mapping one is `P0010` with the module name (emu#049). (Y)
 
 ### Fixed
 

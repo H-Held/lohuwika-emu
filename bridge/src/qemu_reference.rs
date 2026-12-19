@@ -169,7 +169,7 @@ fn output_driver_exactly_where_the_datasheet_has_one() {
         for gpio in r.gpios {
             let output = !r.input_only.contains(gpio);
             assert_eq!(
-                pin_caps(r.chip, &name(*gpio)).output,
+                pin_caps(r.chip, None, &name(*gpio)).output,
                 output,
                 "{} GPIO{gpio}",
                 r.chip.id
@@ -183,7 +183,7 @@ fn input_only_pins_refuse_output() {
     // Negative: ESP32 GPIO34 to GPIO39 have no driver; reason text names it.
     for gpio in ESP32_INPUT_ONLY {
         let pin = name(gpio);
-        assert!(!pin_caps(&ESP32, &pin).output, "{pin}");
+        assert!(!pin_caps(&ESP32, None, &pin).output, "{pin}");
         assert!(ESP32.input_only.contains(&pin.as_str()), "{pin}");
     }
     assert!(ESP32S3.input_only.is_empty());
@@ -191,7 +191,7 @@ fn input_only_pins_refuse_output() {
 
 #[test]
 fn en_is_an_input_without_output() {
-    let caps = pin_caps(&ESP32S3, "EN");
+    let caps = pin_caps(&ESP32S3, None, "EN");
     assert_eq!((caps.output, caps.input, caps.adc), (false, true, false));
     // Negative: `EN` is no GPIO, has no UART and is not a strapping pin.
     assert!(!uart_receiver(&ESP32S3, "EN"));
@@ -237,7 +237,7 @@ fn no_pin_offers_a_mode_the_chip_cannot_have() {
     // channels, `out` never on input-only pads, nothing on missing pads.
     for r in both() {
         for pin in r.chip.pins {
-            let caps = pin_caps(r.chip, pin);
+            let caps = pin_caps(r.chip, None, pin);
             let Some(gpio) = pin.strip_prefix("GPIO").and_then(|n| n.parse::<u32>().ok()) else {
                 assert!(!caps.adc, "{} {pin}", r.chip.id);
                 continue;
@@ -369,7 +369,7 @@ fn every_gpio_is_an_input() {
     for r in both() {
         for gpio in r.gpios {
             assert!(
-                pin_caps(r.chip, &name(*gpio)).input,
+                pin_caps(r.chip, None, &name(*gpio)).input,
                 "{} GPIO{gpio}",
                 r.chip.id
             );
@@ -383,7 +383,7 @@ fn adc_channels_offer_adc() {
     for r in both() {
         for gpio in r.adc {
             assert!(
-                pin_caps(r.chip, &name(*gpio)).adc,
+                pin_caps(r.chip, None, &name(*gpio)).adc,
                 "{} GPIO{gpio}",
                 r.chip.id
             );
@@ -395,7 +395,7 @@ fn adc_channels_offer_adc() {
 fn gap_047_no_pin_offers_adc_today() {
     for r in both() {
         assert!(
-            r.chip.pins.iter().all(|p| !pin_caps(r.chip, p).adc),
+            r.chip.pins.iter().all(|p| !pin_caps(r.chip, None, p).adc),
             "{}",
             r.chip.id
         );
@@ -431,7 +431,7 @@ fn module_reserved(r: &Reference, psram: PsramMode) -> Vec<u32> {
 
 #[test]
 fn module_reserved_pins_per_variant() {
-    // Reference only: what `serve --module` should refuse (emu#049).
+    // What `serve --module` refuses (emu#049).
     let s3 = |mode| module_reserved(&ESP32S3_REF, mode);
     assert_eq!(s3(PsramMode::None), (26..=32).collect::<Vec<_>>());
     assert_eq!(s3(PsramMode::Quad), (26..=32).collect::<Vec<_>>());
@@ -458,7 +458,7 @@ fn module_refuses_its_flash_and_psram_pins() {
         };
         for gpio in module_reserved(r, m.psram_mode) {
             assert!(
-                !pin_caps(r.chip, &name(gpio)).output,
+                !pin_caps(r.chip, None, &name(gpio)).output,
                 "{} GPIO{gpio} belongs to the module",
                 m.name
             );
