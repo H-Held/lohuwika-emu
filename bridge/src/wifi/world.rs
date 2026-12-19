@@ -257,7 +257,6 @@ struct Link {
     bssid: [u8; 6],
     ssid: Vec<u8>,
     channel: u8,
-    wpa2: bool,
     last_beacon: u64,
     rssi: f64,
     token: u64,
@@ -1989,7 +1988,6 @@ impl World {
             bssid: target.bssid,
             ssid: join.ssid.clone(),
             channel: target.channel,
-            wpa2: target.wpa2,
             last_beacon: now,
             rssi,
             token,
@@ -2025,7 +2023,6 @@ impl World {
                     return;
                 };
                 let (bssid, channel) = (link.bssid, link.channel);
-                let _ = link.wpa2;
                 let mut dst = [0u8; 6];
                 dst.copy_from_slice(&eth[..6]);
                 let ethertype = u16::from_be_bytes([eth[12], eth[13]]);
