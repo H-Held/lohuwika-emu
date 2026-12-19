@@ -27,6 +27,7 @@ counts.
 | 065 | [Cleanup after 020 to 061 (7 tickets since 057)](065-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 066 | [Wi-Fi: station cannot join when the own access point uses another channel](066-wifi-apsta-other-channel/rd.md) | ready | medium | - | dev | none |
 | 067 | [Wi-Fi NAT: TCP flow to a silent firmware never ends](067-nat-silent-firmware/rd.md) | ready | easy | - | dev | none |
+| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
 
 ## Releases
 
@@ -42,6 +43,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 065: cleanup, due (7 tickets since 057, 2026-12-19). Before new feature tickets.
 - 066: found by cleanup 065 (2026-12-19).
 - 067: found by cleanup 065 (2026-12-19).
+- 068: found by cleanup 065 (2026-12-19).
 - 062: found by LoHuWiKa#058 (2026-12-15): `serve` refuses the ELF that CI and 018 deliver.
 - 047 to 049, 051 to 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 027: radio medium (024) on `dev` since 2026-12-11.
