@@ -167,6 +167,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 const IE_SSID: u8 = 0;
 const IE_RATES: u8 = 1;
 const IE_DS: u8 = 3;
+const IE_CSA: u8 = 37;
 const IE_RSN: u8 = 48;
 /// 1, 2, 5.5, 11 Mbit/s basic; 6, 9, 12, 18 Mbit/s.
 const RATES: [u8; 8] = [0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24];
@@ -224,6 +225,22 @@ pub fn bss_body(bss: &Bss, tsf_us: u64, hidden: bool) -> Vec<u8> {
         ie(&mut out, IE_RSN, &RSN_PSK);
     }
     out
+}
+
+/// Adds a channel switch announcement to a beacon body: the access point
+/// moves to `channel` after `count` beacon intervals.
+pub fn add_csa(body: &mut Vec<u8>, channel: u8, count: u8) {
+    ie(body, IE_CSA, &[0, channel, count]);
+}
+
+/// Channel and count of the announcement in a beacon body.
+pub fn parse_csa(body: &[u8]) -> Option<(u8, u8)> {
+    elements(body, 12)
+        .into_iter()
+        .find_map(|element| match element {
+            (IE_CSA, &[_, channel @ 1..=13, count]) => Some((channel, count)),
+            _ => None,
+        })
 }
 
 pub fn parse_bss(body: &[u8]) -> Option<Bss> {
@@ -478,5 +495,33 @@ mod tests {
         let a = mic(b"home", b"right123", &[1; 32], &[2; 32], 2);
         assert_ne!(a, mic(b"home", b"wrong123", &[1; 32], &[2; 32], 2));
         assert_eq!(a, mic(b"home", b"right123", &[1; 32], &[2; 32], 2));
+    }
+
+    #[test]
+    fn channel_switch_announcement_round_trip() {
+        let bss = Bss {
+            ssid: b"own".to_vec(),
+            channel: 1,
+            wpa2: true,
+        };
+        let mut body = bss_body(&bss, 0, false);
+        assert_eq!(parse_csa(&body), None);
+        add_csa(&mut body, 6, 3);
+        assert_eq!(parse_csa(&body), Some((6, 3)));
+        assert_eq!(parse_bss(&body), Some(bss));
+        // Channel out of range, cut body.
+        let mut bad = bss_body(
+            &Bss {
+                ssid: Vec::new(),
+                channel: 1,
+                wpa2: false,
+            },
+            0,
+            false,
+        );
+        add_csa(&mut bad, 14, 3);
+        assert_eq!(parse_csa(&bad), None);
+        assert_eq!(parse_csa(&body[..body.len() - 1]), None);
+        assert_eq!(parse_csa(&[]), None);
     }
 }

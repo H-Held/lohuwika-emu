@@ -1261,3 +1261,182 @@ fn docs_and_example_configs_parse() {
         }
     }
 }
+
+// ------------------------------------ station plus own access point (emu#066)
+
+const OWN_AP_MAC: [u8; 6] = [0x24, 0x0a, 0xc4, 6, 6, 2];
+
+/// Starts `node` with a station and the access point `own` on `channel`.
+fn start_both(sim: &mut Sim, node: &str, channel: u8) {
+    sim.command(
+        node,
+        &Command::Start {
+            mode: 3,
+            sta_mac: [0x24, 0x0a, 0xc4, 6, 6, 1],
+            ap_mac: OWN_AP_MAC,
+            ap: ApSettings {
+                ssid: b"own".to_vec(),
+                password: Vec::new(),
+                channel,
+                max_connection: 4,
+                hidden: false,
+            },
+        },
+    );
+}
+
+/// Channel on which `node` finds the network `own`; `channel` 0: all.
+fn find_own(sim: &mut Sim, node: &str, channel: u8) -> Option<u8> {
+    sim.command(
+        node,
+        &Command::Scan {
+            ssid: b"own".to_vec(),
+            channel,
+            show_hidden: false,
+            dwell_ms: 250,
+        },
+    );
+    let done = sim
+        .wait(node, 5_000 * MS, |e| matches!(e, Event::ScanDone { .. }))
+        .unwrap();
+    let Event::ScanDone { status: 0, records } = done.event else {
+        panic!("scan failed: {done:?}");
+    };
+    records.first().map(|r| r.channel)
+}
+
+/// Nodes `board` and `phone`, network `home` on channel 6.
+fn home_sim(psk: &str) -> Sim {
+    Sim::new(
+        config(&[("board", 0.0), ("phone", 3.0)]),
+        vec![ap("ap1", "home", psk, 6, 5.0)],
+        &["board", "phone"],
+    )
+}
+
+#[test]
+fn station_joins_with_the_own_access_point_on_any_channel() {
+    // C1: failed with reason 2 on every channel but 6.
+    for channel in 1..=13 {
+        let mut sim = home_sim("12345678");
+        start_both(&mut sim, "board", channel);
+        let event = sim.connect("board", "home", "12345678");
+        assert_eq!(connected(&event).0, 6, "own channel {channel}");
+    }
+}
+
+#[test]
+fn own_access_point_moves_to_the_channel_of_the_link() {
+    // C2, C3.
+    let mut sim = home_sim("");
+    start_both(&mut sim, "board", 1);
+    sim.start_sta("phone");
+    assert_eq!(find_own(&mut sim, "phone", 1), Some(1));
+    connected(&sim.connect("board", "home", ""));
+    assert_eq!(find_own(&mut sim, "phone", 1), None);
+    assert_eq!(find_own(&mut sim, "phone", 6), Some(6));
+    assert_eq!(connected(&sim.connect("phone", "own", "")).0, 6);
+    // The link ends: the access point stays where its client is.
+    sim.command("board", &Command::Disconnect);
+    sim.run(8_000 * MS);
+    sim.tx(
+        "phone",
+        Iface::Sta,
+        eth(OWN_AP_MAC, STA_MAC, 0x0800, b"still here"),
+    );
+    assert!(
+        sim.rx("board", 100 * MS, |f| f.ends_with(b"still here"))
+            .is_some()
+    );
+}
+
+#[test]
+fn failed_join_keeps_the_own_access_point_alive() {
+    // C4.
+    let mut sim = home_sim("12345678");
+    start_both(&mut sim, "board", 1);
+    sim.start_sta("phone");
+    let event = sim.connect("board", "home", "wrong-password");
+    assert_eq!(disconnect_reason(&event), reason::FOURWAY_HANDSHAKE_TIMEOUT);
+    assert_eq!(find_own(&mut sim, "phone", 0), Some(6));
+}
+
+#[test]
+fn clients_follow_the_own_access_point_to_the_new_channel() {
+    let mut sim = home_sim("");
+    start_both(&mut sim, "board", 1);
+    sim.start_sta("phone");
+    assert_eq!(connected(&sim.connect("phone", "own", "")).0, 1);
+    connected(&sim.connect("board", "home", ""));
+    sim.run(10_000 * MS);
+    let lost = |o: &Output| {
+        matches!(
+            o.event,
+            Event::StaDisconnected { .. } | Event::ApStaDisconnected { .. }
+        )
+    };
+    assert!(!sim.events.iter().any(lost), "{:?}", sim.events);
+    sim.tx(
+        "phone",
+        Iface::Sta,
+        eth(OWN_AP_MAC, STA_MAC, 0x0800, b"to the board"),
+    );
+    assert!(
+        sim.rx("board", 100 * MS, |f| f.ends_with(b"to the board"))
+            .is_some()
+    );
+    sim.tx(
+        "board",
+        Iface::Ap,
+        eth(STA_MAC, OWN_AP_MAC, 0x0800, b"to the phone"),
+    );
+    assert!(
+        sim.rx("phone", 100 * MS, |f| f.ends_with(b"to the phone"))
+            .is_some()
+    );
+}
+
+#[test]
+fn disconnect_during_the_announcement_still_moves_the_access_point() {
+    let mut sim = home_sim("");
+    start_both(&mut sim, "board", 1);
+    sim.start_sta("phone");
+    connected(&sim.connect("phone", "own", ""));
+    sim.command(
+        "board",
+        &Command::Connect {
+            ssid: b"home".to_vec(),
+            password: Vec::new(),
+            bssid: None,
+            channel: 6,
+        },
+    );
+    // Scan of one channel (60 ms), then the announcement (3 beacons).
+    sim.run(200 * MS);
+    sim.command("board", &Command::Disconnect);
+    sim.run(10_000 * MS);
+    assert!(
+        !sim.events
+            .iter()
+            .any(|o| o.node == "phone" && matches!(o.event, Event::StaDisconnected { .. }))
+    );
+    sim.command("phone", &Command::Disconnect);
+    assert_eq!(find_own(&mut sim, "phone", 0), Some(6));
+}
+
+#[test]
+fn station_changes_to_a_network_on_another_channel() {
+    // R3: the deauthentication for the old channel blocks nothing.
+    let mut sim = Sim::new(
+        config(&[("board", 0.0)]),
+        vec![
+            ap("ap1", "home", "", 6, 5.0),
+            ap("ap2", "other", "", 11, 5.0),
+        ],
+        &["board"],
+    );
+    sim.start_sta("board");
+    assert_eq!(connected(&sim.connect("board", "home", "")).0, 6);
+    assert_eq!(connected(&sim.connect("board", "other", "")).0, 11);
+    assert_eq!(connected(&sim.connect("board", "home", "")).0, 6);
+}

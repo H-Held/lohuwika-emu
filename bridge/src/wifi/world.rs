@@ -59,6 +59,9 @@ const SCAN_DWELL_MS: u16 = 120;
 const CCA_DBM: f64 = -82.0;
 /// Frames waiting in one TX queue at most; more are dropped.
 const QUEUE_MAX: usize = 64;
+/// Beacons that announce a channel change of an own access point with
+/// clients (ESP-IDF: default `csa_count`).
+const CSA_COUNT: u8 = 3;
 
 /// Rates: index 0 is DSSS 1 Mbit/s, then OFDM.
 const RATES_MBPS: [u64; 6] = [1, 6, 12, 24, 36, 54];
@@ -130,6 +133,8 @@ enum Timer {
     MgmtTimeout(u64),
     M1Timeout([u8; 6], u64),
     BeaconCheck(u64),
+    /// The station follows its access point to the channel.
+    FollowAp(u64, u8),
     Poll,
 }
 
@@ -204,6 +209,8 @@ struct ApCore {
     hidden: bool,
     max_conn: usize,
     clients: Vec<Client>,
+    /// Announced channel change: new channel, beacons left.
+    csa: Option<(u8, u8)>,
 }
 
 impl ApCore {
@@ -235,6 +242,8 @@ struct Target {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum JoinStep {
     Scanning,
+    /// The own access point announces its change to the target's channel.
+    Announce,
     Auth,
     Assoc,
     Handshake,
@@ -260,6 +269,8 @@ struct Link {
     last_beacon: u64,
     rssi: f64,
     token: u64,
+    /// The access point announced a channel change.
+    moving: bool,
 }
 
 enum StaPhase {
@@ -398,6 +409,7 @@ impl World {
                     hidden: false,
                     max_conn: 10,
                     clients: Vec::new(),
+                    csa: None,
                 };
                 medium.tune(id, Some(ap.channel))?;
                 Role::Ap(Box::new((core, gateway)))
@@ -656,13 +668,19 @@ impl World {
         if state.radio.waiting.is_some() {
             return Ok(());
         }
-        let Some(head) = state.radio.queue.front() else {
+        // Frames for another channel wait for the retune and block nothing
+        // (emu#066): the first frame for the tuned channel is next.
+        let channel = state.radio.channel;
+        let queue = &mut state.radio.queue;
+        let next = queue.iter().position(|tx| tx.channel == channel);
+        if let Some(at @ 1..) = next
+            && let Some(tx) = queue.remove(at)
+        {
+            queue.push_front(tx);
+        }
+        let Some(head) = queue.front().filter(|_| next.is_some()) else {
             return Ok(());
         };
-        if head.channel != state.radio.channel {
-            // Off channel (scan): wait for the retune.
-            return Ok(());
-        }
         let unicast = head.frame.addr1[0] & 1 == 0;
         let rate = head.rate.saturating_sub(usize::from(head.attempts / 2));
         let mut frame = head.frame.clone();
@@ -672,7 +690,6 @@ impl World {
         } else {
             0
         };
-        let channel = head.channel;
         let bytes = frame.encode();
         let (bps, air) = medium_rate(rate, bytes.len());
         let mut start = now.max(state.radio.busy_until);
@@ -782,6 +799,7 @@ impl World {
             }
             Timer::Beacon => {
                 self.at(self.now + BEACON_PS, node, Timer::Beacon);
+                let csa = self.announce_step(node)?;
                 let tsf = self.now / US;
                 let beacon = match &self.nodes[node].role {
                     Role::Ap(ap) => Some((ap.0.bssid, ap.0.channel, ap.0.bss(), ap.0.hidden)),
@@ -792,7 +810,10 @@ impl World {
                     Role::Idle => None,
                 };
                 if let Some((bssid, channel, bss, hidden)) = beacon {
-                    let body = frame::bss_body(&bss, tsf, hidden);
+                    let mut body = frame::bss_body(&bss, tsf, hidden);
+                    if let Some((channel, count)) = csa {
+                        frame::add_csa(&mut body, channel, count);
+                    }
                     let frame = Frame::new(Kind::Beacon, BROADCAST, bssid, bssid, body);
                     self.queue(node, channel, frame, true);
                 }
@@ -801,6 +822,7 @@ impl World {
             Timer::MgmtTimeout(token) => self.join_timeout(node, token)?,
             Timer::M1Timeout(mac, token) => self.m1_timeout(node, mac, token),
             Timer::BeaconCheck(token) => self.beacon_check(node, token),
+            Timer::FollowAp(token, channel) => self.follow_ap(node, token, channel)?,
             Timer::Poll => {
                 self.nodes[node].poll_at = None;
                 let frames = match &mut self.nodes[node].role {
@@ -1233,7 +1255,9 @@ impl World {
         match &self.nodes[node].role {
             Role::Emu(emu) => match (&emu.sta, &emu.ap) {
                 (StaPhase::Connected(link), _) => link.channel,
-                (StaPhase::Joining(join), _) if join.step != JoinStep::Scanning => {
+                (StaPhase::Joining(join), _)
+                    if !matches!(join.step, JoinStep::Scanning | JoinStep::Announce) =>
+                {
                     join.target.as_ref().map_or(0, |t| t.channel)
                 }
                 (_, Some(ap)) => ap.channel,
@@ -1352,6 +1376,7 @@ impl World {
                 hidden: settings.hidden,
                 max_conn: usize::from(settings.max_connection.clamp(1, 10)),
                 clients: Vec::new(),
+                csa: None,
             });
             let now = self.now;
             self.at(now, node, Timer::Beacon);
@@ -1594,11 +1619,9 @@ impl World {
     }
 
     fn join_found(&mut self, node: usize, found: Vec<ScanRecord>) -> Result<(), RadioError> {
-        let now = self.now;
         let Some(emu) = self.emu(node) else {
             return Ok(());
         };
-        let sta_mac = emu.sta_mac;
         let StaPhase::Joining(join) = &mut emu.sta else {
             return Ok(());
         };
@@ -1635,14 +1658,116 @@ impl World {
             wpa2: record.authmode == AUTH_WPA2_PSK,
             rssi: f64::from(record.rssi),
         });
+        let channel = record.channel;
+        if let Some(ap) = &mut emu.ap
+            && ap.channel != channel
+            && ap.clients.iter().any(|c| c.state == ClientState::Connected)
+        {
+            // The join goes on when the clients know the new channel.
+            join.step = JoinStep::Announce;
+            ap.csa = Some((channel, CSA_COUNT));
+            let home = ap.channel;
+            return self.tune(node, home);
+        }
+        self.start_auth(node)
+    }
+
+    /// Authentication with the join target, on its channel; the own access
+    /// point moves there too (one radio).
+    fn start_auth(&mut self, node: usize) -> Result<(), RadioError> {
+        let now = self.now;
+        let Some(emu) = self.emu(node) else {
+            return Ok(());
+        };
+        let sta_mac = emu.sta_mac;
+        let StaPhase::Joining(join) = &mut emu.sta else {
+            return Ok(());
+        };
+        let Some(target) = &join.target else {
+            return Ok(());
+        };
+        let (bssid, channel, token) = (target.bssid, target.channel, join.token);
         join.step = JoinStep::Auth;
         join.tries = 1;
-        let (bssid, channel, token) = (record.bssid, record.channel, join.token);
+        self.move_own_ap(node, channel);
         self.tune(node, channel)?;
         let frame = Frame::new(Kind::Auth, bssid, sta_mac, bssid, frame::auth_body(1, 0));
         self.queue(node, channel, frame, false);
         self.at(now + MGMT_TIMEOUT_PS, node, Timer::MgmtTimeout(token));
         Ok(())
+    }
+
+    /// The own access point works on `channel` from now on.
+    fn move_own_ap(&mut self, node: usize, channel: u8) {
+        let Some(ap) = self.emu(node).and_then(|emu| emu.ap.as_mut()) else {
+            return;
+        };
+        ap.csa = None;
+        if ap.channel != channel {
+            ap.channel = channel;
+            let bssid = ap.bssid;
+            self.requeue(node, bssid, channel);
+        }
+    }
+
+    /// Queued frames sent by `mac` go out on `channel`.
+    fn requeue(&mut self, node: usize, mac: [u8; 6], channel: u8) {
+        for tx in &mut self.nodes[node].radio.queue {
+            if tx.frame.addr2 == mac {
+                tx.channel = channel;
+            }
+        }
+    }
+
+    /// Announcement for the next beacon of the own access point. After the
+    /// last one the access point moves and a waiting join goes on.
+    fn announce_step(&mut self, node: usize) -> Result<Option<(u8, u8)>, RadioError> {
+        let Some(emu) = self.emu(node) else {
+            return Ok(None);
+        };
+        let Some((channel, count)) = emu.ap.as_mut().and_then(|ap| ap.csa.as_mut()) else {
+            return Ok(None);
+        };
+        let channel = *channel;
+        if *count > 0 {
+            let left = *count;
+            *count -= 1;
+            return Ok(Some((channel, left)));
+        }
+        let waiting =
+            matches!(&emu.sta, StaPhase::Joining(join) if join.step == JoinStep::Announce);
+        let scanning = emu.scan.is_some();
+        self.move_own_ap(node, channel);
+        if waiting {
+            self.start_auth(node)?;
+        } else if !scanning {
+            let home = self.home_channel(node);
+            self.tune(node, home)?;
+        }
+        Ok(None)
+    }
+
+    /// The announced channel change of the station's access point is due.
+    fn follow_ap(&mut self, node: usize, token: u64, channel: u8) -> Result<(), RadioError> {
+        let Some(emu) = self.emu(node) else {
+            return Ok(());
+        };
+        let (sta_mac, scanning) = (emu.sta_mac, emu.scan.is_some());
+        let StaPhase::Connected(link) = &mut emu.sta else {
+            return Ok(());
+        };
+        if link.token != token {
+            return Ok(());
+        }
+        link.channel = channel;
+        link.moving = false;
+        self.requeue(node, sta_mac, channel);
+        self.move_own_ap(node, channel);
+        if scanning {
+            // The scan returns to the new channel.
+            return Ok(());
+        }
+        self.tune(node, channel)
     }
 
     fn join_failed(&mut self, node: usize, reason: u16) -> Result<(), RadioError> {
@@ -1684,7 +1809,7 @@ impl World {
             return Ok(());
         };
         let reason = match join.step {
-            JoinStep::Scanning => return Ok(()),
+            JoinStep::Scanning | JoinStep::Announce => return Ok(()),
             JoinStep::Auth => reason::AUTH_EXPIRE,
             JoinStep::Assoc => reason::ASSOC_FAIL,
             JoinStep::Handshake => reason::HANDSHAKE_TIMEOUT,
@@ -1796,6 +1921,14 @@ impl World {
             {
                 link.last_beacon = now;
                 link.rssi = rssi;
+                if let Some((channel, count)) = frame::parse_csa(&frame.body)
+                    && !link.moving
+                {
+                    link.moving = true;
+                    let token = link.token;
+                    let due = now + u64::from(count) * BEACON_PS;
+                    self.at(due, node, Timer::FollowAp(token, channel));
+                }
             }
             return Ok(());
         }
@@ -1991,6 +2124,7 @@ impl World {
             last_beacon: now,
             rssi,
             token,
+            moving: false,
         });
         self.at(now + BEACON_TIMEOUT_PS, node, Timer::BeaconCheck(token));
         self.emit(
