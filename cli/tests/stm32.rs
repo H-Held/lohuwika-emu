@@ -181,7 +181,7 @@ mod speed_medium {
     use std::process::Child;
     use std::time::{Duration, Instant};
 
-    use super::client::{Client, Got, STEP};
+    use super::client::{Client, STEP};
     use super::*;
     use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
 
@@ -589,15 +589,12 @@ mod speed_medium {
             let (child, mut client) = serve(chip, &firmware(chip, "adc"));
             client.pinmap_modes(chip, &[("PA1", "adc"), ("PA2", "out")]);
             client.send(&Message::Advance { until: 100 * MS });
-            let mut got = Vec::new();
-            loop {
-                match client.recv(STEP) {
-                    Got::Closed => break,
-                    Got::Timeout => panic!("{chip}: hang after EMU012: {got:?}"),
-                    other => got.push(other),
-                }
-            }
-            assert!(got.is_empty(), "{chip}: {got:?}");
+            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+            assert_eq!(
+                client.expect_endpoint_error(),
+                "EMU012: ADC channel 0 has no mapped node",
+                "{chip}"
+            );
             let (code, stdout, stderr) = finish(child);
             assert_eq!(code, Some(1));
             assert!(stdout.is_empty());

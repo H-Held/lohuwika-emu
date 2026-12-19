@@ -101,3 +101,5 @@ None. Closed on 2026-12-09:
 - TC-020-1 (emu#020): demo `btn` tests run, gap test of 046 removed.
 - TC-062-1 (emu#062): missing ESP32 firmware file: `EMU018` text with the system error.
 - TC-012-1 (emu#012): help names `serve --trace`, `replay`, `trace stats`.
+- TC-010-1 (emu#010): emulator errors end with `bye` `P0014` in 9 tests.
+- TC-010-2 (emu#010): `bye` codes go to `P0014`.

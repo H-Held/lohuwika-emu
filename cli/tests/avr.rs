@@ -20,7 +20,7 @@ use std::process::Command;
 mod common;
 
 #[cfg(target_os = "linux")]
-use client::{Client, Got, STEP};
+use client::{Client, STEP};
 use common::{finish, spawn_in};
 #[cfg(target_os = "linux")]
 use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
@@ -481,15 +481,11 @@ mod speed_medium {
         let (child, mut client) = serve(&firmware("adc.hex"));
         client.pinmap_modes("atmega328p", &[("PC1", "adc"), ("PD1", "out")]);
         client.send(&Message::Advance { until: 100 * MS });
-        let mut got = Vec::new();
-        loop {
-            match client.recv(STEP) {
-                Got::Closed => break,
-                Got::Timeout => panic!("hang after EMU012: {got:?}"),
-                other => got.push(other),
-            }
-        }
-        assert!(got.is_empty(), "{got:?}");
+        // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+        assert_eq!(
+            client.expect_endpoint_error(),
+            "EMU012: ADC channel 0 has no mapped node"
+        );
         let (code, stdout, stderr) = finish(child);
         assert_eq!(code, Some(1));
         assert!(stdout.is_empty());

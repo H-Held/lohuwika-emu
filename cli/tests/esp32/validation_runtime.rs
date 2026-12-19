@@ -77,9 +77,13 @@ mod run {
         Alive,
         /// `bye` with an error from the endpoint.
         Error(String, String),
-        /// Connection closed without `bye` (e.g. QEMU exited: `EMU010` on
-        /// stderr).
+        /// Connection closed without `bye`.
         Closed,
+    }
+
+    /// End by an error of the emulator: `<code>: <message>`.
+    pub fn endpoint_error(reason: &str) -> End {
+        End::Error("P0014".to_string(), format!("endpoint error: {reason}"))
     }
 
     /// One `serve` session with UART0 TX mapped as output and RX as input.
@@ -398,7 +402,13 @@ mod speed_medium {
             println!("{}: {end:?} at text {text:?}", chip.target);
             assert!(!ready, "{}", chip.target);
             assert!(!text.contains("VAL "), "{text}");
-            assert_eq!(end, End::Closed, "{}", chip.target);
+            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+            assert_eq!(
+                end,
+                endpoint_error("EMU015: UART0: more than 1024 bytes wait for the line"),
+                "{}",
+                chip.target
+            );
             assert_eq!(code, Some(1));
             assert_eq!(
                 stderr,
@@ -834,7 +844,13 @@ mod speed_medium {
             let (code, _, stderr) = run.finish();
             println!("{}: {end:?} {code:?} {stderr:?}", chip.target);
             assert!(!done, "{}", chip.target);
-            assert_eq!(end, End::Closed, "{}", chip.target);
+            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+            assert_eq!(
+                end,
+                endpoint_error("EMU015: UART0: more than 1024 bytes wait for the line"),
+                "{}",
+                chip.target
+            );
             assert_eq!(code, Some(1));
             assert_eq!(
                 stderr,
@@ -1122,7 +1138,10 @@ mod speed_medium {
                 ],
             );
             assert!(!done, "{}", chip.target);
-            assert_eq!(end, End::Closed, "{}", chip.target);
+            // TC-010-1: the reason comes as `bye` `P0014` (emu#010), the same
+            // text as on stderr.
+            let reason = stderr.trim_end().strip_prefix("error ").unwrap_or_default();
+            assert_eq!(end, endpoint_error(reason), "{}", chip.target);
             assert_eq!(code, Some(1), "{}: {stderr}", chip.target);
             let lines: Vec<&str> = stderr.lines().collect();
             assert_eq!(lines.len(), 1, "{}: {stderr}", chip.target);
