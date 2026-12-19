@@ -205,7 +205,7 @@ Tests: `integer_wrap_float_double_and_instruction_time`,
 | | ESP32 | ESP32-S3 |
 |---|---|---|
 | ROM banner | `ets Jul 29 2019 12:21:46` at 0.33 ms | `ESP-ROM:esp32s3-20210327` at 10.1 ms |
-| Reset cause in the ROM banner | `rst:0x1 (POWERON_RESET),boot:0x12 (SPI_FAST_FLASH_BOOT)` | `rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)` |
+| Reset cause in the ROM banner | `rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)` | `rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)` |
 | ROM text up to app_main | 435 bytes (banner, `load:`, `entry 0x400805e4`) | 361 bytes |
 | First app_main line on the wire | 28.9 ms | 53.5 ms |
 | `esp_timer_get_time()` at app_main | 756 us | 42088 us |

@@ -81,6 +81,13 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     `esp32` machine gets an input handler for the GPIO levels. Not
     modelled: NMI, SDIO and wake-up bits, `FUN_IE`, pull-down. Numbers
     0010 and 0013 belong to emu#028 and emu#025.
+  - `0015`: chip enable `EN` and strapping pins of the ESP32 (emu#048), as
+    `0005`: EN low stops the cores, clears the internal RAM, reports driven
+    pins low; EN high latches GPIO0, 2, 4, 5, 12, 15 into `GPIO_STRAP`,
+    sets the RTC controller to its power-on state and resets the chip at
+    once. GPIO12 high: `EMU050`. Default `GPIO_STRAP` 0x13 (QEMU: 0x12).
+    The SDIO slave DMA (SLC) reports its links parked: the ROM waits for
+    that in download mode.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
