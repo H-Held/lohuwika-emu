@@ -65,3 +65,4 @@
 | 075 | ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi | done | 2026-12-20 | dev | [075](075-esp32-adc-rest/SUMMARY.md) |
 | 027 | Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT | done | 2026-12-20 | dev | [027](027-esp32-ble/SUMMARY.md) |
 | 026 | ESP-NOW between simulated ESP32 nodes | done | 2026-12-20 | dev | [026](026-esp32-espnow/SUMMARY.md) |
+| 076 | Cleanup after 026 to 075 (5 tickets since 071) | done | 2026-12-20 | dev | [076](076-cleanup/SUMMARY.md) |
