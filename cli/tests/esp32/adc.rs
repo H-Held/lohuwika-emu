@@ -2,8 +2,8 @@
 // Copyright 2026 The LoHuWiKa Authors
 
 //! emu#047, emu#075 on the `esp32` and `esp32s3` targets: the ADC (one-shot,
-//! DMA, next to Wi-Fi) reads the node voltage of the engine. Module of `esp32.rs` (CI job `emulators`).
-//! Firmware `examples/esp32-adc`: one line
+//! DMA, next to Wi-Fi) reads the node voltage of the engine. Module of
+//! `esp32.rs` (CI job `emulators`). Firmware `examples/esp32-adc`: one line
 //! `<unit> <attenuation> <code> <mV>` per conversion.
 
 mod speed_medium {

@@ -8,7 +8,9 @@
 use std::collections::VecDeque;
 
 use super::controller::{FEATURES, status};
-use super::pdu::{Frame, LinkData, MAX_OCTETS, MIN_OCTETS, MS, T_IFS, US, airtime, map_channel};
+use super::pdu::{
+    Frame, LinkData, MAX_OCTETS, MIN_OCTETS, MS, T_IFS, US, airtime, data_time, map_channel, word,
+};
 
 /// Role as in HCI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,10 +127,6 @@ pub struct Link {
 }
 
 const SLOT: u64 = 1_250 * US;
-
-fn word(bytes: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([bytes[at], bytes[at + 1]])
-}
 
 /// `a` is at or after `b` on the 16 bit event counter.
 const fn reached(a: u16, b: u16) -> bool {
@@ -430,10 +428,9 @@ impl Link {
         true
     }
 
-    pub fn set_data_length(&mut self, octets: u16) -> Vec<Order> {
+    pub fn set_data_length(&mut self, octets: u16) {
         self.local_octets = octets;
         self.ask_length();
-        Vec::new()
     }
 
     fn ask_length(&mut self) {
@@ -447,9 +444,9 @@ impl Link {
         let mut rest = Vec::new();
         for value in [
             rx,
-            (rx + 14) * 8,
+            data_time(rx),
             self.local_octets,
-            (self.local_octets + 14) * 8,
+            data_time(self.local_octets),
         ] {
             rest.extend(value.to_le_bytes());
         }
