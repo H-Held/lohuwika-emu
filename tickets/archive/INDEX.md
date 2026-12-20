@@ -63,3 +63,4 @@
 | 072 | ESP32, ESP32-S3: EN low turns the simulated Wi-Fi off | done | 2026-12-19 | dev | [072](072-wifi-en-low/SUMMARY.md) |
 | 047 | ADC, DAC and touch pins on ESP32 and ESP32-S3 (ADC done, DAC and touch: 074) | done | 2026-12-19 | dev | [047](047-esp32-analog-pins/SUMMARY.md) |
 | 075 | ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi | done | 2026-12-20 | dev | [075](075-esp32-adc-rest/SUMMARY.md) |
+| 027 | Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT | done | 2026-12-20 | dev | [027](027-esp32-ble/SUMMARY.md) |

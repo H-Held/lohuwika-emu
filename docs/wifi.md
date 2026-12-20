@@ -138,6 +138,7 @@ on the QEMU line protocol `wifi <ps> <hex>` both ways.
 - One emulator per `serve`: two ESP32 talking to each other need two
   endpoints on one medium, which `serve` does not offer yet (the library
   `World` does, see `bridge/tests/wifi.rs`).
+- Bluetooth LE: [ble.md](ble.md).
 - No WPA3, WEP, enterprise, 802.11n aggregation, power save, roaming,
   ESP-NOW (emu#026), promiscuous mode.
 - NAT: no ICMP to the host, no inbound connections; TCP window 8 segments.

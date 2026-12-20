@@ -143,6 +143,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   calibration values in the eFuses when a pin is mapped as `adc`; `esp32`: ADC2
   returns `ESP_ERR_TIMEOUT` while Wi-Fi runs (emu#075). Needs a new QEMU build
   (`scripts/build-qemu.sh`). See `docs/adc.md`. (Y)
+- Bluetooth LE on `esp32` and `esp32s3` (emu#027): simulated controller (HCI,
+  link layer: advertising, scan, connection, retransmission, supervision
+  timeout) on the radio medium for the unchanged NimBLE host of ESP-IDF;
+  transport component `examples/components/lohuwika_ble/` over a second mailbox
+  of `lohuwika-wifi`; simulated phones `[[radio.ble_central]]` with script and
+  log; example `examples/esp32s3-ble-sensor/`; `docs/ble.md`; `EMU080` to
+  `EMU084`. Needs a new QEMU build (`sh scripts/build-qemu.sh`). (Y)
 
 ### Changed
 

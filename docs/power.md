@@ -44,6 +44,9 @@ endpoint. No `clock_hz`, no `detail`.
 
 - Frames without a gap are one `tx`. Frames of the station after
   `esp_wifi_stop` (deauthentication of clients) still give `tx`, then `off`.
+- Bluetooth LE (emu#027, [ble.md](ble.md)): `rx` and `tx` only during
+  advertising and connection events and in scan windows, else `off` if Wi-Fi
+  is not started.
 - No modem sleep: the simulated driver accepts `esp_wifi_set_ps` without
   effect, so the radio stays in `rx` between beacons. A chip with the
   ESP-IDF default (`WIFI_PS_MIN_MODEM`) switches its receiver off there and

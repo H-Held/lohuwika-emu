@@ -16,12 +16,13 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use crate::ble::script::{self, Step};
 use crate::child::require_files;
 use crate::hex::{hex, unhex};
 use crate::line_child::{LineChild, Wire, frame_bits};
 use crate::mem::{RunReport, Watch};
 use crate::module::{Module, PsramMode};
-use crate::radio::{AccessPoint, RadioConfig, RadioError};
+use crate::radio::{AccessPoint, BleCentral, Node, RadioConfig, RadioError};
 use crate::wifi::World;
 use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
@@ -293,6 +294,35 @@ pub struct Wifi {
     node: String,
     /// Times of the falling edges of `EN` still to come (emu#072).
     en_low: VecDeque<u64>,
+    /// Log file per phone (emu#027); no entry: stderr.
+    logs: Vec<(String, File)>,
+}
+
+/// Script and log of the phone `central`; paths relative to `base`.
+fn load_phone(base: &Path, central: BleCentral) -> Result<(Node, Vec<Step>, Option<File>), Error> {
+    let error = |code: &'static str, text: String| Error::Radio { code, text };
+    let path = base.join(&central.script);
+    let shown = path.display();
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| error("EMU081", format!("cannot read ble script '{shown}': {e}")))?;
+    let steps = script::parse(&text).map_err(|(line, reason)| {
+        error(
+            "EMU081",
+            format!("ble script '{shown}' line {line}: {reason}"),
+        )
+    })?;
+    let log = match &central.log {
+        None => None,
+        Some(log) => {
+            let path = base.join(log);
+            let file = File::create(&path).map_err(|e| {
+                let shown = path.display();
+                error("EMU084", format!("cannot write ble log '{shown}': {e}"))
+            })?;
+            Some(file)
+        }
+    };
+    Ok((central.node, steps, log))
 }
 
 impl std::fmt::Debug for Wifi {
@@ -332,17 +362,37 @@ impl Wifi {
                 }
             },
         };
-        let world = World::new(config, aps, &[node.as_str()])?;
+        let base = path.parent().unwrap_or(Path::new(""));
+        let mut phones = Vec::new();
+        let mut logs = Vec::new();
+        for central in BleCentral::parse(&text)? {
+            let (node, steps, log) = load_phone(base, central)?;
+            logs.extend(log.map(|file| (node.id.clone(), file)));
+            phones.push((node, steps));
+        }
+        let world = World::with_phones(config, aps, phones, &[node.as_str()])?;
         let mut wifi = Self {
             world,
             node,
             en_low: VecDeque::new(),
+            logs,
         };
         wifi.warn();
         Ok(wifi)
     }
 
+    /// Warnings to stderr, log lines of the phones to their files or stderr.
     fn warn(&mut self) {
+        for (node, line) in self.world.take_ble_log() {
+            let Some(at) = self.logs.iter().position(|(id, _)| *id == node) else {
+                eprintln!("{line}");
+                continue;
+            };
+            if let Err(error) = writeln!(self.logs[at].1, "{line}") {
+                eprintln!("warning EMU084: cannot write ble log of '{node}': {error}");
+                self.logs.remove(at);
+            }
+        }
         for (code, text) in self.world.take_warnings() {
             eprintln!("warning {code}: {text}");
         }

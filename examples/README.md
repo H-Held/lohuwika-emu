@@ -53,6 +53,12 @@ code; the build replaces ESP-IDF's `esp_wifi` with the shim
 `components/esp_wifi/`. Built for both chips as `wifi_http.bin` by
 `scripts/build-examples-esp32.sh`. See [docs/wifi.md](../docs/wifi.md).
 
+`esp32s3-ble-sensor/` (emu#027): Bluetooth LE sensor with NimBLE. Advertises as
+`sensor`; the phone of its `cosim.toml` runs `phone.jsonl`: connects, reads,
+writes, gets 10 notifications. NimBLE of ESP-IDF unchanged, HCI transport
+`components/lohuwika_ble/`. Built for both chips as `ble_sensor.bin` by
+`scripts/build-examples-esp32.sh`. See [docs/ble.md](../docs/ble.md).
+
 `esp32s3-upload/` (emu#023): auto-reset circuit of an ESP32-S3 board
 (USB-UART DTR/RTS, two NPN, EN with and without RC delay) as LoHuWiKa
 netlists with the co-simulation pin map, for `serve --serial` and
