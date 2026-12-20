@@ -66,3 +66,4 @@
 | 027 | Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT | done | 2026-12-20 | dev | [027](027-esp32-ble/SUMMARY.md) |
 | 026 | ESP-NOW between simulated ESP32 nodes | done | 2026-12-20 | dev | [026](026-esp32-espnow/SUMMARY.md) |
 | 076 | Cleanup after 026 to 075 (5 tickets since 071) | done | 2026-12-20 | dev | [076](076-cleanup/SUMMARY.md) |
+| 077 | EN low during a Bluetooth LE frame turns the radio off at once | done | 2026-12-20 | dev | [077](077-ble-en-low/SUMMARY.md) |

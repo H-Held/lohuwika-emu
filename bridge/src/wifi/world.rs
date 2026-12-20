@@ -627,6 +627,7 @@ impl World {
         self.nodes[index].ble = None;
         self.timers.retain(|_, (n, _)| *n != index);
         self.air.retain(|(src, ..)| *src != index);
+        self.ble_air.retain(|(src, _)| *src != index);
         self.nodes[index].radio.queue.clear();
         self.tune(index, 0)?;
         let seq = self.nodes[index].radio.seq;

@@ -1,10 +1,10 @@
 # 077 - ESP32, ESP32-S3: EN low during a Bluetooth LE frame leaves the radio state at tx
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one list in the radio world)
 - Task: none
 - Requested by: cleanup 076
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/077-ble-en-low
 - Merge into: dev
