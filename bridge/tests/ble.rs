@@ -19,7 +19,8 @@ use lohuwika_emu_bridge::radio::{
 use lohuwika_emu_bridge::wifi::World;
 use lohuwika_emu_bridge::wifi::msg::{ApSettings, Command, Event};
 
-const MS: u64 = 1_000_000_000;
+const US: u64 = 1_000_000;
+const MS: u64 = 1_000 * US;
 const S: u64 = 1_000 * MS;
 
 /// GATT server of the board: battery level 2a19 (handle 3, read), fff1
@@ -620,4 +621,60 @@ fn radio_states_follow_advertising() {
     board.hci(&mut world, 0x200a, &[0]);
     world.run_until(S).unwrap();
     assert_eq!(world.take_radio_states(), []);
+}
+
+// ------------------------------------------------------- EN low (emu#077)
+
+/// A board in its first advertising frame, the trace, the radio states so far.
+/// The phone does nothing: it is the receiver that puts the frames in the trace.
+fn advertising_board() -> (World, Trace, Vec<(u64, &'static str)>) {
+    let mut world = world_with(config(), 3.0, "");
+    let trace = Trace::default();
+    world.set_trace(Box::new(trace.clone()));
+    let mut boards = [Board::new("board")];
+    boards[0].open(&mut world, 1);
+    boards[0].advertise(&mut world, "sensor");
+    run(&mut world, &mut boards, 50 * US);
+    let states = radio(&mut world);
+    (world, trace, states)
+}
+
+fn radio(world: &mut World) -> Vec<(u64, &'static str)> {
+    let states = world.take_radio_states();
+    states.iter().map(|s| (s.time_ps, s.state)).collect()
+}
+
+/// Frames in the trace after `ms` more.
+fn frames_after(world: &mut World, trace: &Trace, ms: u64) -> usize {
+    world.run_until(world.now() + ms * MS).unwrap();
+    let text = String::from_utf8(trace.0.lock().unwrap().clone()).unwrap();
+    text.lines().count()
+}
+
+#[test]
+fn power_off_during_a_frame_turns_the_radio_off_at_once() {
+    // C1: the frame is on the air until long after `t`.
+    let (mut world, trace, states) = advertising_board();
+    let t = world.now();
+    assert_eq!(t, 50 * US);
+    assert_eq!(states.last().map(|s| s.1), Some("tx"), "{states:?}");
+    world.power_off("board", t).unwrap();
+    assert_eq!(radio(&mut world), [(t, "off")]);
+    // C2: only this frame was ever sent, no state after `off`.
+    assert_eq!(frames_after(&mut world, &trace, 500), 1);
+    assert_eq!(radio(&mut world), []);
+}
+
+#[test]
+fn power_off_between_frames_sends_nothing_more() {
+    // C3. The first event: one frame on each of the three channels.
+    let (mut world, trace, _) = advertising_board();
+    let sent = frames_after(&mut world, &trace, 50);
+    assert_eq!(sent, 3);
+    assert_ne!(radio(&mut world).last().map(|s| s.1), Some("tx"));
+    let t = world.now();
+    world.power_off("board", t).unwrap();
+    assert!(radio(&mut world).iter().all(|s| *s == (t, "off")));
+    assert_eq!(frames_after(&mut world, &trace, 500), sent);
+    assert_eq!(radio(&mut world), []);
 }

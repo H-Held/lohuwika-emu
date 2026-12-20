@@ -178,6 +178,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
+  frame turns the radio off at once; before, the `radio` state stayed `tx` to
+  the end of the frame (emu#077). (Z)
 - Targets `esp32`, `esp32s3` with `--radio`: `EN` low turns the simulated
   Wi-Fi off; before, the station stayed connected and an access point went on
   with its beacons (emu#072). (Z)
