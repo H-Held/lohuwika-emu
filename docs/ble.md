@@ -151,8 +151,8 @@ which starts the controller.
 - No encryption, pairing, private addresses (own address type 2 or 3),
   extended or periodic advertising, LE 2M, Coded PHY, isochronous channels,
   Bluetooth Classic.
-- One emulator per `serve`: two boards on one medium work in the library only
-  (`bridge/tests/ble.rs`).
+- Two boards: the second one as `[[radio.board]]` ([wifi.md](wifi.md), emu#026).
+  Tested in the library (`bridge/tests/ble.rs`), not with two firmwares.
 - Wi-Fi and Bluetooth LE together on one chip: tested in the library, not with
   a firmware.
 - Tests: [bridge/tests/ble.rs](../bridge/tests/ble.rs),
