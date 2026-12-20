@@ -13,7 +13,7 @@ mod physics;
 use std::fmt;
 
 pub use config::{
-    AccessPoint, BleCentral, HostBridge, Interferer, InterfererKind, Node, POSITION_LIMIT_M,
+    AccessPoint, BleCentral, Board, HostBridge, Interferer, InterfererKind, Node, POSITION_LIMIT_M,
     RadioConfig, TX_POWER_MAX_DBM, TX_POWER_MIN_DBM, Wall,
 };
 pub use medium::{Delivery, FrameResult, Medium};

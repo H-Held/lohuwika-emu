@@ -109,3 +109,7 @@ build esp32 esp32-adc-dma=adc_dma esp32-adc-wifi=adc_wifi
 # ble_sensor (emu#027): Bluetooth LE with NimBLE, both chips.
 build esp32s3 esp32s3-ble-sensor=ble_sensor
 build esp32 esp32s3-ble-sensor=ble_sensor
+# espnow_sender, espnow_receiver, espnow_keys (emu#026): ESP-NOW, both chips.
+build esp32s3 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver \
+    espnow-pair/keys=espnow_keys
+build esp32 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver

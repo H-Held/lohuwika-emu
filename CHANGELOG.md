@@ -150,6 +150,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of `lohuwika-wifi`; simulated phones `[[radio.ble_central]]` with script and
   log; example `examples/esp32s3-ble-sensor/`; `docs/ble.md`; `EMU080` to
   `EMU084`. Needs a new QEMU build (`sh scripts/build-qemu.sh`). (Y)
+- ESP-NOW on `esp32` and `esp32s3` (emu#026): `esp_now_*` API of ESP-IDF
+  (version 1, 250 bytes) in the `esp_wifi` shim, acknowledge and repeats on the
+  radio medium; further boards with their own firmware in one `serve`
+  (`[[radio.board]]`, also for Wi-Fi and Bluetooth LE); `esp_wifi_set_channel`,
+  `esp_wifi_get_channel`; examples `examples/espnow-pair/`; `EMU073`, `EMU074`.
+  An idle station now listens on one channel (1), no longer on all. (Y)
 
 ### Changed
 

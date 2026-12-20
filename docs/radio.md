@@ -15,7 +15,8 @@ The co-simulation file is the TOML file of LoHuWiKa `--cosim` (LoHuWiKa#057).
 `[[radio.wall]]` and `[[radio.interferer]]`. All other tables are skipped;
 `[[radio.ap]]` (simulated access points, emu#025) is read by
 `AccessPoint::parse`, see [wifi.md](wifi.md); `[[radio.ble_central]]`
-(simulated phones, emu#027) by `BleCentral::parse`, see [ble.md](ble.md).
+(simulated phones, emu#027) by `BleCentral::parse`, see [ble.md](ble.md);
+`[[radio.board]]` (further boards, emu#026) by `Board::parse`.
 `Ok(None)` if the file has none of `[radio]`, `[[radio.node]]`,
 `[[radio.wall]]`, `[[radio.interferer]]`; any one of them gives
 `Ok(Some(..))` with defaults for the rest (emu#035).

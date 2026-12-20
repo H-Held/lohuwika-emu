@@ -151,6 +151,8 @@ enum Timer {
     BeaconCheck(u64),
     /// The station follows its access point to the channel.
     FollowAp(u64, u8),
+    /// An ESP-NOW broadcast from this address to that one is sent.
+    NowSent([u8; 6], [u8; 6]),
     Poll,
     /// Bluetooth LE controller or phone (emu#027).
     Ble,
@@ -316,6 +318,9 @@ struct Emu {
     sta: StaPhase,
     scan: Option<Scan>,
     ap: Option<ApCore>,
+    /// Channel of a station without link and join (`esp_wifi_set_channel`;
+    /// 1 at the start, the last link's after it).
+    channel: u8,
 }
 
 enum Role {
@@ -473,6 +478,7 @@ impl World {
                     sta: StaPhase::Idle,
                     scan: None,
                     ap: None,
+                    channel: 1,
                 }))
             } else {
                 Role::Idle
@@ -1011,6 +1017,9 @@ impl World {
         } else {
             state.radio.queue.pop_front();
             state.radio.cw = CW_MIN;
+            if frame.kind == Kind::Action {
+                self.at(end, node, Timer::NowSent(frame.addr2, frame.addr1));
+            }
             self.kick(node);
         }
         Ok(())
@@ -1029,11 +1038,15 @@ impl World {
                     .queue
                     .front()
                     .is_none_or(|head| head.attempts >= ATTEMPTS);
+                let mut lost = None;
                 if give_up {
-                    radio.queue.pop_front();
+                    lost = radio.queue.pop_front();
                     radio.cw = CW_MIN;
                 } else {
                     radio.cw = (radio.cw * 2 + 1).min(CW_MAX);
+                }
+                if let Some(tx) = lost {
+                    self.now_sent(node, &tx.frame, 1);
                 }
                 self.kick(node);
             }
@@ -1085,6 +1098,10 @@ impl World {
                     phone.tick(now);
                 }
             })?,
+            Timer::NowSent(from, to) => {
+                let frame = Frame::new(Kind::Action, to, from, BROADCAST, Vec::new());
+                self.now_sent(node, &frame, 0);
+            }
             Timer::MgmtTimeout(token) => self.join_timeout(node, token)?,
             Timer::M1Timeout(mac, token) => self.m1_timeout(node, mac, token),
             Timer::BeaconCheck(token) => self.beacon_check(node, token),
@@ -1150,8 +1167,11 @@ impl World {
             let radio = &mut self.nodes[node].radio;
             if macs.contains(&frame.addr1) && radio.waiting.is_some() {
                 radio.waiting = None;
-                radio.queue.pop_front();
+                let done = radio.queue.pop_front();
                 radio.cw = CW_MIN;
+                if let Some(tx) = done {
+                    self.now_sent(node, &tx.frame, 0);
+                }
                 self.kick(node);
             }
             return Ok(());
@@ -1178,6 +1198,10 @@ impl World {
             }
             radio.last_seq.insert(frame.addr2, frame.seq);
         }
+        if frame.kind == Kind::Action {
+            self.now_receive(node, &frame, delivery);
+            return Ok(());
+        }
         let is_ap_of = |ap: &ApCore| frame.addr1 == ap.bssid || frame.addr1 == BROADCAST;
         let ap_here = match &self.nodes[node].role {
             Role::Ap(ap) => is_ap_of(&ap.0) && channel == ap.0.channel,
@@ -1197,6 +1221,93 @@ impl World {
             self.sta_receive(node, &frame, channel, delivery.rssi_dbm)?;
         }
         Ok(())
+    }
+
+    // --------------------------------------------------- ESP-NOW (emu#026)
+
+    /// Sends on the home channel; during a scan the frame waits for it.
+    fn now_send(
+        &mut self,
+        node: usize,
+        iface: Iface,
+        dst: [u8; 6],
+        key: Option<[u8; 8]>,
+        data: &[u8],
+    ) {
+        let random = (self.nodes[node].random() as u32).to_le_bytes();
+        let channel = self.home_channel(node);
+        let Some(emu) = self.emu(node) else { return };
+        let (bit, src) = match iface {
+            Iface::Sta => (1, emu.sta_mac),
+            Iface::Ap => (2, emu.ap_mac),
+        };
+        let off = emu.mode & bit == 0;
+        let body = frame::espnow_body(random, key, data);
+        let mut frame = Frame::new(Kind::Action, dst, src, BROADCAST, body);
+        frame.protected = key.is_some();
+        if off || self.nodes[node].radio.queue.len() >= QUEUE_MAX {
+            self.now_sent(node, &frame, 1);
+            return;
+        }
+        self.queue(node, channel, frame, false);
+    }
+
+    /// Reports the end of `frame` to the firmware if it is ESP-NOW.
+    fn now_sent(&mut self, node: usize, frame: &Frame, status: u8) {
+        if frame.kind != Kind::Action {
+            return;
+        }
+        let Some(emu) = self.emu(node) else { return };
+        let iface = if frame.addr2 == emu.sta_mac {
+            Iface::Sta
+        } else {
+            Iface::Ap
+        };
+        let dst = frame.addr1;
+        self.emit(node, Event::NowSent { iface, dst, status });
+    }
+
+    fn now_receive(&mut self, node: usize, frame: &Frame, delivery: &Delivery) {
+        let Some(emu) = self.emu(node) else { return };
+        let on = |bit: u8, mac: [u8; 6]| emu.mode & bit != 0 && frame.addr1 == mac;
+        let group = emu.mode != 0 && frame.addr1[0] & 1 == 1;
+        if !group && !on(1, emu.sta_mac) && !on(2, emu.ap_mac) {
+            return;
+        }
+        if let Some((key, data)) = frame::parse_espnow(frame) {
+            let event = Event::NowRx {
+                src: frame.addr2,
+                dst: frame.addr1,
+                rssi: rssi_i8(delivery.rssi_dbm),
+                channel: delivery.channel.number(),
+                key,
+                data,
+            };
+            self.emit(node, event);
+        }
+    }
+
+    /// `esp_wifi_set_channel`: not while the station has or joins a network.
+    fn set_channel(&mut self, node: usize, channel: u8) -> Result<(), RadioError> {
+        let Some(emu) = self.emu(node) else {
+            return Ok(());
+        };
+        if emu.mode == 0 || !(1..=13).contains(&channel) || !matches!(emu.sta, StaPhase::Idle) {
+            return Ok(());
+        }
+        emu.channel = channel;
+        let scanning = emu.scan.is_some();
+        self.move_own_ap(node, channel);
+        // Frames that wait for the old channel go out on the new one.
+        for tx in &mut self.nodes[node].radio.queue {
+            if tx.frame.kind == Kind::Action {
+                tx.channel = channel;
+            }
+        }
+        if scanning {
+            return Ok(());
+        }
+        self.tune(node, channel)
     }
 
     // ------------------------------------------------------ access point
@@ -1540,6 +1651,7 @@ impl World {
                     join.target.as_ref().map_or(0, |t| t.channel)
                 }
                 (_, Some(ap)) => ap.channel,
+                _ if emu.mode != 0 => emu.channel,
                 _ => 0,
             },
             Role::Ap(ap) => ap.0.channel,
@@ -1599,6 +1711,13 @@ impl World {
                 )?;
             }
             Command::Tx { iface, frame } => self.tx(node, iface, &frame),
+            Command::NowSend {
+                iface,
+                dst,
+                key,
+                data,
+            } => self.now_send(node, iface, dst, key, &data),
+            Command::SetChannel { channel } => self.set_channel(node, channel)?,
             Command::BleOpen { address } => self.open_ble(node, address, None)?,
             Command::Hci(packet) => {
                 let mut known = false;
@@ -1652,6 +1771,7 @@ impl World {
             return Ok(());
         };
         emu.mode = mode & 3;
+        emu.channel = 1;
         emu.sta_mac = sta_mac;
         emu.ap_mac = ap_mac;
         if mode & 2 != 0 {
@@ -1777,6 +1897,9 @@ impl World {
                 frame::reason_body(reason::AUTH_LEAVE),
             );
             self.queue(node, channel, frame, false);
+            if let Some(emu) = self.emu(node) {
+                emu.channel = channel;
+            }
         }
         if report {
             self.emit(
@@ -1804,6 +1927,7 @@ impl World {
         radio.queue.retain(|tx| {
             let keep = (first && waiting)
                 || tx.frame.from_ds
+                || tx.frame.kind == Kind::Action
                 || tx.frame.kind == Kind::Beacon
                 || tx.frame.kind == Kind::ProbeResp;
             first = false;
@@ -2053,6 +2177,7 @@ impl World {
         }
         link.channel = channel;
         link.moving = false;
+        emu.channel = channel;
         self.requeue(node, sta_mac, channel);
         self.move_own_ap(node, channel);
         if scanning {
@@ -2409,6 +2534,7 @@ impl World {
             return;
         };
         let Some(target) = join.target else { return };
+        emu.channel = target.channel;
         emu.sta = StaPhase::Connected(Link {
             bssid: target.bssid,
             ssid: join.ssid.clone(),

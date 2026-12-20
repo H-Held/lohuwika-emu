@@ -59,6 +59,13 @@ writes, gets 10 notifications. NimBLE of ESP-IDF unchanged, HCI transport
 `components/lohuwika_ble/`. Built for both chips as `ble_sensor.bin` by
 `scripts/build-examples-esp32.sh`. See [docs/ble.md](../docs/ble.md).
 
+`espnow-pair/` (emu#026): ESP-NOW. `sender/` sends a counter every 100 ms (GPIO4
+low at the start: to everyone), `receiver/` prints it. `keys/`, one firmware for
+both boards: keys, channel 6, errors of the peer list (S3 only). Both boards run in one
+`serve` with `cosim.toml`. Built for both chips as `espnow_sender.bin` and
+`espnow_receiver.bin` by `scripts/build-examples-esp32.sh`. See
+[docs/wifi.md](../docs/wifi.md#esp-now).
+
 `esp32s3-upload/` (emu#023): auto-reset circuit of an ESP32-S3 board
 (USB-UART DTR/RTS, two NPN, EN with and without RC delay) as LoHuWiKa
 netlists with the co-simulation pin map, for `serve --serial` and

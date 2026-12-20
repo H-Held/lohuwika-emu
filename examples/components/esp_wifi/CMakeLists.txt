@@ -8,7 +8,7 @@
 # headers are used from IDF_PATH unchanged.
 set(idf_wifi $ENV{IDF_PATH}/components/esp_wifi)
 idf_component_register(
-    SRCS lohuwika_wifi.c
+    SRCS lohuwika_wifi.c esp_now.c
          ${idf_wifi}/src/wifi_default.c
          ${idf_wifi}/src/wifi_netif.c
          ${idf_wifi}/src/wifi_default_ap.c

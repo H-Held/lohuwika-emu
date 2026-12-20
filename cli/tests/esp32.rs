@@ -41,6 +41,10 @@ mod wifi;
 #[path = "esp32/ble.rs"]
 mod ble;
 
+// emu#026: ESP-NOW, further boards on the medium.
+#[path = "esp32/espnow.rs"]
+mod espnow;
+
 // Modules and memory reports (emu#022).
 #[path = "esp32/mem.rs"]
 mod mem;
