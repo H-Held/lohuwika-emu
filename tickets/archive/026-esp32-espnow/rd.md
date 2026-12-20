@@ -1,10 +1,10 @@
 # 026 - ESP-NOW between simulated ESP32 nodes
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (vendor action frames over the medium; send callbacks and encryption flags must match ESP-IDF behaviour)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/026-esp32-espnow
 - Merge into: dev

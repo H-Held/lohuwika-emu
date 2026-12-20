@@ -8,7 +8,6 @@ counts.
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | in-progress | hard | dennisclaude1 | dev | emu#005 (done) |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | in-progress | hard | dennisclaude1 | dev | 024, 025 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -58,8 +57,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
   ([question](../decisions/open/2026-12-19-053-power-trace-golden.md)).
 - 063: code done, merge needs Henry's answer on golden times
   ([question](../decisions/open/2026-12-19-063-power-trace-golden.md)). 073: needs 063 (2026-12-19).
-- 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
-  2026-12-11) (Henry, 2026-12-11).
+- 043: needs 018 (Dennis's AI, 2026-12-11).
 
 ## Stale locks
 
