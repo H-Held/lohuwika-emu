@@ -89,6 +89,21 @@ mod speed_medium {
         log: Vec<String>,
     }
 
+    /// UART text up to `end` ps, or to the line with `done`.
+    fn uart_until(client: &mut Client, end: u64, done: &str) -> String {
+        let (mut now, mut uart) = (0, String::new());
+        while now < end && !(uart.contains(done) && uart.ends_with('\n')) {
+            for message in client.advance((now + 200 * MS).min(end)).unwrap() {
+                match message {
+                    Message::Stopped { at, .. } => now = at,
+                    Message::Uart(bytes) => uart.push_str(&String::from_utf8_lossy(&bytes.data)),
+                    _ => {}
+                }
+            }
+        }
+        uart
+    }
+
     /// Runs the example with the phone script `script`, `extra` config and
     /// GPIO4 at `pin4` until the firmware printed `done` or to `end` ps.
     fn run(
@@ -138,16 +153,7 @@ mod speed_medium {
             pin,
             level: pin4,
         });
-        let (mut now, mut uart) = (0, String::new());
-        while now < end && !(uart.contains(done) && uart.ends_with('\n')) {
-            for message in client.advance((now + 200 * MS).min(end)).unwrap() {
-                match message {
-                    Message::Stopped { at, .. } => now = at,
-                    Message::Uart(bytes) => uart.push_str(&String::from_utf8_lossy(&bytes.data)),
-                    _ => {}
-                }
-            }
-        }
+        let uart = uart_until(&mut client, end, done);
         client.bye();
         let (code, _, stderr) = finish(child);
         assert_eq!(code, Some(0), "{stderr}");
@@ -255,16 +261,7 @@ mod speed_medium {
         client.hello_with(&["uart"]);
         client.no_drain();
         client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
-        let (mut now, mut uart) = (0, String::new());
-        while now < 3 * S {
-            for message in client.advance((now + 200 * MS).min(3 * S)).unwrap() {
-                match message {
-                    Message::Stopped { at, .. } => now = at,
-                    Message::Uart(bytes) => uart.push_str(&String::from_utf8_lossy(&bytes.data)),
-                    _ => {}
-                }
-            }
-        }
+        let uart = uart_until(&mut client, 3 * S, "\0");
         client.bye();
         let (code, _, stderr) = finish(child);
         assert_eq!(code, Some(0), "{stderr}");

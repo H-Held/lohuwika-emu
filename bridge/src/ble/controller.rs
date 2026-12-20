@@ -12,7 +12,9 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use super::link::{Link, Order, Role};
-use super::pdu::{self, Address, Frame, LinkData, MAX_OCTETS, MIN_OCTETS, MS, T_IFS, US};
+use super::pdu::{
+    self, Address, Frame, LinkData, MAX_OCTETS, MIN_OCTETS, MS, T_IFS, US, data_time, word,
+};
 
 /// HCI error codes.
 pub mod status {
@@ -283,10 +285,6 @@ const fn scanning() -> Scanning {
     }
 }
 
-fn word(bytes: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([bytes[at], bytes[at + 1]])
-}
-
 fn address(random: u8, bytes: &[u8]) -> Address {
     let mut out = [0; 6];
     out.copy_from_slice(&bytes[..6]);
@@ -514,6 +512,10 @@ impl Controller {
         self.activity = Activity::Advertise { channel, at };
     }
 
+    fn link_index(&self, handle: u16) -> Option<usize> {
+        self.links.iter().position(|l| l.handle == handle)
+    }
+
     /// No connection event within `span` from now.
     fn free_for(&self, span: u64) -> bool {
         self.links.iter().all(|l| l.anchor() > self.now + span)
@@ -540,10 +542,8 @@ impl Controller {
             | Activity::Request { channel, .. }
             | Activity::Connect { channel, .. } => Some(*channel),
             Activity::Event { handle, .. } => self
-                .links
-                .iter()
-                .find(|l| l.handle == *handle)
-                .map(Link::channel),
+                .link_index(*handle)
+                .map(|index| self.links[index].channel()),
             Activity::Sending { .. } => None,
             Activity::Idle => self.scan_plan().and_then(|(interval, window)| {
                 let slot = self.now / interval;
@@ -575,7 +575,7 @@ impl Controller {
             return;
         };
         if let Activity::Event { handle, .. } = self.activity {
-            let Some(index) = self.links.iter().position(|l| l.handle == handle) else {
+            let Some(index) = self.link_index(handle) else {
                 return;
             };
             if frame.aa == self.links[index].aa() {
@@ -783,7 +783,7 @@ impl Controller {
     /// The event of link `handle` reached its time: send, or the peer was
     /// silent.
     fn event_step(&mut self, handle: u16) {
-        let Some(index) = self.links.iter().position(|l| l.handle == handle) else {
+        let Some(index) = self.link_index(handle) else {
             return;
         };
         let Some((frame, last)) = self.links[index].transmit(self.now) else {
@@ -1029,9 +1029,8 @@ impl Controller {
             }
             if opcode == op::LE_SET_DATA_LENGTH && returned[0] == 0 {
                 let handle = word(p, 0);
-                if let Some(index) = self.links.iter().position(|l| l.handle == handle) {
-                    let orders = self.links[index].set_data_length(word(p, 2));
-                    self.obey(index, orders);
+                if let Some(index) = self.link_index(handle) {
+                    self.links[index].set_data_length(word(p, 2));
                 }
             }
         }
@@ -1043,7 +1042,7 @@ impl Controller {
             return (self.create_connection(p), None);
         }
         let handle = word(p, 0);
-        let Some(index) = self.links.iter().position(|l| l.handle == handle) else {
+        let Some(index) = self.link_index(handle) else {
             return (status::UNKNOWN_CONNECTION, None);
         };
         let link = &mut self.links[index];
@@ -1264,7 +1263,7 @@ impl Controller {
             }
             op::LE_READ_CHANNEL_MAP => {
                 let handle = word(p, 0);
-                let known = self.links.iter().any(|l| l.handle == handle);
+                let known = self.link_index(handle).is_some();
                 let mut out = p.to_vec();
                 out.extend([0xff, 0xff, 0xff, 0xff, 0x1f]);
                 return if known {
@@ -1277,7 +1276,7 @@ impl Controller {
             op::LE_READ_STATES => return Ok(0x03ff_ffff_ffff_u64.to_le_bytes().to_vec()),
             op::LE_SET_DATA_LENGTH => {
                 let handle = word(p, 0);
-                let known = self.links.iter().any(|l| l.handle == handle);
+                let known = self.link_index(handle).is_some();
                 let code = if !known {
                     status::UNKNOWN_CONNECTION
                 } else if !(27..=251).contains(&word(p, 2)) {
@@ -1340,10 +1339,4 @@ fn mask(p: &[u8]) -> u64 {
     let mut bytes = [0; 8];
     bytes.copy_from_slice(&p[..8]);
     u64::from_le_bytes(bytes)
-}
-
-/// Airtime in us of a data frame with `octets` payload and an integrity
-/// check (4 bytes), as HCI counts it.
-const fn data_time(octets: u16) -> u16 {
-    (octets + 14) * 8
 }

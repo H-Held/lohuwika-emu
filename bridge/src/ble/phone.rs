@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use super::controller::{H4_ACL, H4_COMMAND, H4_EVENT, status};
-use super::pdu::{Address, MS};
+use super::pdu::{Address, MS, word};
 use super::script::{Step, Uuid};
 use crate::hex::hex;
 use crate::json::json_string;
@@ -126,10 +126,6 @@ pub struct Phone {
     rssi: Option<i8>,
     out: VecDeque<Output>,
     now: u64,
-}
-
-fn word(bytes: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
 
 fn seconds(value: f64) -> u64 {

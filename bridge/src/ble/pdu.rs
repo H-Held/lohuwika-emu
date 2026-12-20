@@ -32,6 +32,17 @@ pub const fn airtime(n: usize) -> u64 {
     (OVERHEAD + n) as u64 * 8 * US
 }
 
+/// Airtime in us of a data frame with `octets` payload and an integrity
+/// check (4 bytes), as HCI and the link layer count it.
+pub(super) const fn data_time(octets: u16) -> u16 {
+    (octets + 14) * 8
+}
+
+/// Little endian value at `at`.
+pub(super) fn word(bytes: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([bytes[at], bytes[at + 1]])
+}
+
 /// A device address as on the air (little endian); `random`: address type.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Address {
@@ -150,15 +161,14 @@ impl LinkData {
         if bytes.len() != 22 {
             return None;
         }
-        let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
         let data = Self {
             aa: u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?),
             crc_init: bytes.get(4..7)?.try_into().ok()?,
             win_size: bytes[7],
-            win_offset: word(8),
-            interval: word(10),
-            latency: word(12),
-            timeout: word(14),
+            win_offset: word(bytes, 8),
+            interval: word(bytes, 10),
+            latency: word(bytes, 12),
+            timeout: word(bytes, 14),
             channels: bytes.get(16..21)?.try_into().ok()?,
             hop: bytes[21] & 31,
         };

@@ -175,15 +175,7 @@ impl AccessPoint {
     /// Reads every `[[radio.ap]]` of a co-simulation file (file order).
     /// Errors: `EMU064` with the line, `EMU061` channel, `EMU063` tx power.
     pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let Some(tables) = read_tables(text)? else {
-            return Ok(Vec::new());
-        };
-        let mut aps = Vec::new();
-        for (index, table) in tables.aps.into_iter().enumerate() {
-            aps.push(access_point(Reader::new(table), index + 1)?);
-        }
-        Ok(aps)
+        read_list(text, |tables| tables.aps, access_point)
     }
 
     /// Checks values and ranges; `reason` without line.
@@ -245,13 +237,7 @@ impl BleCentral {
     /// Reads every `[[radio.ble_central]]` of a co-simulation file (file
     /// order). Errors: `EMU064` with the line, `EMU063` tx power.
     pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let tables = read_tables(text)?.map_or_else(Vec::new, |tables| tables.centrals);
-        tables
-            .into_iter()
-            .enumerate()
-            .map(|(index, table)| ble_central(Reader::new(table), index + 1))
-            .collect()
+        read_list(text, |tables| tables.centrals, ble_central)
     }
 }
 
@@ -275,13 +261,7 @@ impl Board {
     /// Reads every `[[radio.board]]` of a co-simulation file (file order).
     /// Errors: `EMU064` with the line, `EMU063` tx power.
     pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let tables = read_tables(text)?.map_or_else(Vec::new, |tables| tables.boards);
-        tables
-            .into_iter()
-            .enumerate()
-            .map(|(index, table)| board(Reader::new(table), index + 1))
-            .collect()
+        read_list(text, |tables| tables.boards, board)
     }
 }
 
@@ -592,6 +572,21 @@ enum Section {
     Ap,
     BleCentral,
     Board,
+}
+
+/// The tables `pick` chooses, each read by `read` with its number from 1.
+fn read_list<T>(
+    text: &str,
+    pick: fn(Tables) -> Vec<Table>,
+    read: fn(Reader, usize) -> Result<T, RadioError>,
+) -> Result<Vec<T>, RadioError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    read_tables(text)?
+        .map_or_else(Vec::new, pick)
+        .into_iter()
+        .zip(1..)
+        .map(|(table, k)| read(Reader::new(table), k))
+        .collect()
 }
 
 fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {

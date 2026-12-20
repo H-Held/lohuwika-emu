@@ -93,8 +93,7 @@ mod speed_medium {
     }
 
     /// The sender with receivers at these distances in m. `pin4` 0: to
-    /// everyone. `firmware`, `extra`: image and more
-    /// keys of every board.
+    /// everyone. `firmware`, `extra`: image and more keys of every board.
     fn run(name: &str, chip: &str, places: &[f64], pin4: u8, firmware: &str, extra: &str) -> Run {
         let sender = image(chip, "espnow_sender");
         run_as(&sender, name, chip, places, pin4, firmware, extra)
