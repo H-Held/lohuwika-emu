@@ -178,6 +178,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
+  example build prints the end of its log (emu#082). (Z)
 - Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
   frame turns the radio off at once; before, the `radio` state stayed `tx` to
   the end of the frame (emu#077). (Z)

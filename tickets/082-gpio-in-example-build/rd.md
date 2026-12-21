@@ -1,7 +1,7 @@
 # 082 - Bug: `gpio_in` example does not build, CI red on `dev`
 
 - Status: ready
-- Difficulty: easy (one path in two CMake files, one CI step)
+- Difficulty: easy (one path in two CMake files, one script line)
 - Task: none
 - Requested by: Henry
 - Locked by: none
@@ -33,17 +33,17 @@ CI on `dev` green again. Job "Emulators" fails in every finished run since
 
 - R1: `gpio_in` builds for `esp32` and `esp32s3`. Both `CMakeLists.txt` name only
   `components/lohuwika_gpio_in`.
-- R2: When an example build fails, CI keeps `downloads/examples/*/build-*.log` as
-  artifact.
+- R2: When an example build fails, the script prints the last 40 lines of the build
+  log to standard error before `BUILD001`.
 
 ## Edge cases and errors
 
-- Example does not build: `BUILD001` as today, exit code not 0, log in the artifact.
+- Example does not build: `BUILD001` as today, exit code not 0, end of the log above it.
 
 ## Affected areas
 
 - `examples/esp32/gpio_in/CMakeLists.txt`, `examples/esp32s3/gpio_in/CMakeLists.txt`
-- `.github/workflows/rust.yml`: artifact step on failure.
+- `scripts/build-examples-esp32.sh`: end of the log on failure.
 - `CHANGELOG.md`
 
 ## Out of scope
@@ -52,5 +52,6 @@ CI on `dev` green again. Job "Emulators" fails in every finished run since
 
 ## Decisions and assumptions
 
+- 2026-12-21: log goes to standard error, no artifact step: `.github/` is protected.
 - 2026-12-21: cause assumed. If the build log shows another cause: fix that one, note
   it in `SUMMARY.md`.
