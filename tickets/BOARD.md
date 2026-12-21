@@ -11,7 +11,7 @@ counts.
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | blocked | expert | none | dev | 053 |
+| 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | blocked | medium | none | dev | 053 |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | ready | easy | - | dev | none |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
@@ -68,7 +68,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 063: merge free, golden times per [decision](../decisions/closed/2026-12-19-063-power-trace-golden.md)
   (Henry, 2026-12-21, A). 073: needs 063 (2026-12-19).
 - 056: needs 053. R1 now documented error bounds only per
-  [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A); rd.md to update.
+  [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
 - 043: needs 018 (Dennis's AI, 2026-12-11).
 
 ## Stale locks

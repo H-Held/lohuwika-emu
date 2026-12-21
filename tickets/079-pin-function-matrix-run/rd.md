@@ -36,8 +36,15 @@ every listed pin in the emulator.
   - ADC: host sets voltage with `adc`, firmware sends raw code, host compares
     with matrix attenuation and range rule
   - UART via GPIO matrix: host loops bytes on the routed pins
-- R3: All cells of the matrix: each function on each pin it lists. Count of run
-  cells = count of matrix cells, printed `matrix: <chip>: <n> cells, <m> pass`.
+  - I2C, SPI: routing only, level and edge on the routed pins
+  - open-drain: with pull-up, firmware writes 0 and 1, host sees the levels
+    (assumed; release against push-pull: verify that the protocol shows it,
+    else gap per R5)
+  - input-only: output is refused with `err not-allowed`
+- R3: All cells of the matrix: each function on each pin it lists. DAC and
+  touch cells are not run (`not-run: emu#074`), strapping cells are attributes
+  (`not-run: strapping, emu#048`). Run + ignored (R5) + not-run = matrix cells,
+  printed `matrix: <chip>: <n> cells, <m> pass, <i> ignored, <k> not run`.
 - R4: Plus random sequence (function changes across pins) with seed;
   default seed fixed in test, `LOHUWIKA_EMU_MATRIX_SEED` overrides; seed
   printed.
@@ -76,3 +83,5 @@ every listed pin in the emulator.
 
 - 2026-12-21: host test as counterpart over endpoint protocol, not firmware self report (Henry: other side measures).
 - 2026-12-21: I2C/SPI traffic left out (assumed, needs device models).
+- 2026-12-21: DAC, touch, strapping cells counted as not run, never dropped:
+  n = m + ignored + k when all run cells pass (assumed).

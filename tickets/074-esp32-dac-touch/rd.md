@@ -22,8 +22,14 @@ only the ADC. Firmware that uses DAC or touch gets no error and no effect.
 
 - R1: The DAC voltage of GPIO25 and GPIO26 reaches the engine.
 - R2: Touch channels give a value the engine or the test sets.
-- R3: Until then, documented as a gap (`docs/esp32-validation.md`, done in 047).
 
 ## Out of scope
 
 - The protocol message itself (LoHuWiKa).
+
+## Decisions and assumptions
+
+- 2026-12-21: former R3 (document the gap) removed: done in emu#047
+  (`docs/esp32-validation.md`, row `gap emu#074`).
+- 2026-12-21: no ticket exists for the needed protocol message.
+- 2026-12-21: touch channel without a value reads as untouched (assumed).

@@ -10,8 +10,8 @@ Linux, as job `emulators`.
 |---|---|---|---|---|
 | C1 | R1 | positive | `cargo test --release -p lohuwika-emu --test esp32 memory_matrix::boundaries` | all modules pass |
 | C2 | R1 | negative | `... boundaries_detect_wrong_pattern` | flipped byte in host check fails with module, region, address |
-| C3 | R2 | positive | `... heap_limit` | `alloc-fail` size within documented overhead |
-| C4 | R2 | negative | temp matrix with heap + 64 KiB | test fails naming module and both sizes |
+| C3 | R2 | positive | `... heap_limit` | every module: total inside the bounds of R2, `malloc(largest)` succeeds, `malloc(total + 1)` is `NULL` |
+| C4 | R2 | negative | temp matrix: SRAM halved; second copy: PSRAM size of one module doubled (`esp32-s3`) | both fail naming module, measured and matrix size |
 | C5 | R3 | positive | `... nvs_survives_reset` | value equal after reset and across sector |
 | C6 | R3 | negative | `... nvs_detects_lost_key` (erase partition between runs) | read reports `ESP_ERR_NVS_NOT_FOUND`, test expects exactly that |
 | C7 | R4 | positive | `... nvs_full` | `ESP_ERR_NVS_NOT_ENOUGH_SPACE`, old keys equal |
