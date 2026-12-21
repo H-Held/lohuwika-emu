@@ -32,7 +32,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
-- 078: chip matrix (Henry, 2026-12-21). Start of 079, 080. New chip supported only with green matrix.
+- **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** Chip matrix. Start of 079, 080. New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
