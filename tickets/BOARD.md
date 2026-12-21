@@ -21,7 +21,7 @@ counts.
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | blocked | expert | none | dev | 078 
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | blocked | hard | none | dev | 078 |
 | 081 | [Bug: Renode platform files found only in the working directory](081-renode-scripts-lookup/rd.md) | ready | medium | none | dev | none |
-| 082 | [Bug: `gpio_in` example does not build, CI red on `dev`](082-gpio-in-example-build/rd.md) | ready | easy | none | dev | none |
+| 082 | [Bug: `gpio_in` example does not build, CI red on `dev`](082-gpio-in-example-build/rd.md) | in-progress | easy | H-Held | dev | none |
 
 ## Releases
 
