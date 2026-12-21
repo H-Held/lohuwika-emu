@@ -13,7 +13,7 @@ counts.
 | 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | blocked | expert | none | dev | 053 |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
+| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | ready | easy | - | dev | none |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa protocol message |
@@ -21,6 +21,7 @@ counts.
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | blocked | expert | none | dev | 078 
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | blocked | hard | none | dev | 078 |
 | 081 | [Bug: Renode platform files found only in the working directory](081-renode-scripts-lookup/rd.md) | ready | medium | none | dev | none |
+| 082 | [Bug: `gpio_in` example does not build, CI red on `dev`](082-gpio-in-example-build/rd.md) | ready | easy | none | dev | none |
 
 ## Releases
 
@@ -33,6 +34,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- **082 first: CI on `dev` red since 2026-12-20.** Every merge runs without the emulator tests until then.
 - 081: found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`): C1 pass (`package.ps1`), C3 fail for `stm32f4`, `stm32g0` (`EMU010`, Renode platform files missing). Lock holder of 018: package must also ship `renode/` (`package.ps1` and very likely `package.sh:96`); lookup itself is 081.
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** Chip matrix. Start of 079, 080. New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
@@ -71,7 +73,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Stale locks
 
-None.
+- 018: DennisPockrandt, last push 2026-12-13, expected duration 3d. Blocks 043.
+- 063: dennisclaude1, last push 2026-12-19 19:46 UTC, no expected duration. Blocks 073.
 
 ## Open decisions
 
