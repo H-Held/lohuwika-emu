@@ -2,7 +2,7 @@
 
 - Ticket: 053, 052
 - Asked: 2026-12-19, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -31,3 +31,5 @@ Merge of 053 and 052.
 Everything else.
 
 ## Answer
+
+Henry, 2026-12-21 (chat with his AI): A. Applies to 053 and 052. Times measured again after each merge (053, 052, 063 touch the same file).

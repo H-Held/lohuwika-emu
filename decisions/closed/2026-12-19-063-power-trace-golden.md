@@ -2,7 +2,7 @@
 
 - Ticket: 063
 - Asked: 2026-12-19, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -30,3 +30,5 @@ Merge of 063.
 Everything else. Proof: `PROGRESS.md` on `ticket/063-esp32s3-light-sleep`.
 
 ## Answer
+
+Henry, 2026-12-21 (chat with his AI): A. Times measured again after the merges of 053 and 052.

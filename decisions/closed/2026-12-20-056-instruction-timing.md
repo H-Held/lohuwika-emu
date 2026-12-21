@@ -2,7 +2,7 @@
 
 - Ticket: 056
 - Asked: 2026-12-20, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -30,3 +30,5 @@ A. B moves all times by about 4 % and stays wrong where loops and memory count.
 Everything else.
 
 ## Answer
+
+Henry, 2026-12-21 (chat with his AI): A. R1 of 056 changes to documented error bounds; the gap test stays ignored.

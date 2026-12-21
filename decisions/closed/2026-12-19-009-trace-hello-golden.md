@@ -2,7 +2,7 @@
 
 - Ticket: 009
 - Asked: 2026-12-19, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -31,3 +31,5 @@ Merge of 009.
 Everything else.
 
 ## Answer
+
+Henry, 2026-12-21 (chat with his AI): A.

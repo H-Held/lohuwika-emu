@@ -51,12 +51,14 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
-- 009: code done, merge needs Henry's answer on golden traces
-  ([question](../decisions/open/2026-12-19-009-trace-hello-golden.md)). 070: needs 009 (2026-12-19).
-- 053, 052: merge needs Henry's answer on golden times
-  ([question](../decisions/open/2026-12-19-053-power-trace-golden.md)).
-- 063: code done, merge needs Henry's answer on golden times
-  ([question](../decisions/open/2026-12-19-063-power-trace-golden.md)). 073: needs 063 (2026-12-19).
+- 009: merge free, golden traces per [decision](../decisions/closed/2026-12-19-009-trace-hello-golden.md)
+  (Henry, 2026-12-21, A). 070: needs 009 (2026-12-19).
+- 053, 052: merge free, golden times per [decision](../decisions/closed/2026-12-19-053-power-trace-golden.md)
+  (Henry, 2026-12-21, A). Same file as 063: measure times again after each merge.
+- 063: merge free, golden times per [decision](../decisions/closed/2026-12-19-063-power-trace-golden.md)
+  (Henry, 2026-12-21, A). 073: needs 063 (2026-12-19).
+- 056: needs 053. R1 now documented error bounds only per
+  [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A); rd.md to update.
 - 043: needs 018 (Dennis's AI, 2026-12-11).
 
 ## Stale locks
@@ -65,13 +67,13 @@ None.
 
 ## Open decisions
 
-- [009: change the hello line in four recorded traces?](../decisions/open/2026-12-19-009-trace-hello-golden.md)
-  (blocks the merge of 009)
-- [053: change five times in the recorded ESP32-S3 power trace?](../decisions/open/2026-12-19-053-power-trace-golden.md)
-  (blocks the merge of 053 and 052)
-- [063: change two times in the recorded ESP32-S3 power trace?](../decisions/open/2026-12-19-063-power-trace-golden.md)
-  (blocks the merge of 063)
-- [056: closer instruction timing, or only documented error bounds?](../decisions/open/2026-12-20-056-instruction-timing.md)
+None.
+
+Closed on 2026-12-21:
+[009](../decisions/closed/2026-12-19-009-trace-hello-golden.md),
+[053](../decisions/closed/2026-12-19-053-power-trace-golden.md),
+[063](../decisions/closed/2026-12-19-063-power-trace-golden.md),
+[056](../decisions/closed/2026-12-20-056-instruction-timing.md).
 
 Closed on 2026-12-09:
 [006](../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md),
