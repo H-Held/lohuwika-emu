@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-20. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-21. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -17,6 +17,9 @@ counts.
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa protocol message |
+| 078 | [Chip matrix file: pins × functions, memory, non-volatile storage](078-chip-matrix-format/rd.md) | ready | medium | none | dev | none 
+| 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | blocked | expert | none | dev | 078 
+| 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | blocked | hard | none | dev | 078 |
 
 ## Releases
 
@@ -29,6 +32,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 078: chip matrix (Henry, 2026-12-21). Start of 079, 080. New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
@@ -51,6 +55,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
+- 079: needs matrix files and loader of 078 on `dev`.
+- 080: needs memory and storage section of 078 on `dev`.
 - 009: merge free, golden traces per [decision](../decisions/closed/2026-12-19-009-trace-hello-golden.md)
   (Henry, 2026-12-21, A). 070: needs 009 (2026-12-19).
 - 053, 052: merge free, golden times per [decision](../decisions/closed/2026-12-19-053-power-trace-golden.md)
