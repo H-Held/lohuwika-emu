@@ -1,10 +1,10 @@
 # 082 - Bug: `gpio_in` example does not build, CI red on `dev`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one path in two CMake files, one script line)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: H-Held
 - Base: dev
 - Branch: ticket/082-gpio-in-example-build
 - Merge into: dev

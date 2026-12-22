@@ -24,9 +24,12 @@ flash. Check RAM/flash/PSRAM limits and NVS retention after reset.
 - R1: For each module of the matrix: write and read back a pattern at first
   and last byte of internal RAM heap, PSRAM (if present) and a flash data
   partition. Host checks the pattern sent back over UART.
-- R2: Allocation one byte above the free heap fails in firmware (`NULL`);
-  firmware reports `alloc-fail <size>`; host checks size = matrix limit minus
-  used heap within the documented ESP-IDF overhead.
+- R2: Per capability (internal 8 bit, PSRAM) firmware reports total size and
+  `heap_caps_get_largest_free_block`; `malloc(largest)` succeeds,
+  `malloc(total + 1)` gives `NULL`. Host checks total against the matrix:
+  internal more than 204800 bytes and at most SRAM - 65536 bytes; PSRAM at
+  least mappable size - 65536 and at most mappable size (mappable: module
+  PSRAM, `esp32` at most 4 MiB).
 - R3: NVS: write key, reset target (serve restart with same flash image or
   soft reset), read back equal. Also after a write that crosses a sector.
 - R4: NVS full: write until full, firmware reports `ESP_ERR_NVS_NOT_ENOUGH_SPACE`;
@@ -52,3 +55,7 @@ flash. Check RAM/flash/PSRAM limits and NVS retention after reset.
 ## Decisions and assumptions
 
 - 2026-12-21: ESP32/ESP32-S3 first (Henry). Storage kind NVS in flash.
+- 2026-12-21: bounds: internal as in 045
+  (`docs/esp32-validation-runtime.md` 1; measured 298488 to 396955 bytes, SRAM
+  524288 / 532480); PSRAM margin 65536 bytes (measured: full size); 4 MiB
+  limit of `esp32` documented there (assumed).
