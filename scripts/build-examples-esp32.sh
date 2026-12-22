@@ -25,6 +25,12 @@ fail() {
     printf 'error %s\n' "$*" >&2
     exit 1
 }
+# End of a build log, then the error: CI does not keep the log file (emu#082).
+fail_log() {
+    tail -n 40 "$1" >&2
+    shift
+    fail "$@"
+}
 
 [ -d examples/esp32s3 ] || fail "FETCH003: run from the repository root"
 
@@ -81,7 +87,8 @@ build() {
             -DSDKCONFIG_DEFAULTS="$defaults" \
             -DPYTHON="$py/bin/python" -DPYTHON_DEPS_CHECKED=1 >"$build.log" 2>&1 \
             && ninja -C "$build" >>"$build.log" 2>&1 \
-            || fail "BUILD001: $name does not build, see downloads/examples/$chip/build-$name.log"
+            || fail_log "$build.log" \
+                "BUILD001: $name does not build, see downloads/examples/$chip/build-$name.log"
         (cd "$build" && "$py/bin/python" -m esptool --chip "$chip" merge-bin --pad-to-size 4MB \
             -o "$out/$name.bin" @flash_args) >>"$build.log" 2>&1 \
             || fail "BUILD001: $name: no flash image, see downloads/examples/$chip/build-$name.log"
