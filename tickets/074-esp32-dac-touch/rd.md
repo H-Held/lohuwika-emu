@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/074-esp32-dac-touch
 - Merge into: dev
-- Needs: a LoHuWiKa protocol message for analog outputs and for touch (`docs/protocol/DRAFT.md`: "Analog outputs (DAC): no message yet")
+- Needs: LoHuWiKa#243 (protocol: `analog` message, pin modes `dac` and `touch`)
 - Related: 047, 045
 - Decision: none
 - Version impact: Y
@@ -31,5 +31,5 @@ only the ADC. Firmware that uses DAC or touch gets no error and no effect.
 
 - 2026-12-21: former R3 (document the gap) removed: done in emu#047
   (`docs/esp32-validation.md`, row `gap emu#074`).
-- 2026-12-21: no ticket exists for the needed protocol message.
+- 2026-12-22: protocol message is LoHuWiKa#243; touch arrives as `edge` 1 or 0.
 - 2026-12-21: touch channel without a value reads as untouched (assumed).
