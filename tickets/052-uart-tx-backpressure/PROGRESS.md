@@ -32,8 +32,10 @@ full run, `SUMMARY.md`, merge.
 
 ## Test changes
 
-- TC-052-1 to TC-052-4: see `docs/TEST_CHANGES.md`. TC-052-4: golden times per
+- TC-052-1 to TC-052-5: see `docs/TEST_CHANGES.md`. TC-052-4: golden times per
   Henry's answer A (2026-12-21), measured on 2026-12-25 after the merge of 053.
+  TC-052-5: bug in the ADC test found after the merge of 075: a line cut at the
+  run end was read as a value.
 
 ## Tests
 
