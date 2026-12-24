@@ -32,7 +32,8 @@ full run, `SUMMARY.md`, merge.
 
 ## Test changes
 
-- TC-052-1, TC-052-2, TC-052-3: see `docs/TEST_CHANGES.md`.
+- TC-052-1 to TC-052-4: see `docs/TEST_CHANGES.md`. TC-052-4: golden times per
+  Henry's answer A (2026-12-21), measured on 2026-12-25 after the merge of 053.
 
 ## Tests
 

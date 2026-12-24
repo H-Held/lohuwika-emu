@@ -131,3 +131,7 @@ Closed on 2026-12-09:
 - TC-053-1 (emu#053): ESP32-S3 cycle counter expected at 240 MHz.
 - TC-053-2 (emu#053): demo `BOOT` ends at 25 ms.
 - TC-053-3 (emu#053): golden ESP32-S3 power trace: five boot times, run end 45 ms.
+- TC-052-1 (emu#052): UART gap tests of 045 no longer ignored.
+- TC-052-2 (emu#052): printf flood tests expect line-timed output.
+- TC-052-3 (emu#052): ESP32 runs end 20 ms later (boot log at its line time).
+- TC-052-4 (emu#052): golden ESP32-S3 power trace: five boot times, run end 65 ms.

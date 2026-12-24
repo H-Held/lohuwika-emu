@@ -827,7 +827,9 @@ mod speed_medium {
         client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
         // Test-Change TC-053-3: 45 ms instead of 55 ms, the boot is about 10 ms
         // shorter with CCOUNT at the CPU clock (emu#053); same messages.
-        let events = run_to(&mut client, 45 * MS);
+        // Test-Change TC-052-4: 65 ms, the boot log takes its line time
+        // (emu#052), about 19 ms more; same messages.
+        let events = run_to(&mut client, 65 * MS);
         close(client, child);
         let trace = common::power_lines(&events);
         let expected = include_str!("traces/esp32s3_power.power");
