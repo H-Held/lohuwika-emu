@@ -181,6 +181,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
+- Targets `stm32f4`, `stm32g0`: the Renode platform files are found in
+  `LOHUWIKA_EMU_RENODE_SCRIPTS`, else in `renode/` next to the program, else
+  in `renode/` in the working directory; before, only the working directory
+  was searched. No hit: `EMU091` with the searched folders (emu#081). (Z)
 - Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
   example build prints the end of its log (emu#082). (Z)
 - Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
