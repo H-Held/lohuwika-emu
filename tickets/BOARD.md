@@ -130,3 +130,6 @@ Closed on 2026-12-09:
 - TC-047-2 (emu#047): QEMU endpoints offer `sample`.
 - TC-047-3 (emu#047): `hello` offers `adc` on the ADC channels.
 - TC-075-1 (emu#075): ESP32-S3 ADC test expects calibrated readings.
+- TC-053-1 (emu#053): ESP32-S3 cycle counter expected at 240 MHz.
+- TC-053-2 (emu#053): demo `BOOT` ends at 25 ms.
+- TC-053-3 (emu#053): golden ESP32-S3 power trace: five boot times, run end 45 ms.

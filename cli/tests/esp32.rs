@@ -822,7 +822,9 @@ mod speed_medium {
         // emu#028 C3, C7, C10: boot clocks, WAITI idle, wake-up, 80 MHz.
         let (child, mut client) = serve(&firmware("power"), &["power", "uart"]);
         client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
-        let events = run_to(&mut client, 55 * MS);
+        // Test-Change TC-053-3: 45 ms instead of 55 ms, the boot is about 10 ms
+        // shorter with CCOUNT at the CPU clock (emu#053); same messages.
+        let events = run_to(&mut client, 45 * MS);
         close(client, child);
         let trace = common::power_lines(&events);
         let expected = include_str!("traces/esp32s3_power.power");

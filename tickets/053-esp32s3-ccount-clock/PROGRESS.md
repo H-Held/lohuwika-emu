@@ -25,7 +25,9 @@ and the run end in `power_states_of_waiti_and_clock` to 45 ms (own commit,
 
 ## Test changes
 
-- TC-053-1, TC-053-2: see `docs/TEST_CHANGES.md`.
+- TC-053-1, TC-053-2, TC-053-3: see `docs/TEST_CHANGES.md`. TC-053-3: golden
+  times per Henry's answer A (2026-12-21), measured again on 2026-12-24 after
+  merging `dev` (patches 0021, 0022): same five times as on 2026-12-19.
 
 ## Open problems
 
