@@ -19,6 +19,8 @@ counts.
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | in-progress | expert | dennisclaude1 | dev | 078 (done) |
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | ready | hard | none | dev | 078 (done) |
 | 083 | [Cleanup after 053 to 082 (5 tickets since 076)](083-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 084 | [Chip matrix loader: wrong checks for large numbers](084-matrix-number-checks/rd.md) | ready | easy | none | dev | none |
+| 085 | [`serve --module` offers pads that have no module pin](085-module-pads-without-pin/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -31,6 +33,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - **083: cleanup due** (5 merged tickets since 076: 077, 082, 081, 053, 078; 2026-12-25). Takes priority over new feature tickets.
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
