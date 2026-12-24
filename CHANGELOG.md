@@ -178,6 +178,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
+  Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
+  does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
 - Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
   example build prints the end of its log (emu#082). (Z)
 - Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
