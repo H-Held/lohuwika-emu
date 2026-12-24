@@ -1,10 +1,10 @@
 # 053 - ESP32-S3 CCOUNT at the CPU clock (240 MHz)
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (QEMU CPU clock vs icount)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/053-esp32s3-ccount-clock
 - Merge into: dev

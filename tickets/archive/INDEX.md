@@ -69,4 +69,5 @@
 | 077 | EN low during a Bluetooth LE frame turns the radio off at once | done | 2026-12-20 | dev | [077](077-ble-en-low/SUMMARY.md) |
 | 082 | `gpio_in` example does not build, CI red on `dev` | done | 2026-12-22 | dev | [082](082-gpio-in-example-build/SUMMARY.md) |
 | 081 | Bug: Renode platform files found only in the working directory | done | 2026-12-24 | dev | [081](081-renode-scripts-lookup/SUMMARY.md) |
-| 068 | fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice) | done | 2026-12-24 | dev | [068](068-verilator-flex-yyread/SUMMARY.md) |
+| 053 | ESP32-S3 CCOUNT at the CPU clock (240 MHz) | done | 2026-12-25 | dev | [053](053-esp32s3-ccount-clock/SUMMARY.md) |
+| 068 | fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice) | done | 2026-12-25 | dev | [068](068-verilator-flex-yyread/SUMMARY.md) |

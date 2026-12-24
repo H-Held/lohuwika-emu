@@ -1,6 +1,6 @@
 # 056 - Closer instruction timing than 4 ns per instruction
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (documentation only; every bound needs a measured or cited number)
 - Task: none
 - Requested by: Lucas (found by emu#045)
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/056-instruction-timing
 - Merge into: dev
-- Needs: 053 (cycle counter of the ESP32-S3)
+- Needs: 053 (cycle counter of the ESP32-S3, done)
 - Related: 045
 - Decision: [closed: A](../../decisions/closed/2026-12-20-056-instruction-timing.md)
 - Version impact: Z

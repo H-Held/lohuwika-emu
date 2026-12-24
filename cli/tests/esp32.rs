@@ -8,7 +8,7 @@
 //! skipped.
 //!
 //! Times: QEMU runs with `-icount shift=2` (4 ns per instruction of either
-//! core). ROM, bootloader and ESP-IDF start take about 41 ms of virtual time
+//! core). ROM, bootloader and ESP-IDF start take about 32 ms of virtual time
 //! before `app_main`; the ROM prints its banner on UART0 (GPIO43) during
 //! that time.
 
@@ -461,7 +461,7 @@ mod speed_medium {
     #[test]
     fn blink_toggles_gpio2_every_millisecond() {
         // R5: edges at n x 1 ms within 10 us. The firmware starts after the
-        // boot (about 41 ms), at the next whole millisecond (decision: the
+        // boot (about 32 ms), at the next whole millisecond (decision: the
         // edges are counted from there, not from 1 ms).
         let (edges, stderr) = blink_edges(CHUNK);
         assert!(edges.len() >= 10, "{edges:?}");
@@ -822,7 +822,9 @@ mod speed_medium {
         // emu#028 C3, C7, C10: boot clocks, WAITI idle, wake-up, 80 MHz.
         let (child, mut client) = serve(&firmware("power"), &["power", "uart"]);
         client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
-        let events = run_to(&mut client, 55 * MS);
+        // Test-Change TC-053-3: 45 ms instead of 55 ms, the boot is about 10 ms
+        // shorter with CCOUNT at the CPU clock (emu#053); same messages.
+        let events = run_to(&mut client, 45 * MS);
         close(client, child);
         let trace = common::power_lines(&events);
         let expected = include_str!("traces/esp32s3_power.power");
