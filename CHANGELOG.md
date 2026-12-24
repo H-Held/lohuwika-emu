@@ -156,6 +156,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (`[[radio.board]]`, also for Wi-Fi and Bluetooth LE); `esp_wifi_set_channel`,
   `esp_wifi_get_channel`; examples `examples/espnow-pair/`; `EMU073`, `EMU074`.
   An idle station now listens on one channel (1), no longer on all. (Y)
+- Chip matrix files `bridge/data/matrix/esp32.toml` and `esp32s3.toml`
+  (emu#078): every GPIO with its functions, memory, NVS in flash, ADC, LEDC,
+  default UART pins and modules, each entry with its datasheet or ESP-IDF
+  source; loader `lohuwika_emu_bridge::matrix` with schema check, `EMU090`
+  `matrix <file>: <field>: <reason>`; format in `docs/chip-matrix.md`, rule for
+  new chips in `docs/TESTING.md`. (Y)
 
 ### Changed
 
@@ -177,6 +183,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   offer no mode; mapping one is `P0010` with the module name (emu#049). (Y)
 
 ### Fixed
+
+- `esp32` target: GPIO20 is no longer offered; the ESP32 has 34 GPIOs
+  (ESP32 Series Datasheet v5.3), so `pinmap` with GPIO20 is `P0002`
+  (emu#078). (Y)
+- `serve --module`: ESP32-WROOM-32E modules with PSRAM take only GPIO16 (GPIO17
+  is free); ESP32-S3 modules without PSRAM leave GPIO26 free, with PSRAM
+  GPIO26 is reported as used by the PSRAM instead of the flash (emu#078). (Z)
 
 - Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
   example build prints the end of its log (emu#082). (Z)

@@ -426,3 +426,125 @@ fn module_refuses_its_flash_and_psram_pins() {
         }
     }
 }
+
+// ------------------------------------------------------------ chip matrix
+
+/// emu#078: differences between the target and the chip matrix: pins,
+/// modes, input-only, ADC, strapping, UART defaults, modules.
+fn target_differences(chip: &Chip, matrix: &crate::matrix::Matrix) -> Vec<String> {
+    use crate::matrix::Function;
+    let mut out = Vec::new();
+    let pads: BTreeSet<u32> = matrix.gpios.iter().map(|g| g.gpio).collect();
+    if target_gpios(chip) != pads {
+        out.push(format!("{}: GPIO set differs", chip.id));
+    }
+    for g in &matrix.gpios {
+        let pin = g.name();
+        let caps = pin_caps(chip, None, &pin);
+        for (what, target, want) in [
+            ("output", caps.output, g.has(Function::Output)),
+            ("input", caps.input, g.has(Function::Input)),
+            ("adc", caps.adc, g.has(Function::Adc)),
+            (
+                "input-only",
+                chip.input_only.contains(&pin.as_str()),
+                g.has(Function::InputOnly),
+            ),
+            (
+                "strapping",
+                chip.strapping.contains(&pin.as_str()),
+                g.has(Function::Strapping),
+            ),
+        ] {
+            if target != want {
+                out.push(format!(
+                    "{} {pin}: {what}: target {target}, matrix {want}",
+                    chip.id
+                ));
+            }
+        }
+    }
+    let uarts: Vec<(String, String)> = matrix
+        .uarts
+        .iter()
+        .map(|u| (name(u.tx), name(u.rx)))
+        .collect();
+    let target: Vec<(String, String)> = chip
+        .uart_pins
+        .iter()
+        .map(|(tx, rx)| ((*tx).to_string(), (*rx).to_string()))
+        .collect();
+    if uarts != target {
+        out.push(format!("{}: UART pins differ", chip.id));
+    }
+    let of_chip: Vec<&Module> = modules().iter().filter(|m| m.chip == chip.id).collect();
+    if of_chip.len() != matrix.modules.len() {
+        out.push(format!("{}: module count differs", chip.id));
+    }
+    for m in of_chip {
+        let Some(entry) = matrix.module(&m.name) else {
+            out.push(format!("{}: not in the matrix", m.name));
+            continue;
+        };
+        let sizes = (
+            m.flash_mib,
+            m.psram_mib,
+            m.psram_mode,
+            m.sram_kib,
+            m.rtc_fast_kib,
+            m.rtc_slow_kib,
+        );
+        let want = (
+            entry.flash_mib,
+            entry.psram_mib,
+            entry.psram_mode,
+            matrix.memory.sram_kib,
+            matrix.memory.rtc_fast_kib,
+            matrix.memory.rtc_slow_kib,
+        );
+        if sizes != want {
+            out.push(format!("{}: sizes {sizes:?}, matrix {want:?}", m.name));
+        }
+        for gpio in &pads {
+            if m.reserved(*gpio) != entry.reserved(*gpio) {
+                out.push(format!("{} GPIO{gpio}: reserved differs", m.name));
+            }
+        }
+    }
+    out
+}
+
+fn matrix_of(chip: &str) -> crate::matrix::Matrix {
+    crate::matrix::builtin(chip).unwrap().unwrap()
+}
+
+#[test]
+fn target_agrees_with_the_matrix() {
+    for chip in [&ESP32, &ESP32S3] {
+        assert_eq!(
+            target_differences(chip, &matrix_of(chip.id)),
+            Vec::<String>::new()
+        );
+    }
+}
+
+#[test]
+fn target_check_finds_a_changed_matrix() {
+    // Negative: GPIO4 without ADC, a module without its PSRAM pin.
+    let text = crate::matrix::builtin_text("esp32")
+        .unwrap()
+        .replacen(
+            "\"spi-out\", \"spi-in\", \"adc\", \"touch\"]\nadc = [2, 0]",
+            "\"spi-out\", \"spi-in\", \"touch\"]",
+            1,
+        )
+        .replacen("psram_pins = [16, 17]", "psram_pins = [16]", 1);
+    let matrix = crate::matrix::parse("esp32.toml", &text).unwrap();
+    assert_eq!(
+        target_differences(&ESP32, &matrix),
+        [
+            "esp32 GPIO4: adc: target true, matrix false",
+            "esp32-wrover-e-n4r8 GPIO17: reserved differs",
+        ]
+    );
+}
