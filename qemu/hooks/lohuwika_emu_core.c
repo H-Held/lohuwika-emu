@@ -15,7 +15,8 @@
 
 #define UARTS 4
 /* emu#021: 1024, the ESP32 ROM banner alone is 325 bytes, sent faster than
- * the line (the QEMU UARTs have no TX FIFO back pressure). */
+ * the line. emu#052: the models show a full FIFO at 128 waiting bytes; this
+ * many wait only for firmware that does not check the fill level. */
 #define TX_QUEUE 1024
 #define RX_QUEUE 4096
 #define PIN_QUEUE 4096
@@ -53,6 +54,10 @@ static uint64_t horizon = LOHUWIKA_EMU_NEVER;
 static struct tx tx_queue[UARTS][TX_QUEUE];
 static size_t tx_count[UARTS];
 static uint64_t busy_until[UARTS];
+/* emu#052: told when a byte starts and when the line becomes idle. */
+static lohuwika_emu_tx_fn tx_handler[UARTS];
+static void *tx_opaque[UARTS];
+static int idle_due[UARTS];
 
 /* RX bytes from lohuwika-emu, sorted by time, equal times in arrival order. */
 static struct rx rx_queue[RX_QUEUE];
@@ -151,6 +156,8 @@ static uint64_t next_wakeup(void)
 	for (unsigned uart = 0; uart < UARTS; uart++) {
 		if (tx_count[uart] && tx_queue[uart][0].start < next)
 			next = tx_queue[uart][0].start;
+		if (idle_due[uart] && !tx_count[uart] && busy_until[uart] < next)
+			next = busy_until[uart];
 	}
 	if (rx_count && rx_queue[0].time < next)
 		next = rx_queue[0].time;
@@ -395,7 +402,15 @@ void lohuwika_emu_core_timer(void)
 		}
 		if (first < UARTS) {
 			send_first(first);
+			if (tx_handler[first])
+				tx_handler[first](tx_opaque[first]);
 			continue;
+		}
+		for (unsigned uart = 0; uart < UARTS; uart++) {
+			if (idle_due[uart] && !tx_count[uart] && busy_until[uart] <= now) {
+				idle_due[uart] = 0;
+				tx_handler[uart](tx_opaque[uart]);
+			}
 		}
 		/* Pin inputs before UART bytes of the same time. */
 		if (pin_count && pin_queue[0].time <= now &&
@@ -535,11 +550,40 @@ void lohuwika_emu_uart_tx(const struct lohuwika_emu_model *model, unsigned uart,
 	snprintf(tx->format, sizeof tx->format, "%.3s", format);
 	tx->byte = byte;
 	busy_until[uart] = start + frame_bits(tx->format) * bit_ps;
+	idle_due[uart] = tx_handler[uart] != NULL;
 	/* A byte that starts now is reported at once; later ones by the timer. */
 	if (start == now)
 		lohuwika_emu_core_timer();
 	else
 		rearm();
+}
+
+unsigned lohuwika_emu_uart_tx_waiting(const struct lohuwika_emu_model *model, unsigned uart)
+{
+	(void)model;
+	if (!active || uart >= UARTS)
+		return 0;
+	uint64_t now = now_ps();
+	unsigned waiting = (unsigned)tx_count[uart];
+	for (size_t i = 0; i < tx_count[uart] && tx_queue[uart][i].start <= now; i++)
+		waiting--;
+	return waiting;
+}
+
+int lohuwika_emu_uart_tx_busy(const struct lohuwika_emu_model *model, unsigned uart)
+{
+	(void)model;
+	return active && uart < UARTS && busy_until[uart] > now_ps();
+}
+
+void lohuwika_emu_uart_tx_handler(const struct lohuwika_emu_model *model, unsigned uart,
+				lohuwika_emu_tx_fn handler, void *opaque)
+{
+	(void)model;
+	if (uart < UARTS) {
+		tx_handler[uart] = handler;
+		tx_opaque[uart] = opaque;
+	}
 }
 
 void lohuwika_emu_uart_rx_handler(const struct lohuwika_emu_model *model, unsigned uart,

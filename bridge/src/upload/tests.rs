@@ -34,6 +34,10 @@ struct Faults {
     silent: Option<u8>,
     /// The flash keeps a wrong byte.
     corrupt: bool,
+    /// Until the first SYNC the ROM listens to UART0 and UART1 in turn, 2 ms
+    /// each (ESP32-S3 ROM, emu#052): offset of this cycle. A SYNC that starts
+    /// while it listens to UART1 is lost.
+    listen_offset: Option<u64>,
 }
 
 struct Chip {
@@ -138,6 +142,12 @@ impl Chip {
     fn receive(&mut self, time: u64, baud: u64, data: &[u8]) {
         if self.boot != Some(Boot::Download) || baud != self.baud {
             return;
+        }
+        if let Some(offset) = self.faults.listen_offset {
+            if (time + offset) % (4 * MS) >= 2 * MS {
+                return;
+            }
+            self.faults.listen_offset = None;
         }
         let frame = 10 * 1_000_000_000_000 / baud;
         for (i, byte) in data.iter().enumerate() {
@@ -606,4 +616,21 @@ fn rollback_without_baud_change_keeps_115200() {
     assert_eq!(&flash[..data.len()], &data[..]);
     assert!(rolled_back.len() > 2 * BLOCK);
     assert!(rolled_back.iter().all(|baud| *baud == ROM_BAUD));
+}
+
+#[test]
+fn sync_gets_through_at_every_phase_of_the_rom_listening_cycle() {
+    // emu#052: attempts that repeat after a multiple of the ROM's 4 ms cycle
+    // would all be lost. The pause of esptool after a failed attempt (50 ms)
+    // moves every second attempt into the other half.
+    for step in 0..16 {
+        let faults = Faults {
+            listen_offset: Some(step * 250 * US),
+            ..Faults::default()
+        };
+        let data = image(1000);
+        let run = upload(&data, ROM_BAUD, Some(EN_RC_DELAY), faults);
+        assert_eq!(run.host.outcome(), &Outcome::Done, "offset {step} x 250 us");
+        assert_eq!(&run.chip.flash[..data.len()], &data[..]);
+    }
 }

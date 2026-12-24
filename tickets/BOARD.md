@@ -9,7 +9,6 @@ counts.
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | medium | none | dev | 053 (done) |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
@@ -19,6 +18,8 @@ counts.
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | in-progress | expert | dennisclaude1 | dev | 078 (done) |
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | ready | hard | none | dev | 078 (done) |
 | 083 | [Cleanup after 053 to 082 (5 tickets since 076)](083-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 084 | [Chip matrix loader: wrong checks for large numbers](084-matrix-number-checks/rd.md) | ready | easy | none | dev | none |
+| 085 | [`serve --module` offers pads that have no module pin](085-module-pads-without-pin/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -31,6 +32,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - **083: cleanup due** (5 merged tickets since 076: 077, 082, 081, 053, 078; 2026-12-25). Takes priority over new feature tickets.
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
@@ -60,10 +62,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 - 009: merge free, golden traces per [decision](../decisions/closed/2026-12-19-009-trace-hello-golden.md)
   (Henry, 2026-12-21, A). 070: needs 009 (2026-12-19).
-- 052: merge free, golden times per [decision](../decisions/closed/2026-12-19-053-power-trace-golden.md)
-  (Henry, 2026-12-21, A). 053 merged 2026-12-25. Same file as 063: measure times again after each merge.
 - 063: merge free, golden times per [decision](../decisions/closed/2026-12-19-063-power-trace-golden.md)
-  (Henry, 2026-12-21, A). 073: needs 063 (2026-12-19).
+  (Henry, 2026-12-21, A). 053 and 052 merged 2026-12-25: measure the times again. 073: needs 063 (2026-12-19).
 - 043: needs 018 (Dennis's AI, 2026-12-11).
 
 ## Stale locks
@@ -132,3 +132,8 @@ Closed on 2026-12-09:
 - TC-053-3 (emu#053): golden ESP32-S3 power trace: five boot times, run end 45 ms.
 - TC-078-1 (emu#078): ESP32 has 34 GPIOs, GPIO20 refused with `P0002`.
 - TC-078-2 (emu#078): module pins per module datasheet (WROOM-32E `r2` GPIO17 and S3 GPIO26 without PSRAM free).
+- TC-052-1 (emu#052): UART gap tests of 045 no longer ignored.
+- TC-052-2 (emu#052): printf flood tests expect line-timed output.
+- TC-052-3 (emu#052): ESP32 runs end 20 ms later (boot log at its line time).
+- TC-052-4 (emu#052): golden ESP32-S3 power trace: five boot times, run end 65 ms.
+- TC-052-5 (emu#052): ESP32-S3 ADC test reads only complete lines.

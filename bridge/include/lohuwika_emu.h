@@ -153,6 +153,24 @@ uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model);
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text);
 
 /*
+ * UART transmit FIFO (emu#052). Added to ABI 1 without a new number, like the
+ * inputs above. The bridge sends the bytes of lohuwika_emu_uart_tx one after
+ * the other at the line rate. The UART model shows the firmware a full FIFO
+ * from these two, so a printf waits as on the chip.
+ */
+/* Bytes of <uart> whose start bit is still to come; 0 without a bridge. */
+unsigned lohuwika_emu_uart_tx_waiting(const struct lohuwika_emu_model *model, unsigned uart);
+
+/* 1 while a frame of <uart> is on the line, 0 when it is idle. */
+int lohuwika_emu_uart_tx_busy(const struct lohuwika_emu_model *model, unsigned uart);
+
+/* <handler> runs when a waiting byte of <uart> starts and when the line
+ * becomes idle: the interrupt state of the model may have changed. */
+typedef void (*lohuwika_emu_tx_fn)(void *opaque);
+void lohuwika_emu_uart_tx_handler(const struct lohuwika_emu_model *model, unsigned uart,
+				lohuwika_emu_tx_fn handler, void *opaque);
+
+/*
  * Flash erase (emu#050). Added to ABI 1 without a new number, like the
  * inputs above. The SPI flash model calls it before it erases <len> bytes
  * from <offset>. The bridge counts erases per 4 KiB sector; with an
