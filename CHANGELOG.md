@@ -156,6 +156,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (`[[radio.board]]`, also for Wi-Fi and Bluetooth LE); `esp_wifi_set_channel`,
   `esp_wifi_get_channel`; examples `examples/espnow-pair/`; `EMU073`, `EMU074`.
   An idle station now listens on one channel (1), no longer on all. (Y)
+- Target `esp32s3`: the cycle counter (CCOUNT) runs at the CPU clock the
+  firmware selects (240 MHz) instead of 40 MHz. Waits counted in cycles have
+  their real length; the firmware starts after about 32 ms instead of 41 ms.
+  Run `sh scripts/build-qemu.sh` again (patch `0018`, emu#053). (Y)
 
 ### Changed
 
