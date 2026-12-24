@@ -198,6 +198,25 @@ impl LineChild {
         self.queue.push_front(Stop::Power(event));
     }
 
+    /// Puts `stop`, the last result of [`Self::advance`], back: the next call
+    /// returns it again. `Reached` is not kept.
+    pub fn put_back(&mut self, stop: Stop) {
+        if !matches!(stop, Stop::Reached(_)) {
+            self.queue.push_front(stop);
+        }
+    }
+
+    /// Adds `event` of the bridge itself to the outputs not returned yet, in
+    /// time order, after those of the same time (emu#064).
+    pub fn insert_power(&mut self, event: PowerEvent) {
+        let at = self
+            .queue
+            .iter()
+            .position(|stop| stop_time(stop).is_some_and(|time| time > event.time))
+            .unwrap_or(self.queue.len());
+        self.queue.insert(at, Stop::Power(event));
+    }
+
     /// `time` in units of the pipe (rounded down).
     pub fn units(&self, time: SimTime) -> u64 {
         time.as_ps() / self.wire.unit_ps
@@ -409,13 +428,11 @@ impl LineChild {
     }
 
     fn next_stop(&mut self, until: SimTime) -> Stop {
-        let due = match self.queue.front() {
-            Some(Stop::Event(event)) => event.time <= until,
-            Some(Stop::Uart(uart)) => uart.time <= until,
-            Some(Stop::Pwm(pwm)) => pwm.time <= until,
-            Some(Stop::Power(power)) => power.time <= until,
-            _ => false,
-        };
+        let due = self
+            .queue
+            .front()
+            .and_then(stop_time)
+            .is_some_and(|time| time <= until);
         match self.queue.pop_front() {
             Some(stop) if due => stop,
             Some(stop) => {
@@ -494,6 +511,17 @@ fn adc_channel_of(text: &str) -> u32 {
         .and_then(|rest| rest.split(' ').next())
         .and_then(|n| n.parse().ok())
         .unwrap_or(u32::MAX)
+}
+
+/// Time of an output; `None` for `Reached` and `Sample`.
+fn stop_time(stop: &Stop) -> Option<SimTime> {
+    match stop {
+        Stop::Event(event) => Some(event.time),
+        Stop::Uart(uart) => Some(uart.time),
+        Stop::Pwm(pwm) => Some(pwm.time),
+        Stop::Power(power) => Some(power.time),
+        _ => None,
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -638,6 +666,36 @@ mod tests {
                 Stop::Reached(SimTime::from_ps(10)),
             ]
         );
+    }
+
+    #[test]
+    fn inserted_power_changes_keep_the_time_order() {
+        // emu#064: a change of the bridge itself at 5 goes between the
+        // outputs of the program, at 7 after the one of the same time.
+        let mut child = start(
+            "echo ready; read cmd; echo 'power 4 cpu idle 0'; echo 'power 7 cpu active 8'; \
+             echo 'stopped 7 event'; read cmd",
+        )
+        .unwrap();
+        let first = child.advance(SimTime::from_ps(10)).unwrap();
+        child.put_back(first);
+        for (time, state) in [(5, "rx"), (7, "tx")] {
+            child.insert_power(PowerEvent {
+                domain: "radio".to_string(),
+                ..PowerEvent::cpu(SimTime::from_ps(time), state, None)
+            });
+        }
+        // Negative: `Reached` is no output, the order stays.
+        child.put_back(Stop::Reached(SimTime::from_ps(1)));
+        let mut got = Vec::new();
+        for _ in 0..4 {
+            match child.advance(SimTime::from_ps(7)).unwrap() {
+                Stop::Power(power) => got.push((power.time.as_ps(), power.state)),
+                other => panic!("{other:?}"),
+            }
+        }
+        let want = [(4, "idle"), (5, "rx"), (7, "active"), (7, "tx")];
+        assert_eq!(got, want.map(|(time, state)| (time, state.to_string())));
     }
 
     #[test]

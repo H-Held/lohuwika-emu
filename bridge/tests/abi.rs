@@ -380,3 +380,123 @@ fn bad_endurance_line_is_emu015() {
         assert_eq!(code, Some(1), "{line}");
     }
 }
+
+#[test]
+fn bytes_that_wait_at_a_reset_still_go_out() {
+    // emu#054: three bytes, the guest resets at 1000 ps. B and C leave at
+    // their times, over a horizon; the input at 1500 ps reaches nobody.
+    let host = host_with(1, "reset", &["FIXTURE_RESET=3", "FIXTURE_INPUT"]);
+    let (lines, code) = run(
+        &host,
+        "run 2500\ninput 1500 EN 0\nrun 2500\nrun 2500\nrun 5000\nrun 5000\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "in 0 START 1",
+            "uart 1000 0 100 8N1 65",
+            "stopped 1000 event",
+            "uart 2000 0 100 8N1 66",
+            "stopped 2000 event",
+            "stopped 2500 horizon",
+            "uart 3000 0 100 8N1 67",
+            "stopped 3000 event",
+            "reset",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn reset_without_waiting_bytes_ends_at_once() {
+    // Negative (emu#054): no line, no stop, no wait for another run.
+    let host = host_with(1, "reset-none", &["FIXTURE_RESET=0"]);
+    let (lines, code) = run(&host, "run 2500\n");
+    assert_eq!(lines, ["ready", "reset"]);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn quit_while_bytes_wait_at_a_reset_ends_the_emulator() {
+    // Negative (emu#054): a session that ends meanwhile does not hang.
+    let host = host_with(1, "reset-quit", &["FIXTURE_RESET=3"]);
+    let (lines, code) = run(&host, "run 2500\nrun 1500\nquit\n");
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "uart 1000 0 100 8N1 65",
+            "stopped 1000 event",
+            "stopped 1500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn sample_waits_for_the_value_of_the_engine() {
+    // emu#047: no time passes, the same run goes on after `value`.
+    let host = host_with(1, "adc", &["FIXTURE_ADC"]);
+    let (lines, code) = run(
+        &host,
+        "adc 4 36\nrun 2500\nvalue 1650000\nvalue -300000\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "sample 1000 4",
+            "adc 1000 1650000",
+            "sample 2000 4",
+            "adc 2000 -300000",
+            "stopped 2500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn model_sees_which_pins_are_adc_pins() {
+    // emu#075. Negative: without an `adc` line, or an empty one, no pin.
+    for (map, pins) in [("adc 4 36\n", "1000000010"), ("adc\n", "0"), ("", "0")] {
+        // One build per run: `run` removes it.
+        let host = host_with(1, "adcpins", &["FIXTURE_ADC_PINS"]);
+        let (lines, code) = run(&host, &format!("{map}run 1500\nquit\n"));
+        let want = format!("pins 1000 {pins}");
+        assert_eq!(lines, ["ready", want.as_str(), "stopped 1500 horizon"]);
+        assert_eq!(code, Some(0));
+    }
+}
+
+#[test]
+fn sample_without_node_or_value_is_an_error() {
+    // Negative: no `adc` line, GPIO4 not in it, another line than `value`.
+    let host = || host_with(1, "adcbad", &["FIXTURE_ADC"]);
+    for map in ["", "adc\n", "adc 5 36\n"] {
+        let (lines, code) = run(&host(), &format!("{map}run 2500\nvalue 1\n"));
+        assert_eq!(
+            lines,
+            [
+                "ready",
+                "log EMU012 ADC2 channel 0 is GPIO4, not mapped with mode 'adc'",
+                "error EMU012 ADC channel 0 has no mapped node",
+            ],
+            "{map:?}"
+        );
+        assert_eq!(code, Some(1));
+    }
+    for answer in ["value", "value 1x", "run 3000"] {
+        let (lines, code) = run(&host(), &format!("adc 4\nrun 2500\n{answer}\n"));
+        assert_eq!(
+            lines[2],
+            format!("error EMU015 expected 'value', got '{answer}'")
+        );
+        assert_eq!(code, Some(1));
+    }
+    for line in ["adc 64", "adc x", "adc4"] {
+        let (lines, code) = run(&host(), &format!("{line}\nrun 2500\n"));
+        assert_eq!(lines[1], format!("error EMU015 unknown command '{line}'"));
+        assert_eq!(code, Some(1));
+    }
+}

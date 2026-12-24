@@ -84,6 +84,9 @@ static int started;
 /* `power 1` from lohuwika-emu: power states are reported (emu#028). */
 static int power_on;
 
+/* GPIOs the engine mapped as `adc` (emu#047). */
+static uint64_t adc_mapped;
+
 struct wifi_msg {
 	uint64_t time;
 	size_t len;
@@ -130,6 +133,16 @@ static void fail(const char *format, ...)
 	va_end(ap);
 	say("error %s", text);
 	host.quit(host.ctx, 1);
+}
+
+/* emu#054: time reached while the waiting bytes go out after a reset; the
+ * clock of the host stands still then. */
+static uint64_t reset_ps;
+
+static uint64_t now_ps(void)
+{
+	uint64_t now = host.now_ps(host.ctx);
+	return now > reset_ps ? now : reset_ps;
 }
 
 static uint64_t next_wakeup(void)
@@ -222,6 +235,24 @@ static int parse_pin(const char *text, unsigned *pin)
 	return 0;
 }
 
+/* " <gpio> <gpio>..." of `adc`; 0 on success. */
+static int set_adc(const char *text)
+{
+	uint64_t pins = 0;
+	while (*text) {
+		char *end;
+		if (*text != ' ' || !isdigit((unsigned char)text[1]))
+			return -1;
+		unsigned long pin = strtoul(text + 1, &end, 10);
+		if (pin >= 64)
+			return -1;
+		pins |= 1ull << pin;
+		text = end;
+	}
+	adc_mapped = pins;
+	return 0;
+}
+
 /* Reads commands until a run with a horizon after now. */
 static void wait_for_run(void)
 {
@@ -233,7 +264,7 @@ static void wait_for_run(void)
 		unsigned uart, byte, pin, level;
 		char name[16];
 		if (sscanf(line, "run %" SCNu64, &ps) == 1) {
-			uint64_t now = host.now_ps(host.ctx);
+			uint64_t now = now_ps();
 			if (ps <= now) {
 				say("stopped %" PRIu64 " horizon", now);
 				continue;
@@ -259,6 +290,8 @@ static void wait_for_run(void)
 		} else if (!strncmp(line, "wifi ", 5) && sscanf(line, "wifi %" SCNu64, &ps) == 1 &&
 			   strchr(line + 5, ' ') && add_wifi(ps, strchr(line + 5, ' ') + 1) == 0) {
 			/* added */
+		} else if (!strncmp(line, "adc", 3) && set_adc(line + 3) == 0) {
+			/* set */
 		} else if (sscanf(line, "power %u", &level) == 1 && level < 2) {
 			power_on = (int)level;
 		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
@@ -309,6 +342,33 @@ static void stop_event(uint64_t time)
 	wait_for_run();
 }
 
+/* Reports the first waiting byte of <uart> and stops there. */
+static void send_first(unsigned uart)
+{
+	struct tx tx = tx_queue[uart][0];
+	memmove(&tx_queue[uart][0], &tx_queue[uart][1],
+		--tx_count[uart] * sizeof tx_queue[uart][0]);
+	if (!routed[uart]) {
+		say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, uart, tx.bit_ps,
+		    tx.format, tx.byte);
+	} else if (route_tx[uart]) {
+		/* emu#040: the pins of the route at the start bit. */
+		char pins[200] = "";
+		size_t used = 0;
+		for (unsigned pin = 0; pin < 64; pin++) {
+			if ((route_tx[uart] >> pin) & 1)
+				used += (size_t)snprintf(pins + used, sizeof pins - used,
+							 used ? ",%u" : "%u", pin);
+		}
+		say("uart %" PRIu64 " %u %" PRIu64 " %s %u %s", tx.start, uart, tx.bit_ps,
+		    tx.format, tx.byte, pins);
+	} else {
+		/* Routed to no pin: the byte leaves the chip nowhere. */
+		return;
+	}
+	stop_event(tx.start);
+}
+
 void lohuwika_emu_core_init(const struct lohuwika_emu_host *h)
 {
 	host = *h;
@@ -334,28 +394,7 @@ void lohuwika_emu_core_timer(void)
 				first = uart;
 		}
 		if (first < UARTS) {
-			struct tx tx = tx_queue[first][0];
-			memmove(&tx_queue[first][0], &tx_queue[first][1],
-				--tx_count[first] * sizeof tx_queue[first][0]);
-			if (!routed[first]) {
-				say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, first, tx.bit_ps,
-				    tx.format, tx.byte);
-			} else if (route_tx[first]) {
-				/* emu#040: the pins of the route at the start bit. */
-				char pins[200] = "";
-				size_t used = 0;
-				for (unsigned pin = 0; pin < 64; pin++) {
-					if ((route_tx[first] >> pin) & 1)
-						used += (size_t)snprintf(pins + used, sizeof pins - used,
-									 used ? ",%u" : "%u", pin);
-				}
-				say("uart %" PRIu64 " %u %" PRIu64 " %s %u %s", tx.start, first, tx.bit_ps,
-				    tx.format, tx.byte, pins);
-			} else {
-				/* Routed to no pin: the byte leaves the chip nowhere. */
-				continue;
-			}
-			stop_event(tx.start);
+			send_first(first);
 			continue;
 		}
 		/* Pin inputs before UART bytes of the same time. */
@@ -401,6 +440,33 @@ void lohuwika_emu_core_timer(void)
 		break;
 	}
 	rearm();
+}
+
+void lohuwika_emu_core_reset(void)
+{
+	if (!active)
+		return;
+	for (;;) {
+		unsigned first = UARTS;
+		for (unsigned uart = 0; uart < UARTS; uart++) {
+			if (tx_count[uart] && (first == UARTS ||
+					       tx_queue[uart][0].start < tx_queue[first][0].start))
+				first = uart;
+		}
+		if (first == UARTS)
+			return;
+		uint64_t start = tx_queue[first][0].start;
+		if (start > horizon) {
+			reset_ps = horizon;
+			say("stopped %" PRIu64 " horizon", horizon);
+			horizon = LOHUWIKA_EMU_NEVER;
+			wait_for_run();
+			continue;
+		}
+		if (start > reset_ps)
+			reset_ps = start;
+		send_first(first);
+	}
 }
 
 /* ------------------------------------------------------------ lohuwika_emu.h */
@@ -569,6 +635,33 @@ void lohuwika_emu_flash_erase(const struct lohuwika_emu_model *model, uint64_t o
 		    " exceeds the endurance of %" PRIu32 " cycles",
 		    erases[sector], sector * SECTOR_SIZE, endurance);
 	}
+}
+
+int lohuwika_emu_sample(const struct lohuwika_emu_model *model, unsigned pin, unsigned unit,
+		      unsigned channel, int64_t *microvolts)
+{
+	(void)model;
+	if (!active)
+		return -1;
+	if (pin >= 64 || !((adc_mapped >> pin) & 1)) {
+		say("log EMU012 ADC%u channel %u is GPIO%u, not mapped with mode 'adc'", unit, channel,
+		    pin);
+		fail("EMU012 ADC channel %u has no mapped node", channel);
+	}
+	say("sample %" PRIu64 " %u", host.now_ps(host.ctx), pin);
+	char line[64];
+	if (host.read_line(host.ctx, line, sizeof line) != 0 || !strcmp(line, "quit"))
+		host.quit(host.ctx, 0);
+	char rest;
+	if (sscanf(line, "value %" SCNd64 "%c", microvolts, &rest) != 1)
+		fail("EMU015 expected 'value', got '%.40s'", line);
+	return 0;
+}
+
+uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model)
+{
+	(void)model;
+	return adc_mapped;
 }
 
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text)

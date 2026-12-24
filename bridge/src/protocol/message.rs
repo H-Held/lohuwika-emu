@@ -1022,17 +1022,17 @@ impl Pinmap {
     /// Value checks of section 9.2 in the draft's order: target (`P0012`),
     /// pin names (`P0002`), then counts, modes and thresholds (`P0010`).
     pub fn check<'t>(&self, targets: &'t [TargetInfo]) -> Result<&'t TargetInfo, ProtocolError> {
-        self.check_with(targets, &|_| None)
+        self.check_with(targets, &|_, _| None)
     }
 
-    /// [`Pinmap::check`]; `output_refused(pin)`: the reason why `pin`
-    /// cannot be `out` (input-only pin, emu#021), reported as
-    /// `invalid value for 'pin' in 'pinmap': <reason>` where the mode is
-    /// checked.
+    /// [`Pinmap::check`]; `refused(pin, mode)`: the reason why `pin`
+    /// cannot have `mode` (input-only pin, emu#021; pin used by the module,
+    /// emu#049), reported as `invalid value for 'pin' in 'pinmap': <reason>`
+    /// where the mode is checked.
     pub fn check_with<'t>(
         &self,
         targets: &'t [TargetInfo],
-        output_refused: &dyn Fn(&str) -> Option<String>,
+        refused: &dyn Fn(&str, Mode) -> Option<String>,
     ) -> Result<&'t TargetInfo, ProtocolError> {
         let target = targets
             .iter()
@@ -1073,9 +1073,7 @@ impl Pinmap {
                     "must be 'out', 'in' or 'adc'".to_string(),
                 ));
             };
-            if mode == Mode::Out
-                && let Some(reason) = output_refused(&mapping.pin)
-            {
+            if let Some(reason) = refused(&mapping.pin, mode) {
                 return Err(invalid("pin".to_string(), reason));
             }
             let offered = target

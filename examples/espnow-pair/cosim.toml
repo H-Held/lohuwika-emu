@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# ESP-NOW example (emu#026): the endpoint sends, a second board 10 m away
+# receives. Its output: receiver.log next to this file.
+#   lohuwika-emu serve --target esp32s3 \
+#       --firmware downloads/examples/esp32s3/espnow_sender.bin \
+#       --radio examples/espnow-pair/cosim.toml
+
+[radio]
+seed = 1
+
+[[radio.node]]
+id = "sender"
+position = [0.0, 0.0, 1.0]
+
+[[radio.board]]
+id = "receiver"
+position = [10.0, 0.0, 1.0]
+firmware = "../../downloads/examples/esp32s3/espnow_receiver.bin"
+log = "receiver.log"

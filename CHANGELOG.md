@@ -119,6 +119,43 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `--trace-max-msg-bytes`), `lohuwika-emu replay` and `lohuwika-emu trace
   stats`; library module `trace`; `EMU030` to `EMU032`, `EMU034`; format in
   `docs/trace.md`. (Y)
+- Target `esp32`: pin `EN` and strapping pins GPIO0, 2, 4, 5, 12, 15 latched
+  at its rising edge: ROM download mode, flash boot, `EMU050` for GPIO12 high
+  (1.8 V flash supply). The ROM log says `boot:0x13` instead of `boot:0x12`.
+  Run `sh scripts/build-qemu.sh` again (patch `0015`, emu#048). (Y)
+- Targets `esp32`, `esp32s3`: a flash erase takes the typical time of the
+  chip (4 KiB 45 ms, 32 KiB 120 ms, 64 KiB 150 ms) instead of about 0.1 ms.
+  NVS, OTA and `upload` take longer in simulated time. Run
+  `sh scripts/build-qemu.sh` again (patch `0016`, emu#051). (Y)
+- Targets `esp32`, `esp32s3`: when the firmware resets the chip (panic with
+  reboot, `esp_restart`, watchdog), UART text that still waits for the line is
+  sent before the session ends with `EMU010`. Run
+  `sh scripts/build-qemu.sh` again (patch `0017`, emu#054). (Y)
+- Targets `esp32`, `esp32s3` with `--radio`: `power` messages of `domain`
+  `radio` (`off`, `rx`, `tx` per frame) when the engine agreed `power`
+  ([docs/power.md](docs/power.md), emu#064). (Y)
+- Targets `esp32` and `esp32s3`: one-shot ADC (emu#047). The pins of ADC1 and
+  ADC2 offer mode `adc`, the endpoint offers `sample`; firmware reads the node
+  voltage of the engine. Needs a new QEMU build (`scripts/build-qemu.sh`).
+  Firmware that converts a pin without a mapped node ends with `EMU012`
+  (before: it hung). See `docs/adc.md`. (Y)
+- Targets `esp32` and `esp32s3`: ADC with DMA (`adc_continuous`); `esp32s3`:
+  calibration values in the eFuses when a pin is mapped as `adc`; `esp32`: ADC2
+  returns `ESP_ERR_TIMEOUT` while Wi-Fi runs (emu#075). Needs a new QEMU build
+  (`scripts/build-qemu.sh`). See `docs/adc.md`. (Y)
+- Bluetooth LE on `esp32` and `esp32s3` (emu#027): simulated controller (HCI,
+  link layer: advertising, scan, connection, retransmission, supervision
+  timeout) on the radio medium for the unchanged NimBLE host of ESP-IDF;
+  transport component `examples/components/lohuwika_ble/` over a second mailbox
+  of `lohuwika-wifi`; simulated phones `[[radio.ble_central]]` with script and
+  log; example `examples/esp32s3-ble-sensor/`; `docs/ble.md`; `EMU080` to
+  `EMU084`. Needs a new QEMU build (`sh scripts/build-qemu.sh`). (Y)
+- ESP-NOW on `esp32` and `esp32s3` (emu#026): `esp_now_*` API of ESP-IDF
+  (version 1, 250 bytes) in the `esp_wifi` shim, acknowledge and repeats on the
+  radio medium; further boards with their own firmware in one `serve`
+  (`[[radio.board]]`, also for Wi-Fi and Bluetooth LE); `esp_wifi_set_channel`,
+  `esp_wifi_get_channel`; examples `examples/espnow-pair/`; `EMU073`, `EMU074`.
+  An idle station now listens on one channel (1), no longer on all. (Y)
 - Target `atmega328p`: capability `pwm`, one message per change of a timer PWM
   instead of every edge; option `serve --pwm-notice-edges`, notice `EMU035`
   for long runs without `pwm`. Run `sh scripts/fetch-avr.sh` again: the new
@@ -140,9 +177,19 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   the engine as `bye` `P0014` `endpoint error: <EMU code>: <message>` before
   the connection closes (before: closed without a reason). Stderr and exit
   code unchanged. (Y)
+- `serve --module` (esp32, esp32s3): pins the module uses for flash and PSRAM
+  offer no mode; mapping one is `P0010` with the module name (emu#049). (Y)
 
 ### Fixed
 
+- Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
+  example build prints the end of its log (emu#082). (Z)
+- Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
+  frame turns the radio off at once; before, the `radio` state stayed `tx` to
+  the end of the frame (emu#077). (Z)
+- Targets `esp32`, `esp32s3` with `--radio`: `EN` low turns the simulated
+  Wi-Fi off; before, the station stayed connected and an access point went on
+  with its beacons (emu#072). (Z)
 - `serve --target esp32s3` and `esp32`: an ELF file and a file that cannot be
   read have their own `EMU018` text (before: "not a valid flash image");
   `examples/README.md` names the file that starts (emu#062). (Z)

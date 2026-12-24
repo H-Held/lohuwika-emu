@@ -32,6 +32,11 @@ lohuwika-emu serve --target esp32s3 --firmware downloads/examples/esp32s3/mem.bi
 - ESP32 with 8 MiB PSRAM (`esp32-wrover-e-*r8`): QEMU's ESP32 machine has
   at most 4 MiB. The ESP32 maps 4 MiB; the upper 4 MiB (himem bank
   switching) is not modelled, the firmware sees 4 MiB.
+- Pins the module uses itself (ESP32 GPIO6 to GPIO11, with PSRAM also GPIO16
+  and GPIO17; ESP32-S3 GPIO26 to GPIO32, with octal PSRAM also GPIO33 to
+  GPIO37): listed in `hello` without a mode. In `pinmap`: `P0010`
+  `invalid value for 'pin' in 'pinmap': GPIO6 is used by the flash of module '<name>'`
+  (or `by the PSRAM`).
 - Module for another chip or target:
   `error EMU042: module '<name>' is for <chip>, not for target '<target>'`.
 - Without `--module`: as before (flash = image size, no PSRAM).

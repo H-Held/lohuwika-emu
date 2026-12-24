@@ -358,9 +358,14 @@ impl Endpoint {
             Message::Hello(hello) => self.hello(&hello),
             Message::Pinmap(pinmap) => {
                 let adapter = &self.adapter;
-                let target = pinmap.check_with(std::slice::from_ref(&self.target), &|pin| {
-                    adapter.output_refused(pin)
-                })?;
+                let target =
+                    pinmap.check_with(std::slice::from_ref(&self.target), &|pin, mode| {
+                        adapter.pin_refused(pin).or_else(|| {
+                            (mode == Mode::Out)
+                                .then(|| adapter.output_refused(pin))
+                                .flatten()
+                        })
+                    })?;
                 let mapped = pinmap
                     .pins
                     .iter()

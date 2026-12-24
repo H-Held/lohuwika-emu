@@ -36,6 +36,15 @@ missing GPIO24, GPIO28 to GPIO31, then GPIO4 toggles) for the ESP32
 `esp32/sdkconfig.defaults`. Built by `scripts/build-examples-esp32.sh`
 (with `esp32s3/`) into `downloads/examples/esp32/`.
 
+`esp32-adc/` (emu#047): one-shot ADC, one source for both chips, built as
+`adc.bin`. Every 50 ms one conversion per attenuation on one pin of ADC1 and
+ADC2; UART0 lines `<unit> <attenuation> <code> <mV>`. See
+[docs/adc.md](../docs/adc.md).
+
+`esp32-adc-dma/` (emu#075): `adc_continuous`, 20 kHz over two pins of ADC1,
+both chips, built as `adc_dma.bin`. `esp32-adc-wifi/` (emu#075): ADC1 and ADC2
+before, during and after Wi-Fi, ESP32 only, built as `adc_wifi.bin`.
+
 `esp32s3-wifi-http/` (emu#025): ESP-IDF project that joins the simulated
 access point of its `cosim.toml` (WPA2-PSK), gets an address by DHCP,
 fetches `http://192.168.4.1:18080/hello` (port 18080 of the host through
@@ -43,6 +52,19 @@ the access point's NAT) and prints the body on UART0. Plain `esp_wifi`
 code; the build replaces ESP-IDF's `esp_wifi` with the shim
 `components/esp_wifi/`. Built for both chips as `wifi_http.bin` by
 `scripts/build-examples-esp32.sh`. See [docs/wifi.md](../docs/wifi.md).
+
+`esp32s3-ble-sensor/` (emu#027): Bluetooth LE sensor with NimBLE. Advertises as
+`sensor`; the phone of its `cosim.toml` runs `phone.jsonl`: connects, reads,
+writes, gets 10 notifications. NimBLE of ESP-IDF unchanged, HCI transport
+`components/lohuwika_ble/`. Built for both chips as `ble_sensor.bin` by
+`scripts/build-examples-esp32.sh`. See [docs/ble.md](../docs/ble.md).
+
+`espnow-pair/` (emu#026): ESP-NOW. `sender/` sends a counter every 100 ms (GPIO4
+low at the start: to everyone), `receiver/` prints it. `keys/`, one firmware for
+both boards: keys, channel 6, errors of the peer list (S3 only). Both boards run in one
+`serve` with `cosim.toml`. Built for both chips as `espnow_sender.bin` and
+`espnow_receiver.bin` by `scripts/build-examples-esp32.sh`. See
+[docs/wifi.md](../docs/wifi.md#esp-now).
 
 `esp32s3-upload/` (emu#023): auto-reset circuit of an ESP32-S3 board
 (USB-UART DTR/RTS, two NPN, EN with and without RC delay) as LoHuWiKa

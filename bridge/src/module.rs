@@ -58,6 +58,17 @@ impl Module {
         }
     }
 
+    /// What the module uses `gpio` for, `flash` or `PSRAM`: the board cannot
+    /// use that pin (emu#049). `None`: free.
+    pub fn reserved(&self, gpio: u32) -> Option<&'static str> {
+        match (self.chip, gpio) {
+            ("esp32", 6..=11) | ("esp32s3", 26..=32) => Some("flash"),
+            ("esp32", 16 | 17) if self.psram_mode != PsramMode::None => Some("PSRAM"),
+            ("esp32s3", 33..=37) if self.psram_mode == PsramMode::Octal => Some("PSRAM"),
+            _ => None,
+        }
+    }
+
     /// One JSON object (`modules --json`).
     pub fn json(&self) -> String {
         format!(

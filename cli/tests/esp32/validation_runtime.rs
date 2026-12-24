@@ -116,7 +116,10 @@ mod run {
             };
             let mut client = Client::connect(&spec, Encoding::Json);
             client.hello_with(&["uart"]);
-            client.pinmap_modes(chip.target, &[(chip.tx, "out"), (chip.rx, "in")]);
+            client.pinmap_modes(
+                chip.target,
+                &[(chip.tx, "out"), (chip.rx, "in"), ("EN", "in")],
+            );
             Self {
                 chip,
                 child,
@@ -185,6 +188,21 @@ mod run {
                 self.step((self.t_acc + CHUNK).min(limit));
             }
             done(&self.text())
+        }
+
+        /// Runs `duration` ps more.
+        pub fn run_for(&mut self, duration: u64) {
+            let end = self.t_acc + duration;
+            self.until(end, |_| false);
+        }
+
+        /// Input level from `t_acc` on.
+        pub fn input(&mut self, pin: &str, level: u8) {
+            self.client.send(&Message::Edge {
+                t: self.t_acc,
+                pin: pin.to_string(),
+                level,
+            });
         }
 
         /// `line` + '\n' on UART0 RX from 100 us after `t_acc`, back to
@@ -704,17 +722,60 @@ mod speed_medium {
     // ------------------------------------------- 3. NVS ("EEPROM") wear
 
     #[test]
-    #[ignore = "gap emu#051: flash erase is instant; a real 4 KiB sector erase takes about 45 ms (typ.)"]
     fn gap_sector_erase_takes_real_time() {
         // Real chip: 4 KiB sector erase typ. 45 ms, max 300 to 400 ms (SPI
         // NOR flash datasheets). Lower bound 20 ms (assumption: no module
-        // flash erases faster).
+        // flash erases faster). Was gap G2, fixed by emu#051 (TC-051-1): the
+        // emulator takes the typical time.
         for chip in CHIPS {
             let mut run = Run::boot(chip, firmware(chip), &[]);
             assert!(run.command("wear 20", 60_000 * MS), "{:?}", run.end);
             let avg = run.val("wear_erase_us_avg");
+            let fails = run.val("wear_fails");
             run.finish();
+            println!("{}: erase {avg} us", chip.target);
             assert!(avg >= 20_000, "{}: erase {avg} us", chip.target);
+            assert!(
+                (45_000..=47_000).contains(&avg),
+                "{}: erase {avg} us",
+                chip.target
+            );
+            assert_eq!(fails, 0, "{}", chip.target);
+        }
+    }
+
+    #[test]
+    fn en_reset_during_an_erase_boots_again() {
+        // Negative (emu#051): power off ends the erase. The flash is not
+        // busy at the next start: the ROM loads the firmware, erases work.
+        // Limit: ROM and bootloader read through the cache model, which does
+        // not know the busy time; a busy time kept over the reset is not seen.
+        for chip in CHIPS {
+            let mut run = Run::boot(chip, firmware(chip), &["--flash-endurance", "1"]);
+            run.send("wear 1000");
+            run.run_for(60 * MS);
+            run.input("EN", 0);
+            run.run_for(MS);
+            run.input("EN", 1);
+            let limit = run.t_acc + BOOT;
+            assert!(
+                run.until(limit, |text| text.matches("VAL ready 1").count() == 2),
+                "{}: {:?}\n{}",
+                chip.target,
+                run.end,
+                run.text()
+            );
+            assert!(!run.text().contains("VAL wear_"), "{}", run.text());
+            assert!(run.command("wear 2", 1_000 * MS), "{}", run.text());
+            assert_eq!(run.val("wear_fails"), 0, "{}", chip.target);
+            let (code, _, stderr) = run.finish();
+            assert_eq!(code, Some(0), "{stderr}");
+            // The second erase (45 ms each) had started at EN low.
+            assert_eq!(stderr.lines().count(), 1, "{stderr}");
+            assert!(
+                stderr.starts_with("warning EMU045: erase 2 of flash sector 0x"),
+                "{stderr}"
+            );
         }
     }
 
@@ -770,6 +831,48 @@ mod speed_medium {
             assert!(!text.contains("VAL isr_printf_line"), "{text}");
             assert_eq!((end, code), (End::Alive, Some(0)), "{stderr}");
         }
+    }
+
+    #[test]
+    fn panic_text_arrives_before_the_reboot_ends_the_session() {
+        // emu#054 (was gap G6): default panic setting of ESP-IDF (print,
+        // reboot). Real chip: the handler waits until the UART is empty,
+        // then resets. Emulator: the text goes out at its line time, then
+        // QEMU ends at the reset (EMU010). Before, the bytes that waited
+        // for the line were lost.
+        let chip = CHIPS
+            .into_iter()
+            .find(|chip| chip.target == "esp32s3")
+            .unwrap();
+        let mut run = Run::start(chip, "downloads/examples/esp32s3/panic.bin", &[]);
+        run.run_for(2_000 * MS);
+        let text = run.text();
+        let bytes = run.bytes.clone();
+        let end = std::mem::replace(&mut run.end, End::Alive);
+        let (code, _, stderr) = run.finish();
+        println!("{end:?} {code:?} {stderr:?}\n{text}");
+        assert_order(
+            chip.target,
+            &text,
+            &[
+                "abort() was called at PC 0x",
+                " on core 0",
+                "Backtrace: ",
+                "Rebooting...",
+            ],
+        );
+        assert!(text.ends_with("Rebooting...\r\n"), "{text:?}");
+        // One frame (10 bits at 115200 baud) apart at least.
+        for pair in bytes.windows(2) {
+            assert!(pair[1].0 - pair[0].0 >= 86 * US, "{pair:?}");
+        }
+        // Negative: the reset still ends the session, no second boot.
+        assert_eq!(text.matches(rom_banner(chip)).count(), 1, "{text}");
+        let reason = "EMU010: 'downloads/esp32/qemu/bin/qemu-system-xtensa' exited with code 0 \
+                      during the run";
+        assert_eq!(end, endpoint_error(reason));
+        assert_eq!(code, Some(1));
+        assert!(stderr.ends_with(&format!("error {reason}\n")), "{stderr}");
     }
 
     #[test]

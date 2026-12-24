@@ -223,6 +223,7 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
         Some(path) => Some(crate::qemu::Wifi::load(
             path,
             options.radio_node.as_deref(),
+            chip,
         )?),
         None if options.radio_node.is_some() => {
             return Err(Error::Radio {

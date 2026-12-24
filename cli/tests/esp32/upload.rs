@@ -356,13 +356,13 @@ mod speed_medium_upload {
 
     use crate::client::{Client, Got, STEP};
     use crate::common::{finish, spawn_in};
-    use lohuwika_emu_bridge::protocol::{Encoding, Message, Uart};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
-    const MS: u64 = 1_000_000_000;
+    pub(super) const MS: u64 = 1_000_000_000;
     const US: u64 = 1_000_000;
     /// EN with 10 kOhm / 1 uF crosses V_IH (0.75 VDD) after 1.386 tau.
-    const EN_RC: u64 = 13_863 * US;
-    const FLASH_BOOT: &str = "boot:0x8 (SPI_FAST_FLASH_BOOT)";
+    pub(super) const EN_RC: u64 = 13_863 * US;
+    pub(super) const FLASH_BOOT: &str = "boot:0x8 (SPI_FAST_FLASH_BOOT)";
 
     fn line(stdout: &mut ChildStdout) -> String {
         // Byte by byte: a buffered reader would swallow the next lines.
@@ -376,12 +376,12 @@ mod speed_medium_upload {
 
     /// `serve` of `firmware` with the USB-UART bridge; the engine maps
     /// UART0 TX, DTR, RTS, EN, GPIO0.
-    fn serve(firmware: &str) -> (Child, Client, String) {
+    pub(super) fn serve(firmware: &str) -> (Child, Client, String) {
         serve_with(firmware, &[])
     }
 
     /// [`serve`] with the pins `extra` mapped as well.
-    fn serve_with(firmware: &str, extra: &[(&str, &str)]) -> (Child, Client, String) {
+    pub(super) fn serve_with(firmware: &str, extra: &[(&str, &str)]) -> (Child, Client, String) {
         let firmware = format!("downloads/examples/esp32s3/{firmware}.bin");
         let mut child = spawn_in(
             &super::speed_medium_root(),
@@ -420,7 +420,7 @@ mod speed_medium_upload {
     }
 
     /// `lohuwika-emu upload`; returns after its first line (request sent).
-    fn upload(image: &str, serial: &str, baud: &str) -> Child {
+    pub(super) fn upload(image: &str, serial: &str, baud: &str) -> Child {
         let mut child = spawn_in(
             &super::speed_medium_root(),
             &["upload", image, "--port", serial, "--baud", baud],
@@ -432,11 +432,11 @@ mod speed_medium_upload {
 
     /// Engine side of the board: DTR/RTS of the bridge drive EN and GPIO0
     /// through Q1/Q2; EN rises after `en_delay` (RC), falls at once.
-    struct Board {
-        client: Client,
+    pub(super) struct Board {
+        pub(super) client: Client,
         /// The `serve` process.
-        child: Option<Child>,
-        t_acc: u64,
+        pub(super) child: Option<Child>,
+        pub(super) t_acc: u64,
         en_delay: u64,
         dtr: u8,
         rts: u8,
@@ -450,7 +450,7 @@ mod speed_medium_upload {
     }
 
     impl Board {
-        fn new(client: Client, child: Child, en_delay: u64) -> Self {
+        pub(super) fn new(client: Client, child: Child, en_delay: u64) -> Self {
             Self {
                 client,
                 child: Some(child),
@@ -491,7 +491,7 @@ mod speed_medium_upload {
         }
 
         /// One `advance` (no 100 ms quiet check: thousands of them).
-        fn advance(&mut self, until: u64) {
+        pub(super) fn advance(&mut self, until: u64) {
             if !self.try_advance(until) {
                 let (code, _, stderr) = finish(self.child.take().unwrap());
                 let text = self.text(0, u64::MAX);
@@ -510,7 +510,7 @@ mod speed_medium_upload {
             }
         }
 
-        fn try_advance(&mut self, until: u64) -> bool {
+        pub(super) fn try_advance(&mut self, until: u64) -> bool {
             for (t, pin, level, sent) in &mut self.pending {
                 if *t <= until {
                     *sent = true;
@@ -553,7 +553,7 @@ mod speed_medium_upload {
         /// Runs until `uploader` exits (at most to `limit`), then `after`
         /// more. Returns the exit code, stdout, stderr of the uploader and
         /// the time it ended.
-        fn run(
+        pub(super) fn run(
             &mut self,
             uploader: Child,
             limit: u64,
@@ -573,7 +573,7 @@ mod speed_medium_upload {
             (finish(uploader), end)
         }
 
-        fn text(&self, from: u64, to: u64) -> String {
+        pub(super) fn text(&self, from: u64, to: u64) -> String {
             let bytes: Vec<u8> = self
                 .events
                 .iter()
@@ -586,7 +586,7 @@ mod speed_medium_upload {
             String::from_utf8_lossy(&bytes).into_owned()
         }
 
-        fn close(mut self) {
+        pub(super) fn close(mut self) {
             self.client.bye();
             let (code, _, stderr) = finish(self.child.take().unwrap());
             assert_eq!(code, Some(0), "{stderr}");
@@ -595,12 +595,12 @@ mod speed_medium_upload {
 
     /// `uart_echo` without the erased rest of the flash (as an app image
     /// of `idf.py` is shorter than the flash), in a temporary file.
-    fn short_image(name: &str) -> String {
+    pub(super) fn short_image(name: &str) -> String {
         short_image_of("uart_echo", name)
     }
 
     /// [`short_image`] of the example `firmware`.
-    fn short_image_of(firmware: &str, name: &str) -> String {
+    pub(super) fn short_image_of(firmware: &str, name: &str) -> String {
         let image = std::fs::read(
             super::speed_medium_root().join(format!("downloads/examples/esp32s3/{firmware}.bin")),
         )
@@ -613,6 +613,111 @@ mod speed_medium_upload {
         std::fs::write(&path, &image[..used.next_multiple_of(4096)]).unwrap();
         path.display().to_string()
     }
+
+    #[test]
+    fn without_en_capacitor_the_upload_names_the_failed_step() {
+        // R5 (negative): EN follows the transistors at once. DTR and RTS
+        // change one after the other, so EN rises while GPIO0 is still
+        // high: the ROM boots the flash and never answers SYNC.
+        let image = short_image("nocap");
+        let (child, client, serial) = serve("blink");
+        let uploader = upload(&image, &serial, "115200");
+        let mut board = Board::new(client, child, 0);
+        let ((code, stdout, stderr), _) = board.run(uploader, 5_000 * MS, MS);
+        assert_eq!(code, Some(1), "{stdout}");
+        assert_eq!(
+            stderr,
+            "error EMU051: no sync from ROM bootloader within 1000 ms\n"
+        );
+        assert!(
+            stdout.trim_end().ends_with(
+                "failed step 'reset into download mode': ROM reports boot:0x8 \
+                 (SPI_FAST_FLASH_BOOT), not download mode; GPIO0 must be low at the rising \
+                 edge of EN"
+            ),
+            "{stdout}"
+        );
+        board.close();
+        std::fs::remove_file(image).unwrap();
+    }
+
+    #[test]
+    fn image_larger_than_the_flash_is_emu052() {
+        let path = std::env::temp_dir().join(format!(
+            "lohuwika-emu-upload-{}-big.bin",
+            std::process::id()
+        ));
+        std::fs::write(&path, vec![0u8; (4 << 20) + 1]).unwrap();
+        let (child, client, serial) = serve("blink");
+        let uploader = upload(&path.display().to_string(), &serial, "115200");
+        let mut board = Board::new(client, child, EN_RC);
+        let ((code, _, stderr), end) = board.run(uploader, 100 * MS, MS);
+        assert_eq!(code, Some(1));
+        assert_eq!(
+            stderr,
+            "error EMU052: image 4194305 bytes larger than flash 4194304 bytes\n"
+        );
+        // Nothing happened on the board.
+        assert!(end <= 10 * MS, "{end}");
+        assert!(
+            !board
+                .events
+                .iter()
+                .any(|event| matches!(event, Message::Edge { .. }))
+        );
+        board.close();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// Upload of the first `len` bytes of an image, simulation ended at
+    /// `cut`; stderr of `lohuwika-emu upload`.
+    fn cut_upload(name: &str, len: usize, cut: u64) -> String {
+        let image = short_image(name);
+        let mut bytes = std::fs::read(&image).unwrap();
+        bytes.truncate(len);
+        std::fs::write(&image, bytes).unwrap();
+        let (child, client, serial) = serve("blink");
+        let mut uploader = upload(&image, &serial, "115200");
+        let mut board = Board::new(client, child, EN_RC);
+        while board.t_acc < cut {
+            board.advance(board.t_acc + 5 * MS);
+        }
+        assert!(uploader.try_wait().unwrap().is_none());
+        board.close();
+        let (code, _, stderr) = finish(uploader);
+        assert_eq!(code, Some(1));
+        std::fs::remove_file(image).unwrap();
+        stderr
+    }
+
+    #[test]
+    fn end_of_simulation_during_the_upload_is_emu053() {
+        // TC-051-2: 32 KiB, cut at 900 ms instead of the whole image at
+        // 400 ms: the erase (from 278 ms) takes 45 ms per sector (emu#051).
+        assert_eq!(
+            cut_upload("cut", 32 << 10, 900 * MS),
+            "error EMU053: ROM bootloader, step 'write flash': the simulation ended\n"
+        );
+    }
+
+    #[test]
+    fn end_of_simulation_during_the_erase_is_emu053() {
+        // emu#051: 8 sectors take 360 ms, at 400 ms the ROM still erases.
+        assert_eq!(
+            cut_upload("cut-erase", 32 << 10, 400 * MS),
+            "error EMU053: ROM bootloader, step 'erase flash': the simulation ended\n"
+        );
+    }
+}
+
+/// TC-051-3: complete uploads, over 60 s each since the erase takes real time
+/// (emu#051): class slow.
+mod speed_slow_upload {
+    use super::speed_medium_upload::{
+        Board, EN_RC, FLASH_BOOT, MS, serve, serve_with, short_image, short_image_of, upload,
+    };
+    use crate::common::finish;
+    use lohuwika_emu_bridge::protocol::{Message, Uart};
 
     #[test]
     fn upload_through_the_auto_reset_circuit_boots_the_new_image() {
@@ -730,81 +835,6 @@ mod speed_medium_upload {
                  during the run\n"
             ),
             "{stderr}"
-        );
-        std::fs::remove_file(image).unwrap();
-    }
-
-    #[test]
-    fn without_en_capacitor_the_upload_names_the_failed_step() {
-        // R5 (negative): EN follows the transistors at once. DTR and RTS
-        // change one after the other, so EN rises while GPIO0 is still
-        // high: the ROM boots the flash and never answers SYNC.
-        let image = short_image("nocap");
-        let (child, client, serial) = serve("blink");
-        let uploader = upload(&image, &serial, "115200");
-        let mut board = Board::new(client, child, 0);
-        let ((code, stdout, stderr), _) = board.run(uploader, 5_000 * MS, MS);
-        assert_eq!(code, Some(1), "{stdout}");
-        assert_eq!(
-            stderr,
-            "error EMU051: no sync from ROM bootloader within 1000 ms\n"
-        );
-        assert!(
-            stdout.trim_end().ends_with(
-                "failed step 'reset into download mode': ROM reports boot:0x8 \
-                 (SPI_FAST_FLASH_BOOT), not download mode; GPIO0 must be low at the rising \
-                 edge of EN"
-            ),
-            "{stdout}"
-        );
-        board.close();
-        std::fs::remove_file(image).unwrap();
-    }
-
-    #[test]
-    fn image_larger_than_the_flash_is_emu052() {
-        let path = std::env::temp_dir().join(format!(
-            "lohuwika-emu-upload-{}-big.bin",
-            std::process::id()
-        ));
-        std::fs::write(&path, vec![0u8; (4 << 20) + 1]).unwrap();
-        let (child, client, serial) = serve("blink");
-        let uploader = upload(&path.display().to_string(), &serial, "115200");
-        let mut board = Board::new(client, child, EN_RC);
-        let ((code, _, stderr), end) = board.run(uploader, 100 * MS, MS);
-        assert_eq!(code, Some(1));
-        assert_eq!(
-            stderr,
-            "error EMU052: image 4194305 bytes larger than flash 4194304 bytes\n"
-        );
-        // Nothing happened on the board.
-        assert!(end <= 10 * MS, "{end}");
-        assert!(
-            !board
-                .events
-                .iter()
-                .any(|event| matches!(event, Message::Edge { .. }))
-        );
-        board.close();
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn end_of_simulation_during_the_upload_is_emu053() {
-        let image = short_image("cut");
-        let (child, client, serial) = serve("blink");
-        let mut uploader = upload(&image, &serial, "115200");
-        let mut board = Board::new(client, child, EN_RC);
-        while board.t_acc < 400 * MS {
-            board.advance(board.t_acc + 5 * MS);
-        }
-        assert!(uploader.try_wait().unwrap().is_none());
-        board.close();
-        let (code, _, stderr) = finish(uploader);
-        assert_eq!(code, Some(1));
-        assert_eq!(
-            stderr,
-            "error EMU053: ROM bootloader, step 'write flash': the simulation ended\n"
         );
         std::fs::remove_file(image).unwrap();
     }

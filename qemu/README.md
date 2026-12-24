@@ -23,6 +23,7 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
   - `lohuwika_wifi.c`/`.h`: Wi-Fi mailbox device `lohuwika-wifi` for the
     `esp_wifi` shim (emu#025, [docs/wifi.md](../docs/wifi.md)); added to the
     `esp32` or `esp32s3` machine by `-object lohuwika-emu,id=lohuwika,wifi=on`.
+    A second one for Bluetooth LE (emu#027, [docs/ble.md](../docs/ble.md)).
   - `lohuwika_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
     halting WAITI, `active` with the CPU clock at the wake-up or a clock
     change; reported only after `power 1` from `lohuwika-emu`
@@ -81,6 +82,22 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     `esp32` machine gets an input handler for the GPIO levels. Not
     modelled: NMI, SDIO and wake-up bits, `FUN_IE`, pull-down. Numbers
     0010 and 0013 belong to emu#028 and emu#025.
+  - `0015`: chip enable `EN` and strapping pins of the ESP32 (emu#048), as
+    `0005`: EN low stops the cores, clears the internal RAM, reports driven
+    pins low; EN high latches GPIO0, 2, 4, 5, 12, 15 into `GPIO_STRAP`,
+    sets the RTC controller to its power-on state and resets the chip at
+    once. GPIO12 high: `EMU050`. Default `GPIO_STRAP` 0x13 (QEMU: 0x12).
+    The SDIO slave DMA (SLC) reports its links parked: the ROM waits for
+    that in download mode.
+  - `0016`: a flash erase takes time (emu#051): `m25p80` is busy (status bit
+    0) for 45 ms (4 KiB), 120 ms (32 KiB), 150 ms per 64 KiB; other commands
+    than status read and reset are ignored meanwhile.
+  - `0017`: a guest reset ends QEMU (`-no-reboot`) only after the UART bytes
+    that wait for the line are out (emu#054, `lohuwika_emu_core_reset`).
+  - `0021`: SAR ADC of both chips, one-shot conversions (emu#047): new
+    model `hw/misc/lohuwika_esp32_sens.c`, the voltage comes from the engine
+    (`sample`, `value`). See [docs/adc.md](../docs/adc.md). Numbers 0018 to
+    0020 belong to emu#053, emu#052 and emu#063.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`

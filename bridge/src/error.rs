@@ -112,8 +112,9 @@ pub enum Error {
     CapabilityNotImplemented {
         capability: String,
     },
-    /// ESP32-S3 (emu#023): strapping pins at the rising edge of `EN` give
-    /// no valid boot mode. `text` is the full message after the code.
+    /// ESP32-S3 (emu#023), ESP32 (emu#048): strapping pins at the rising
+    /// edge of `EN` give no valid boot mode or flash supply. `text` is the
+    /// full message after the code.
     Strapping {
         text: String,
     },

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#054): a guest reset ends QEMU (-no-reboot). Before that
+# the bridge sends the UART bytes that still wait for the line
+# (lohuwika_emu_core_reset), as the text of a panic with reboot. Touches only
+# system/runstate.c (scripts/build-qemu.sh).
+--- a/system/runstate.c
++++ b/system/runstate.c
+@@ -23,6 +23,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "hw/misc/lohuwika_emu_core.h"
+ #include "audio/audio.h"
+ #include "block/block.h"
+ #include "block/export.h"
+@@ -628,6 +629,7 @@
+ {
+     if (reboot_action == REBOOT_ACTION_SHUTDOWN &&
+         reason != SHUTDOWN_CAUSE_SUBSYSTEM_RESET) {
++        lohuwika_emu_core_reset();      /* lohuwika-emu (emu#054) */
+         shutdown_requested = reason;
+     } else if (!cpus_are_resettable()) {
+         error_report("cpus are not resettable, terminating");

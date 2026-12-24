@@ -31,8 +31,8 @@ no voltages. The circuit engine (LoHuWiKa) has them.
   (docs/memory.md). The module table has no bare-chip lines (ESP32-S3,
   ESP32-S3FN8, ESP32-S3R8, ESP32-D0WD-V3); with QEMU they behave as "no
   module" plus flash size. Assumed sufficient; no own lines added.
-- ADC2 on ESP32 is not usable while Wi-Fi runs (real chip). Not modelled:
-  no ADC at all (gap emu#047).
+- ADC2 on ESP32 is not usable while Wi-Fi runs: with the `esp_wifi` shim
+  `adc_oneshot_read` returns `ESP_ERR_TIMEOUT` ([adc.md](adc.md), emu#075).
 - Pin tests check what the endpoint offers (`hello` pins and modes,
   `pinmap` errors), not electrical behaviour.
 
@@ -41,10 +41,10 @@ no voltages. The circuit engine (LoHuWiKa) has them.
 Fast reference tests: `cargo test --release --locked -p lohuwika-emu-bridge --lib reference`
 
 ```text
-test result: ok. 17 passed; 0 failed; 4 ignored; 0 measured; 67 filtered out
+test result: ok. 18 passed; 0 failed; 2 ignored; 0 measured; 99 filtered out
 ```
 
-With `-- --ignored`: the 4 gap tests fail, as expected.
+With `-- --ignored`: the 2 gap tests fail, as expected.
 
 | Check | Real chip | Target | Result |
 |---|---|---|---|
@@ -60,36 +60,38 @@ With `-- --ignored`: the 4 gap tests fail, as expected.
 | PSRAM mode | ESP32 quad only; S3 r8 octal | same | pass |
 | ESP32 8 MiB PSRAM | 4 MiB mapped, rest himem | 4 MiB | pass (himem not modelled) |
 | Every GPIO is an input | yes | same: `in` on every pad, level in `GPIO_IN`/`GPIO_IN1` and GPIO interrupts | pass (emu#046 closed) |
-| ADC channels (ESP32 18, S3 20) | `adc` | none | **gap emu#047** |
-| DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#047** |
-| ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | none | **gap emu#048** |
-| Module flash/PSRAM pins not usable | taken by module | offered as outputs | **gap emu#049** |
+| ADC channels (ESP32 18, S3 20) | `adc` | same, one-shot conversions ([adc.md](adc.md)) | pass (emu#047 closed) |
+| DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#074** |
+| ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | same, latched at `EN` | pass (emu#048 closed) |
+| Module flash/PSRAM pins not usable | taken by module | no mode offered, `P0010 ... is used by the flash of module ...` | pass (emu#049 closed) |
 
 "Pins with functions they must not have": checked negative for every pin:
 no `out` on input-only pads, no `adc` outside ADC channels, no pin outside
-the pad set (`no_pin_offers_a_mode_the_chip_cannot_have`). Found: only the
-module pins of emu#049 (target offers what the module takes).
+the pad set (`no_pin_offers_a_mode_the_chip_cannot_have`), no mode on a pin
+the module takes (`module_refuses_its_flash_and_psram_pins`).
 
 QEMU tests: `cargo test --release --locked -p lohuwika-emu --test esp32 validation_pins`
 ```text
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 96 filtered out; finished in 15.98s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 119 filtered out; finished in 9.65s
 ```
 
-All 20 modules start with `blink`; their pin list equals the bare chip (gap emu#049).
+All 20 modules start with `blink`; their pin list equals the bare chip, without
+modes on the flash and PSRAM pins.
 
 ## All gaps of the suite
 
 | Ticket | Gap | Part |
 |---|---|---|
 | emu#046 (closed) | was: GPIO input only on `EN`, strapping, UART RX. Now every pad | A |
-| emu#047 | no ADC, DAC, touch | A |
-| emu#048 | ESP32: no `EN`, no strapping | A |
-| emu#049 | module flash/PSRAM pins still offered | A |
+| emu#047 (closed) | was: no ADC. Now one-shot ADC; DMA, S3 calibration, ADC2 with Wi-Fi: emu#075 | A |
+| emu#074 | no DAC, no touch | A |
+| emu#048 (closed) | was: ESP32 without `EN` and strapping | A |
+| emu#049 (closed) | was: module flash/PSRAM pins still offered. Now: no mode, `P0010` | A |
 | emu#050 | done here: `--flash-endurance <cycles>` per test, `EMU045` warning or `EMU046` error (data errors not modelled) | B |
-| emu#051 | flash erase ~0.1 ms instead of ~45 ms | B |
+| emu#051 (closed) | was: flash erase ~0.1 ms instead of ~45 ms | B |
 | emu#052 | UART TX never blocks; >1024 bytes queued = `EMU015` | B |
 | emu#053 | ESP32-S3 CCOUNT 40 MHz instead of 240 MHz | B |
-| emu#054 | panic text lost at reboot | B |
+| emu#054 (closed) | was: panic text lost at reboot | B |
 | emu#055 | `mem` takes ESP32 ELF with S3 module | B |
 | emu#056 | 4 ns per instruction, not cycle accurate | B |
 | emu#025 | Wi-Fi: `esp_wifi_start` fails on `dev` (in progress) | B |

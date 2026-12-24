@@ -16,7 +16,7 @@ mod speed_medium {
 
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
-    use lohuwika_emu_bridge::module::modules;
+    use lohuwika_emu_bridge::module::{Module, PsramMode, modules};
     use lohuwika_emu_bridge::protocol::{Encoding, Mode};
 
     const STEP: Duration = Duration::from_secs(10);
@@ -87,31 +87,37 @@ mod speed_medium {
         assert_eq!(gpios(&esp32), want);
         for gpio in 34..=39 {
             let modes = &esp32[&format!("GPIO{gpio}")];
-            assert_eq!(modes, &["in"], "GPIO{gpio}");
+            assert_eq!(modes, &["in", "adc"], "GPIO{gpio}");
         }
         // emu#046 (TC-046-1): every GPIO offers `in`; GPIO2 was `out` only.
-        assert_eq!(esp32["GPIO2"], ["out", "in"]);
+        // TC-047-3: and `adc` on every channel of ADC1 and ADC2 (emu#047).
+        assert_eq!(esp32["GPIO2"], ["out", "in", "adc"]);
         assert_eq!(esp32["GPIO3"], ["out", "in"]);
-        assert!(!esp32.contains_key("EN"), "gap emu#048");
+        // TC-048-3: `EN` (emu#048).
+        assert_eq!(esp32["EN"], ["in"]);
 
         let s3 = offered("esp32s3", None);
         let mut want: Vec<u32> = (0..=21).collect();
         want.extend(26..=48);
         assert_eq!(gpios(&s3), want);
         assert_eq!(s3["EN"], ["in"]);
-        for strap in ["GPIO0", "GPIO3", "GPIO45", "GPIO46"] {
+        for strap in ["GPIO0", "GPIO45", "GPIO46"] {
             assert_eq!(s3[strap], ["out", "in"], "{strap}");
         }
+        assert_eq!(s3["GPIO3"], ["out", "in", "adc"]);
         for (pin, modes) in esp32.iter().chain(s3.iter()) {
             assert!(modes.contains(&"in"), "{pin}: {modes:?}");
         }
-        // Gap emu#047: no pin offers `adc`.
-        assert!(
-            esp32
-                .values()
-                .chain(s3.values())
-                .all(|m| !m.contains(&"adc"))
-        );
+        // TC-047-3: `adc` on the ADC channels of the datasheet, nowhere else.
+        let adc = |pins: &Pins| {
+            let mut with = pins.clone();
+            with.retain(|_, modes| modes.contains(&"adc"));
+            gpios(&with)
+        };
+        let mut want = vec![0, 2, 4, 12, 13, 14, 15, 25, 26, 27];
+        want.extend(32..=39);
+        assert_eq!(adc(&esp32), want);
+        assert_eq!(adc(&s3), (1..=20).collect::<Vec<u32>>());
     }
 
     #[test]
@@ -167,16 +173,71 @@ mod speed_medium {
     #[test]
     fn every_module_starts_and_lists_the_chip_pins() {
         // Module against bare chip: each module of the table starts with the
-        // blink image; the pin list is the chip's (gap emu#049: the flash
-        // and PSRAM pins of the module are still offered).
+        // blink image. TC-049-2: the pins the module uses for flash and PSRAM
+        // offer no mode (emu#049); the rest of the list is the chip's.
         let bare = [
             ("esp32", offered("esp32", None)),
             ("esp32s3", offered("esp32s3", None)),
         ];
         for module in modules() {
             let (_, bare_pins) = bare.iter().find(|(c, _)| *c == module.chip).unwrap();
+            let mut want = bare_pins.clone();
+            for gpio in taken(module) {
+                want.insert(format!("GPIO{gpio}"), Vec::new());
+            }
             let pins = offered(module.chip, Some(&module.name));
-            assert_eq!(&pins, bare_pins, "{}", module.name);
+            assert_eq!(pins, want, "{}", module.name);
+        }
+    }
+
+    /// GPIOs of the flash and PSRAM bus (ESP32 and ESP32-S3 datasheets).
+    fn taken(module: &Module) -> Vec<u32> {
+        match (module.chip, module.psram_mode) {
+            ("esp32", PsramMode::None) => (6..=11).collect(),
+            ("esp32", _) => (6..=11).chain([16, 17]).collect(),
+            (_, PsramMode::Octal) => (26..=37).collect(),
+            _ => (26..=32).collect(),
+        }
+    }
+
+    #[test]
+    fn pins_of_the_module_are_refused_with_the_reason() {
+        // emu#049: every mode; the same pin works where it is free.
+        for (chip, module, pin, part) in [
+            ("esp32", "esp32-wroom-32e-n4", "GPIO6", "flash"),
+            ("esp32", "esp32-wrover-e-n4r8", "GPIO16", "PSRAM"),
+            ("esp32s3", "esp32-s3-wroom-1-n8", "GPIO27", "flash"),
+            ("esp32s3", "esp32-s3-wroom-1-n8r8", "GPIO35", "PSRAM"),
+        ] {
+            for mode in ["out", "in"] {
+                let (child, mut client) = serve(chip, Some(module));
+                client.hello_with(&[]);
+                client.pinmap_modes(chip, &[("GPIO2", "out"), (pin, mode)]);
+                let (code, text) = client.expect_error(STEP);
+                assert_eq!(code, "P0010", "{module} {pin} {mode}");
+                assert_eq!(
+                    text,
+                    format!(
+                        "invalid value for 'pin' in 'pinmap': {pin} is used by the {part} \
+                         of module '{module}'"
+                    )
+                );
+                let (exit, _, _) = finish(child);
+                assert_eq!(exit, Some(1), "{module} {pin} {mode}");
+            }
+        }
+        for (chip, module, pin) in [
+            ("esp32", None, "GPIO6"),
+            ("esp32", Some("esp32-wroom-32e-n4"), "GPIO16"),
+            ("esp32s3", Some("esp32-s3-wroom-1-n8r2"), "GPIO35"),
+        ] {
+            let (child, mut client) = serve(chip, module);
+            client.hello_with(&[]);
+            client.pinmap_modes(chip, &[(pin, "out")]);
+            client.advance(1_000_000).unwrap();
+            client.bye();
+            let (exit, _, stderr) = finish(child);
+            assert_eq!(exit, Some(0), "{module:?} {pin}: {stderr}");
         }
     }
 

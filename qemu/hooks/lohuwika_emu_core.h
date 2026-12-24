@@ -19,6 +19,8 @@
  *   wifi <ps> <hex>                        Wi-Fi message of the firmware (emu#025)
  *   power <ps> <domain> <state> <hz> [<detail>]
  *                                          power state (emu#028), hz 0: none
+ *   sample <ps> <gpio>                     ADC conversion (emu#047), waits for
+ *                                          `value`, the run goes on after it
  *   stopped <ps> <event|horizon>
  *   log <code> <text>                      one line for stderr
  *   error <code> <text>                    fatal, the emulator exits 1
@@ -31,6 +33,8 @@
  *   input <ps> <gpio|EN> <0|1>             input level from <ps> (pending, emu#023)
  *   wifi <ps> <hex>                        Wi-Fi message for the firmware at <ps>
  *                                          (pending, emu#025)
+ *   adc <gpio>...                          pins with a mapped node (emu#047)
+ *   value <uV>                             answer to the open sample
  *   discard <ps>                           drop pending inputs after <ps>
  *   power <0|1>                            report power states (default 0)
  *   quit                                   exit 0
@@ -69,5 +73,11 @@ void lohuwika_emu_core_start(void);
 
 /* The timer of the host fired. */
 void lohuwika_emu_core_timer(void);
+
+/* The guest reset the chip and the emulator is about to end (emu#054): sends
+ * the UART bytes that still wait for the line at their times, over as many
+ * runs as needed. The cores do not run meanwhile, pending inputs are not
+ * delivered. Returns when no byte waits. */
+void lohuwika_emu_core_reset(void);
 
 #endif

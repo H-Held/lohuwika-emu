@@ -32,6 +32,9 @@ struct LoHuWiKaWifiState {
 	uint32_t rx_dropped;
 };
 
+/* The mailboxes of Wi-Fi and Bluetooth LE (emu#027). */
+static LoHuWiKaWifiState *mailboxes[2];
+
 static const struct lohuwika_emu_model model = { LOHUWIKA_EMU_ABI, "lohuwika.wifi" };
 
 static void update_irq(LoHuWiKaWifiState *s)
@@ -41,7 +44,9 @@ static void update_irq(LoHuWiKaWifiState *s)
 
 static void wifi_rx(void *opaque, const uint8_t *msg, size_t len)
 {
-	LoHuWiKaWifiState *s = opaque;
+	LoHuWiKaWifiState *s = mailboxes[msg[0] == LOHUWIKA_WIFI_BLE];
+	if (!s)
+		return;
 	if (s->rx_count == RX_QUEUE) {
 		s->rx_dropped++;
 		return;
@@ -129,12 +134,11 @@ static const MemoryRegionOps wifi_ops = {
 
 static void wifi_realize(DeviceState *dev, Error **errp)
 {
-	LoHuWiKaWifiState *s = LOHUWIKA_WIFI(dev);
 	if (lohuwika_emu_register(&model) != 0) {
 		error_setg(errp, "lohuwika-wifi: bridge ABI mismatch");
 		return;
 	}
-	lohuwika_emu_wifi_rx_handler(&model, wifi_rx, s);
+	lohuwika_emu_wifi_rx_handler(&model, wifi_rx, NULL);
 }
 
 static void wifi_reset(DeviceState *dev)
@@ -184,21 +188,27 @@ int lohuwika_wifi_attach(void)
 	static const struct {
 		const char *intmatrix;
 		hwaddr base;
+		int ble_source; /* ETS_BT_MAC_INTR_SOURCE */
 	} chips[] = {
-		{ "misc.esp32.intmatrix", LOHUWIKA_WIFI_BASE_ESP32 },
-		{ "misc.esp32s3.intmatrix", LOHUWIKA_WIFI_BASE_ESP32S3 },
+		{ "misc.esp32.intmatrix", LOHUWIKA_WIFI_BASE_ESP32, 3 },
+		{ "misc.esp32s3.intmatrix", LOHUWIKA_WIFI_BASE_ESP32S3, 4 },
 	};
 	for (size_t i = 0; i < ARRAY_SIZE(chips); i++) {
 		Object *intmatrix = object_resolve_path_type("", chips[i].intmatrix, NULL);
 		if (!intmatrix)
 			continue;
-		DeviceState *dev = qdev_new(TYPE_LOHUWIKA_WIFI);
-		SysBusDevice *sbd = SYS_BUS_DEVICE(dev);
-		sysbus_realize_and_unref(sbd, &error_fatal);
-		memory_region_add_subregion_overlap(get_system_memory(), chips[i].base,
-						    sysbus_mmio_get_region(sbd, 0), 1);
-		/* ETS_WIFI_MAC_INTR_SOURCE */
-		sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(DEVICE(intmatrix), 0));
+		for (int ble = 0; ble < 2; ble++) {
+			DeviceState *dev = qdev_new(TYPE_LOHUWIKA_WIFI);
+			SysBusDevice *sbd = SYS_BUS_DEVICE(dev);
+			sysbus_realize_and_unref(sbd, &error_fatal);
+			mailboxes[ble] = LOHUWIKA_WIFI(dev);
+			memory_region_add_subregion_overlap(get_system_memory(),
+							    chips[i].base + 0x100 * ble,
+							    sysbus_mmio_get_region(sbd, 0), 1);
+			/* 0: ETS_WIFI_MAC_INTR_SOURCE */
+			int source = ble ? chips[i].ble_source : 0;
+			sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(DEVICE(intmatrix), source));
+		}
 		return 0;
 	}
 	return -1;

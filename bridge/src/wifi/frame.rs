@@ -19,6 +19,8 @@ pub enum Kind {
     Beacon,
     Auth,
     Deauth,
+    /// Vendor action frame: ESP-NOW (emu#026).
+    Action,
     Data,
     Ack,
 }
@@ -33,6 +35,7 @@ impl Kind {
             Self::Beacon => 0x80,
             Self::Auth => 0xb0,
             Self::Deauth => 0xc0,
+            Self::Action => 0xd0,
             Self::Data => 0x08,
             Self::Ack => 0xd4,
         }
@@ -47,6 +50,7 @@ impl Kind {
             Self::Beacon,
             Self::Auth,
             Self::Deauth,
+            Self::Action,
             Self::Data,
             Self::Ack,
         ]
@@ -62,6 +66,8 @@ pub struct Frame {
     pub to_ds: bool,
     pub from_ds: bool,
     pub retry: bool,
+    /// Protected frame bit (ESP-NOW with a key; no real encryption).
+    pub protected: bool,
     /// Duration field in us: SIFS plus the expected ACK airtime (0: no ACK).
     pub duration: u16,
     pub addr1: [u8; 6],
@@ -78,6 +84,7 @@ impl Frame {
             to_ds: false,
             from_ds: false,
             retry: false,
+            protected: false,
             duration: 0,
             addr1,
             addr2,
@@ -102,6 +109,9 @@ impl Frame {
         }
         if self.retry {
             flags |= 0x08;
+        }
+        if self.protected {
+            flags |= 0x40;
         }
         let mut out = vec![self.kind.fc0(), flags];
         out.extend(self.duration.to_le_bytes());
@@ -136,6 +146,7 @@ impl Frame {
             to_ds: flags & 0x01 != 0,
             from_ds: flags & 0x02 != 0,
             retry: flags & 0x08 != 0,
+            protected: flags & 0x40 != 0,
             duration: u16::from_le_bytes([*data.get(2)?, *data.get(3)?]),
             addr1,
             addr2: mac(10)?,
@@ -160,6 +171,54 @@ pub fn crc32(bytes: &[u8]) -> u32 {
         }
     }
     !crc
+}
+
+// ------------------------------------------------------------ ESP-NOW
+
+/// Largest payload (version 1).
+pub const ESPNOW_MAX: usize = 250;
+/// Category 127 (vendor specific), Espressif's OUI.
+const ESPNOW_HEAD: [u8; 4] = [127, 0x18, 0xfe, 0x34];
+/// Bytes of the CCMP MIC after an encrypted body.
+const MIC_LEN: usize = 8;
+
+/// Body of an ESP-NOW frame: category, OUI, 4 random bytes, one vendor
+/// element (OUI, type 4, version 1, data). `key`: in the place of the CCMP
+/// header, with an empty MIC at the end; the data stay plain.
+pub fn espnow_body(random: [u8; 4], key: Option<[u8; 8]>, data: &[u8]) -> Vec<u8> {
+    let data = &data[..data.len().min(ESPNOW_MAX)];
+    let mut out = Vec::new();
+    out.extend(key.into_iter().flatten());
+    out.extend(ESPNOW_HEAD);
+    out.extend(random);
+    out.extend([221, data.len() as u8 + 5, 0x18, 0xfe, 0x34, 4, 1]);
+    out.extend(data);
+    if key.is_some() {
+        out.extend([0; MIC_LEN]);
+    }
+    out
+}
+
+/// Key and data of an ESP-NOW frame; `None`: another action frame.
+pub fn parse_espnow(frame: &Frame) -> Option<(Option<[u8; 8]>, Vec<u8>)> {
+    let mut body = frame.body.as_slice();
+    let mut key = None;
+    if frame.kind != Kind::Action {
+        return None;
+    }
+    if frame.protected {
+        let (head, rest) = body.split_at_checked(8)?;
+        key = Some(head.try_into().ok()?);
+        body = rest.get(..rest.len().checked_sub(MIC_LEN)?)?;
+    }
+    let rest = body.strip_prefix(&ESPNOW_HEAD)?.get(4..)?;
+    let data = match rest {
+        [221, len, 0x18, 0xfe, 0x34, 4, 1, data @ ..] if usize::from(*len) == data.len() + 5 => {
+            data
+        }
+        _ => return None,
+    };
+    Some((key, data.to_vec()))
 }
 
 // ------------------------------------------------------------ bodies

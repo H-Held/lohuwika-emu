@@ -28,9 +28,22 @@ use common::{finish, spawn_in};
 // Target `esp32` (emu#021).
 #[path = "esp32/classic.rs"]
 mod classic;
+// EN and strapping pins of `esp32` (emu#048; `speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/classic_en.rs"]
+mod classic_en;
 // Wi-Fi on the simulated radio medium (emu#025).
 #[path = "esp32/wifi.rs"]
 mod wifi;
+
+// emu#027: Bluetooth LE.
+#[path = "esp32/ble.rs"]
+mod ble;
+
+// emu#026: ESP-NOW, further boards on the medium.
+#[path = "esp32/espnow.rs"]
+mod espnow;
 
 // Modules and memory reports (emu#022).
 #[path = "esp32/mem.rs"]
@@ -294,7 +307,8 @@ mod speed_medium {
         let hello = client.hello_with(capabilities);
         // The endpoint offers all; agreed are those in `capabilities`.
         // Test-Change TC-028-2: `power` offered too (emu#028 R1).
-        assert_eq!(hello.capabilities, ["power", "pwm", "uart"]);
+        // Test-Change TC-047-2: and `sample` (emu#047 R1).
+        assert_eq!(hello.capabilities, ["power", "pwm", "sample", "uart"]);
         (child, client)
     }
 
@@ -892,6 +906,11 @@ mod demo;
 #[cfg(target_os = "linux")]
 #[path = "esp32/gpio_in.rs"]
 mod gpio_in;
+
+// emu#047: one-shot ADC (`speed_medium` tests, CI job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/adc.rs"]
+mod adc;
 
 // Validation suite (emu#045): pin functions against the datasheet table,
 // module against bare chip, memory sizes.
