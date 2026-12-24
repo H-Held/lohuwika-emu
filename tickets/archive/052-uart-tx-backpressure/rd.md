@@ -1,10 +1,10 @@
 # 052 - UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (FIFO fill level from the line rate; qemu/hooks TX_QUEUE)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/052-uart-tx-backpressure
 - Merge into: dev

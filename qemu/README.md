@@ -96,6 +96,9 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     that wait for the line are out (emu#054, `lohuwika_emu_core_reset`).
   - `0018`: CCOUNT and CCOMPARE of the ESP32-S3 count at the CPU clock the
     firmware selects (emu#053), not at 40 MHz.
+  - `0019`: the UART TX FIFO empties at the line rate (emu#052):
+    `TXFIFO_CNT`, the transmitter state (`ST_UTX_OUT`) and the interrupts
+    `TXFIFO_EMPTY` and `TX_DONE` follow the bytes that wait in the bridge.
   - `0021`: SAR ADC of both chips, one-shot conversions (emu#047): new
     model `hw/misc/lohuwika_esp32_sens.c`, the voltage comes from the engine
     (`sample`, `value`). See [docs/adc.md](../docs/adc.md). Numbers 0018 to
