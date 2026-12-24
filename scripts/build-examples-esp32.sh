@@ -120,3 +120,6 @@ build esp32 esp32s3-ble-sensor=ble_sensor
 build esp32s3 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver \
     espnow-pair/keys=espnow_keys
 build esp32 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver
+# matrix (emu#079): command firmware of the chip matrix run, both chips.
+build esp32s3 matrix
+build esp32 matrix

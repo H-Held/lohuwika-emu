@@ -923,3 +923,9 @@ mod validation_pins;
 // serial output, compute limits, start-up).
 #[path = "esp32/validation_runtime.rs"]
 mod validation_runtime;
+
+// emu#079: every pin function of the chip matrix (`speed_slow` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/matrix.rs"]
+mod matrix;
