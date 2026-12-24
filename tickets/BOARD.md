@@ -20,7 +20,7 @@ counts.
 | 078 | [Chip matrix file: pins × functions, memory, non-volatile storage](078-chip-matrix-format/rd.md) | in-progress | medium | dennisclaude1 | dev | none|
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | blocked | expert | none | dev | 078 
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | blocked | hard | none | dev | 078 |
-| 081 | [Bug: Renode platform files found only in the working directory](081-renode-scripts-lookup/rd.md) | ready | medium | none | dev | none |
+| 081 | [Bug: Renode platform files found only in the working directory](081-renode-scripts-lookup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
