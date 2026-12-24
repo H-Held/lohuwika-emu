@@ -1,10 +1,10 @@
 # 079 - Run every pin function of the matrix (esp32, esp32s3)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (firmware + host side, GPIO matrix routing, timing, many cases)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/079-pin-function-run
 - Merge into: dev
