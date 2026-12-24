@@ -1,10 +1,10 @@
 # 078 - Chip matrix file: pins × functions, memory, non-volatile storage
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (data from datasheets, format, replaces own table of 045)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/078-chip-matrix-format
 - Merge into: dev
