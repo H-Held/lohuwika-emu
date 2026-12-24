@@ -95,6 +95,11 @@ pub enum Error {
         found: String,
         pinned: String,
     },
+    /// No folder with the own Renode platform files for the chip
+    /// (emu#081). `searched`: the folders in lookup order.
+    RenodeScripts {
+        searched: Vec<String>,
+    },
     /// Target `rtl_verilator` (emu#008): options, clock or pins file wrong
     /// (`EMU006`, exit code 2). `text` is the full message after the code.
     RtlOptions {
@@ -216,6 +221,7 @@ impl Error {
             Self::Trace { code, .. } => code,
             Self::ArmFirmware { .. } => "EMU019",
             Self::RenodeVersion { .. } => "EMU020",
+            Self::RenodeScripts { .. } => "EMU091",
             Self::RtlOptions { .. } => "EMU006",
             Self::Rtl { code, .. } => code,
             Self::CapabilityNotImplemented { .. } => "EMU029",
@@ -303,6 +309,11 @@ impl fmt::Display for Error {
             Self::RenodeVersion { found, pinned } => write!(
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"
+            ),
+            Self::RenodeScripts { searched } => write!(
+                f,
+                "renode platform files not found; searched: {}",
+                searched.join(", ")
             ),
             Self::UploadSync { ms } => {
                 write!(f, "no sync from ROM bootloader within {ms} ms")

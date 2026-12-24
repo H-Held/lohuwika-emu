@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-21. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-24. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -20,7 +20,6 @@ counts.
 | 078 | [Chip matrix file: pins × functions, memory, non-volatile storage](078-chip-matrix-format/rd.md) | in-progress | medium | dennisclaude1 | dev | none|
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | blocked | expert | none | dev | 078 
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | blocked | hard | none | dev | 078 |
-| 081 | [Bug: Renode platform files found only in the working directory](081-renode-scripts-lookup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -33,7 +32,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
-- 081: found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`): C1 pass (`package.ps1`), C3 fail for `stm32f4`, `stm32g0` (`EMU010`, Renode platform files missing). Lock holder of 018: package must also ship `renode/` (`package.ps1` and very likely `package.sh:96`); lookup itself is 081.
+- 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** Chip matrix. Start of 079, 080. New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).

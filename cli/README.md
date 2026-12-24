@@ -248,6 +248,16 @@ cargo run --release --locked -p lohuwika-emu -- serve --target stm32f4 \
   Cortex-M0+) on Renode's shipped platforms plus the own platform files,
   models and endpoint in `renode/`. Renode runs headless as a child process;
   the endpoint connects back to `lohuwika-emu` over TCP on 127.0.0.1.
+- Platform files (`lohuwika.resc` and the `.repl` of the chip, emu#081):
+  the first of these folders that has both is used.
+  1. `LOHUWIKA_EMU_RENODE_SCRIPTS`, if set. Then only this folder is
+     searched.
+  2. `renode/` next to the `lohuwika-emu` program.
+  3. `renode/` in the working directory.
+
+  No hit: `EMU091` `renode platform files not found; searched: <folders>`,
+  before Renode starts. The Renode program itself is still searched as
+  `downloads/renode/` in the working directory.
 - Firmware: ELF for the chip's core (`Tag_CPU_arch` v7-M/v7E-M for F4,
   v6-M/v6S-M for G0). Checked before Renode starts.
 - Time: 16 MHz HSI, one instruction per cycle; `resolution_ps` 1. Timers,
@@ -342,6 +352,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |
 | `EMU054` | `upload`: image file cannot be read | 1 |
 | `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
+| `EMU091` | Renode platform files of the STM32 chip not found (searched folders in the text) | 1 |
 | `P0001` to `P0013` | Protocol error (texts: LoHuWiKa `docs/protocol/DRAFT.md`) | 1 |
 | `P0014` | Only on the wire: an `EMU...` error of this table ended the session | - |
 
