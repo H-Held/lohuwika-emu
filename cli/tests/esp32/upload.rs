@@ -271,7 +271,7 @@ mod speed_medium {
         let after = text(&events, 80 * MS, 150 * MS);
         assert!(after.contains(FLASH_BOOT), "{after:?}");
         assert!(!after.contains("DOWNLOAD"), "{after:?}");
-        // blink starts about 60 ms after the rise, at a whole millisecond
+        // blink starts about 51 ms after the rise, at a whole millisecond
         // of its own clock (which starts at the rise).
         let restarted: Vec<_> = gpio2(&events)
             .into_iter()

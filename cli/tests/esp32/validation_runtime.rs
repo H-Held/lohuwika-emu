@@ -393,7 +393,7 @@ mod speed_medium {
                 "{}: ROM banner at {rom_at} ps",
                 chip.target
             );
-            // About 60 ms (esp32.rs) plus the PSRAM probe; under 100 ms.
+            // About 51 ms (esp32.rs) plus the PSRAM probe; under 100 ms.
             assert!(
                 app_main < 100 * MS,
                 "{}: app_main at {app_main} ps",

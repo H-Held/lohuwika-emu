@@ -105,7 +105,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
 - Time: `-icount shift=2`, 4 ns per instruction of either core (both cores
   share one virtual clock). `resolution_ps` 1. The cores take turns of 1000
   instructions (patch 0004), so events do not depend on the `advance` step
-  size. ROM, bootloader and ESP-IDF start take about 60 ms of virtual time;
+  size. ROM, bootloader and ESP-IDF start take about 51 ms of virtual time;
   the ROM prints its banner on UART0 in that time.
 - Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`. Plain
   outputs on all of them, `GPIO32`-`GPIO48` through `GPIO_OUT1` and

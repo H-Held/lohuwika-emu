@@ -214,13 +214,13 @@ from the gap), `en_reset_sets_the_cpu_clock_back`,
 | ROM banner | `ets Jul 29 2019 12:21:46` at 0.33 ms | `ESP-ROM:esp32s3-20210327` at 10.1 ms |
 | Reset cause in the ROM banner | `rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)` | `rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)` |
 | ROM text up to app_main | 435 bytes (banner, `load:`, `entry 0x400805e4`) | 361 bytes |
-| First app_main line on the wire | 38.7 ms | 72.9 ms |
-| `esp_timer_get_time()` at app_main | 756 us | 61280 us |
+| First app_main line on the wire | 38.7 ms | 62.4 ms |
+| `esp_timer_get_time()` at app_main | 756 us | 50758 us |
 | `esp_reset_reason()` | 1 (`ESP_RST_POWERON`) | 1 |
 
 Order checked: ROM banner, `rst:0x1 (POWERON`, `entry 0x`, `VAL chip`,
 `VAL ready 1`; one boot only, no panic. Real chip: same order (assumption:
-a QEMU start is a power-on). The ~60 ms of `esp32.rs` is the S3 time
+a QEMU start is a power-on). The ~51 ms of `esp32.rs` is the S3 time
 without PSRAM init; with the PSRAM driver app_main comes later.
 
 `validate/bootlog` (ESP-IDF default log level INFO):

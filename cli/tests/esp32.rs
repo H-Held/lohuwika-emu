@@ -8,7 +8,7 @@
 //! skipped.
 //!
 //! Times: QEMU runs with `-icount shift=2` (4 ns per instruction of either
-//! core). ROM, bootloader and ESP-IDF start take about 60 ms of virtual time
+//! core). ROM, bootloader and ESP-IDF start take about 51 ms of virtual time
 //! before `app_main`; the ROM prints its banner on UART0 (GPIO43) during
 //! that time.
 
@@ -464,7 +464,7 @@ mod speed_medium {
     #[test]
     fn blink_toggles_gpio2_every_millisecond() {
         // R5: edges at n x 1 ms within 10 us. The firmware starts after the
-        // boot (about 60 ms), at the next whole millisecond (decision: the
+        // boot (about 51 ms), at the next whole millisecond (decision: the
         // edges are counted from there, not from 1 ms).
         let (edges, stderr) = blink_edges(CHUNK);
         assert!(edges.len() >= 10, "{edges:?}");
