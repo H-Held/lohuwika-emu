@@ -18,7 +18,7 @@ counts.
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | ready | expert | none | dev | 078 (done) |
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | ready | hard | none | dev | 078 (done) |
-| 083 | [Cleanup after 053 to 082 (5 tickets since 076)](083-cleanup/rd.md) | ready | medium | none | dev | none |
+| 083 | [Cleanup after 053 to 082 (5 tickets since 076)](083-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
