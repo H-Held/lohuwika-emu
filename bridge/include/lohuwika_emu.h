@@ -133,9 +133,42 @@ int lohuwika_emu_wifi_rx_handler(const struct lohuwika_emu_model *model, lohuwik
 void lohuwika_emu_power(const struct lohuwika_emu_model *model, const char *domain, const char *state,
 		      uint64_t clock_hz, const char *detail);
 
+/*
+ * ADC (emu#047). Added to ABI 1 without a new number, like the inputs above.
+ * Voltage of GPIO <pin> now, in uV, into <microvolts>: the emulator waits for
+ * the engine's answer, no virtual time passes. <unit> (1, 2) and <channel>
+ * name the converter input in messages. 0: done. -1: no bridge,
+ * <microvolts> unchanged. A pin without a mapped node is error EMU012 (the
+ * emulator exits 1, does not return).
+ */
+int lohuwika_emu_sample(const struct lohuwika_emu_model *model, unsigned pin, unsigned unit,
+		      unsigned channel, int64_t *microvolts);
+
+/* Pins mapped as `adc` (emu#075), bit n: GPIO n. Known from the first run on
+ * (time 0); 0 without a bridge. Added to ABI 1 without a new number. */
+uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model);
+
 /* Fatal error of a model: "error <code> <text>" to lohuwika-emu, the
  * emulator exits 1. Does not return when the bridge is active. */
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text);
+
+/*
+ * UART transmit FIFO (emu#052). Added to ABI 1 without a new number, like the
+ * inputs above. The bridge sends the bytes of lohuwika_emu_uart_tx one after
+ * the other at the line rate. The UART model shows the firmware a full FIFO
+ * from these two, so a printf waits as on the chip.
+ */
+/* Bytes of <uart> whose start bit is still to come; 0 without a bridge. */
+unsigned lohuwika_emu_uart_tx_waiting(const struct lohuwika_emu_model *model, unsigned uart);
+
+/* 1 while a frame of <uart> is on the line, 0 when it is idle. */
+int lohuwika_emu_uart_tx_busy(const struct lohuwika_emu_model *model, unsigned uart);
+
+/* <handler> runs when a waiting byte of <uart> starts and when the line
+ * becomes idle: the interrupt state of the model may have changed. */
+typedef void (*lohuwika_emu_tx_fn)(void *opaque);
+void lohuwika_emu_uart_tx_handler(const struct lohuwika_emu_model *model, unsigned uart,
+				lohuwika_emu_tx_fn handler, void *opaque);
 
 /*
  * Flash erase (emu#050). Added to ABI 1 without a new number, like the

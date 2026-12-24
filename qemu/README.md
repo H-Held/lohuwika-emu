@@ -23,6 +23,7 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
   - `lohuwika_wifi.c`/`.h`: Wi-Fi mailbox device `lohuwika-wifi` for the
     `esp_wifi` shim (emu#025, [docs/wifi.md](../docs/wifi.md)); added to the
     `esp32` or `esp32s3` machine by `-object lohuwika-emu,id=lohuwika,wifi=on`.
+    A second one for Bluetooth LE (emu#027, [docs/ble.md](../docs/ble.md)).
   - `lohuwika_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
     halting WAITI, `active` with the CPU clock at the wake-up or a clock
     change; reported only after `power 1` from `lohuwika-emu`
@@ -93,10 +94,19 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     than status read and reset are ignored meanwhile.
   - `0017`: a guest reset ends QEMU (`-no-reboot`) only after the UART bytes
     that wait for the line are out (emu#054, `lohuwika_emu_core_reset`).
+  - `0018`: CCOUNT and CCOMPARE of the ESP32-S3 count at the CPU clock the
+    firmware selects (emu#053), not at 40 MHz.
+  - `0019`: the UART TX FIFO empties at the line rate (emu#052):
+    `TXFIFO_CNT`, the transmitter state (`ST_UTX_OUT`) and the interrupts
+    `TXFIFO_EMPTY` and `TX_DONE` follow the bytes that wait in the bridge.
   - `0020`: light and deep sleep of the ESP32-S3 (emu#063): RTC_CNTL sleep
     registers, main timer alarm, wake-up by timer, GPIO level and EXT1.
     RC_SLOW in RTC_CNTL 136 kHz as the calibration reports it (QEMU:
     150 kHz). EN low and high also reset RTC_CNTL.
+  - `0021`: SAR ADC of both chips, one-shot conversions (emu#047): new
+    model `hw/misc/lohuwika_esp32_sens.c`, the voltage comes from the engine
+    (`sample`, `value`). See [docs/adc.md](../docs/adc.md). Numbers 0018 to
+    0020 belong to emu#053, emu#052 and emu#063.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`

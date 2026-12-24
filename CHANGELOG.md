@@ -134,6 +134,46 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Targets `esp32`, `esp32s3` with `--radio`: `power` messages of `domain`
   `radio` (`off`, `rx`, `tx` per frame) when the engine agreed `power`
   ([docs/power.md](docs/power.md), emu#064). (Y)
+- Targets `esp32` and `esp32s3`: one-shot ADC (emu#047). The pins of ADC1 and
+  ADC2 offer mode `adc`, the endpoint offers `sample`; firmware reads the node
+  voltage of the engine. Needs a new QEMU build (`scripts/build-qemu.sh`).
+  Firmware that converts a pin without a mapped node ends with `EMU012`
+  (before: it hung). See `docs/adc.md`. (Y)
+- Targets `esp32` and `esp32s3`: ADC with DMA (`adc_continuous`); `esp32s3`:
+  calibration values in the eFuses when a pin is mapped as `adc`; `esp32`: ADC2
+  returns `ESP_ERR_TIMEOUT` while Wi-Fi runs (emu#075). Needs a new QEMU build
+  (`scripts/build-qemu.sh`). See `docs/adc.md`. (Y)
+- Bluetooth LE on `esp32` and `esp32s3` (emu#027): simulated controller (HCI,
+  link layer: advertising, scan, connection, retransmission, supervision
+  timeout) on the radio medium for the unchanged NimBLE host of ESP-IDF;
+  transport component `examples/components/lohuwika_ble/` over a second mailbox
+  of `lohuwika-wifi`; simulated phones `[[radio.ble_central]]` with script and
+  log; example `examples/esp32s3-ble-sensor/`; `docs/ble.md`; `EMU080` to
+  `EMU084`. Needs a new QEMU build (`sh scripts/build-qemu.sh`). (Y)
+- ESP-NOW on `esp32` and `esp32s3` (emu#026): `esp_now_*` API of ESP-IDF
+  (version 1, 250 bytes) in the `esp_wifi` shim, acknowledge and repeats on the
+  radio medium; further boards with their own firmware in one `serve`
+  (`[[radio.board]]`, also for Wi-Fi and Bluetooth LE); `esp_wifi_set_channel`,
+  `esp_wifi_get_channel`; examples `examples/espnow-pair/`; `EMU073`, `EMU074`.
+  An idle station now listens on one channel (1), no longer on all. (Y)
+- Chip matrix files `bridge/data/matrix/esp32.toml` and `esp32s3.toml`
+  (emu#078): every GPIO with its functions, memory, NVS in flash, ADC, LEDC,
+  default UART pins and modules, each entry with its datasheet or ESP-IDF
+  source; loader `lohuwika_emu_bridge::matrix` with schema check, `EMU090`
+  `matrix <file>: <field>: <reason>`; format in `docs/chip-matrix.md`, rule for
+  new chips in `docs/TESTING.md`. (Y)
+- Target `esp32s3`: the cycle counter (CCOUNT) runs at the CPU clock the
+  firmware selects (240 MHz) instead of 40 MHz. Waits counted in cycles have
+  their real length; the firmware starts after about 32 ms instead of 41 ms.
+  Run `sh scripts/build-qemu.sh` again (patch `0018`, emu#053). (Y)
+- Targets `esp32`, `esp32s3`: the UART TX FIFO (128 bytes) empties at the
+  line rate. `printf` waits for room as on the chip, output of an ISR mixes
+  in, long output no longer ends the session with `EMU015`; firmware with the
+  ESP-IDF log level INFO boots. A start with much output takes longer. Run
+  `sh scripts/build-qemu.sh` again (patch `0019`, emu#052). (Y)
+- `upload`: 50 ms pause after a failed `SYNC` attempt, as esptool. Without it
+  every attempt could miss the 2 ms in which the ROM listens to UART0
+  (`EMU051`, emu#052). (Z)
 - Target `esp32s3`: light sleep and deep sleep (`esp_light_sleep_start`,
   `esp_deep_sleep_start`) with wake-up by timer, GPIO level or EXT1, reported
   as `power` states `light_sleep` and `deep_sleep`; before, the firmware hung.
@@ -161,6 +201,21 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `esp32` target: GPIO20 is no longer offered; the ESP32 has 34 GPIOs
+  (ESP32 Series Datasheet v5.3), so `pinmap` with GPIO20 is `P0002`
+  (emu#078). (Y)
+- `serve --module`: ESP32-WROOM-32E modules with PSRAM take only GPIO16 (GPIO17
+  is free); ESP32-S3 modules without PSRAM leave GPIO26 free, with PSRAM
+  GPIO26 is reported as used by the PSRAM instead of the flash (emu#078). (Z)
+- Targets `stm32f4`, `stm32g0`: the Renode platform files are found in
+  `LOHUWIKA_EMU_RENODE_SCRIPTS`, else in `renode/` next to the program, else
+  in `renode/` in the working directory; before, only the working directory
+  was searched. No hit: `EMU091` with the searched folders (emu#081). (Z)
+- Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
+  example build prints the end of its log (emu#082). (Z)
+- Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
+  frame turns the radio off at once; before, the `radio` state stayed `tx` to
+  the end of the frame (emu#077). (Z)
 - Targets `esp32`, `esp32s3` with `--radio`: `EN` low turns the simulated
   Wi-Fi off; before, the station stayed connected and an access point went on
   with its beacons (emu#072). (Z)

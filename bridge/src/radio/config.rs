@@ -175,15 +175,7 @@ impl AccessPoint {
     /// Reads every `[[radio.ap]]` of a co-simulation file (file order).
     /// Errors: `EMU064` with the line, `EMU061` channel, `EMU063` tx power.
     pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let Some(tables) = read_tables(text)? else {
-            return Ok(Vec::new());
-        };
-        let mut aps = Vec::new();
-        for (index, table) in tables.aps.into_iter().enumerate() {
-            aps.push(access_point(Reader::new(table), index + 1)?);
-        }
-        Ok(aps)
+        read_list(text, |tables| tables.aps, access_point)
     }
 
     /// Checks values and ranges; `reason` without line.
@@ -227,6 +219,127 @@ impl AccessPoint {
         }
         Ok(())
     }
+}
+
+/// Simulated phone `[[radio.ble_central]]` (emu#027): a radio node that runs
+/// a script as Bluetooth LE central.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BleCentral {
+    /// Radio node; default id `phone<k>` (k from 1, file order), 8 dBm.
+    pub node: Node,
+    /// Script file (JSON lines), relative to the co-simulation file.
+    pub script: String,
+    /// File for the log; `None`: stderr.
+    pub log: Option<String>,
+}
+
+impl BleCentral {
+    /// Reads every `[[radio.ble_central]]` of a co-simulation file (file
+    /// order). Errors: `EMU064` with the line, `EMU063` tx power.
+    pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
+        read_list(text, |tables| tables.centrals, ble_central)
+    }
+}
+
+/// Further board `[[radio.board]]` (emu#026): a radio node with its own
+/// emulator and firmware.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Board {
+    /// Radio node; default id `board<k>` (k from 1, file order), 20 dBm.
+    pub node: Node,
+    /// `esp32` or `esp32s3`; `None`: as the endpoint.
+    pub target: Option<String>,
+    /// Flash image, relative to the co-simulation file.
+    pub firmware: String,
+    /// File for the output of UART0; `None`: stderr.
+    pub log: Option<String>,
+    /// Base MAC address; default `02:4d:53:01:00:<4 k>`.
+    pub mac: [u8; 6],
+}
+
+impl Board {
+    /// Reads every `[[radio.board]]` of a co-simulation file (file order).
+    /// Errors: `EMU064` with the line, `EMU063` tx power.
+    pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
+        read_list(text, |tables| tables.boards, board)
+    }
+}
+
+fn board(mut r: Reader, k: usize) -> Result<Board, RadioError> {
+    let firmware = r.text("firmware")?.ok_or_else(|| r.missing("firmware"))?;
+    let target = r.text("target")?;
+    if let Some(target) = &target
+        && !["esp32", "esp32s3"].contains(&target.as_str())
+    {
+        let reason = format!("target must be \"esp32\" or \"esp32s3\", not \"{target}\"");
+        return Err(RadioError::config(r.line("target"), reason));
+    }
+    let mac = match r.text("mac")? {
+        None => [0x02, 0x4d, 0x53, 0x01, (k >> 6) as u8, (k << 2) as u8],
+        Some(text) => parse_mac(&text).ok_or_else(|| {
+            let reason =
+                format!("mac must be a unicast address \"xx:xx:xx:xx:xx:xx\", not \"{text}\"");
+            RadioError::config(r.line("mac"), reason)
+        })?,
+    };
+    let log = r.text("log")?;
+    let node = placed_node(&mut r, &format!("board{k}"), 20.0)?;
+    r.finish()?;
+    Ok(Board {
+        node,
+        target,
+        firmware,
+        log,
+        mac,
+    })
+}
+
+/// Unicast address from `xx:xx:xx:xx:xx:xx`.
+fn parse_mac(text: &str) -> Option<[u8; 6]> {
+    let bytes: Vec<u8> = text
+        .split(':')
+        .map(|part| {
+            let hex = part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit());
+            hex.then(|| u8::from_str_radix(part, 16).ok()).flatten()
+        })
+        .collect::<Option<_>>()?;
+    let mac: [u8; 6] = bytes.try_into().ok()?;
+    (mac[0] & 1 == 0).then_some(mac)
+}
+
+/// The keys every simulated node has: `id`, `position` and its radio.
+fn placed_node(r: &mut Reader, default_id: &str, default_dbm: f64) -> Result<Node, RadioError> {
+    let id = r.text("id")?.unwrap_or_else(|| default_id.to_string());
+    if id.is_empty() {
+        let line = r.line("id");
+        return Err(RadioError::config(line, "node id must not be empty"));
+    }
+    let place = r
+        .numbers::<3>("position")?
+        .ok_or_else(|| r.missing("position"))?;
+    position(&place).map_err(|reason| RadioError::config(r.line("position"), reason))?;
+    let mut node = Node::new(&id, place);
+    node.tx_power_dbm = r.number("tx_power_dbm")?.unwrap_or(default_dbm);
+    tx_power(node.tx_power_dbm)?;
+    if let Some(gain) = r.number("antenna_gain_dbi")? {
+        in_range("antenna_gain_dbi", gain, -20.0, 20.0)
+            .map_err(|reason| RadioError::config(r.line("antenna_gain_dbi"), reason))?;
+        node.antenna_gain_dbi = gain;
+    }
+    if let Some(sensitivity) = r.number("sensitivity_dbm")? {
+        in_range("sensitivity_dbm", sensitivity, -120.0, 0.0)
+            .map_err(|reason| RadioError::config(r.line("sensitivity_dbm"), reason))?;
+        node.sensitivity_dbm = Some(sensitivity);
+    }
+    Ok(node)
+}
+
+fn ble_central(mut r: Reader, k: usize) -> Result<BleCentral, RadioError> {
+    let script = r.text("script")?.ok_or_else(|| r.missing("script"))?;
+    let node = placed_node(&mut r, &format!("phone{k}"), 8.0)?;
+    let log = r.text("log")?;
+    r.finish()?;
+    Ok(BleCentral { node, script, log })
 }
 
 impl RadioConfig {
@@ -441,6 +554,10 @@ struct Tables {
     /// `[[radio.ap]]` (emu#025): read by [`AccessPoint::parse`], skipped by
     /// `RadioConfig::parse`.
     aps: Vec<Table>,
+    /// `[[radio.ble_central]]` (emu#027): read by [`BleCentral::parse`].
+    centrals: Vec<Table>,
+    /// `[[radio.board]]` (emu#026): read by [`Board::parse`].
+    boards: Vec<Table>,
 }
 
 enum Section {
@@ -453,6 +570,23 @@ enum Section {
     Wall,
     Interferer,
     Ap,
+    BleCentral,
+    Board,
+}
+
+/// The tables `pick` chooses, each read by `read` with its number from 1.
+fn read_list<T>(
+    text: &str,
+    pick: fn(Tables) -> Vec<Table>,
+    read: fn(Reader, usize) -> Result<T, RadioError>,
+) -> Result<Vec<T>, RadioError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    read_tables(text)?
+        .map_or_else(Vec::new, pick)
+        .into_iter()
+        .zip(1..)
+        .map(|(table, k)| read(Reader::new(table), k))
+        .collect()
 }
 
 fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
@@ -462,6 +596,8 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
         walls: Vec::new(),
         interferers: Vec::new(),
         aps: Vec::new(),
+        centrals: Vec::new(),
+        boards: Vec::new(),
     };
     let mut seen = false;
     let mut section = Section::Root;
@@ -496,7 +632,19 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
                     tables.aps.push(table(line, "[[radio.ap]]"));
                     Section::Ap
                 }
-                ("radio.node" | "radio.wall" | "radio.interferer" | "radio.ap", false) => {
+                ("radio.ble_central", true) => {
+                    tables.centrals.push(table(line, "[[radio.ble_central]]"));
+                    Section::BleCentral
+                }
+                ("radio.board", true) => {
+                    tables.boards.push(table(line, "[[radio.board]]"));
+                    Section::Board
+                }
+                (
+                    "radio.node" | "radio.wall" | "radio.interferer" | "radio.ap"
+                    | "radio.ble_central" | "radio.board",
+                    false,
+                ) => {
                     return Err(RadioError::config(
                         line,
                         format!("use [[{name}]] (array of tables)"),
@@ -533,6 +681,8 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
             Section::Wall => tables.walls.last_mut(),
             Section::Interferer => tables.interferers.last_mut(),
             Section::Ap => tables.aps.last_mut(),
+            Section::BleCentral => tables.centrals.last_mut(),
+            Section::Board => tables.boards.last_mut(),
         };
         let Some(target) = target else {
             continue;

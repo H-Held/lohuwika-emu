@@ -15,7 +15,8 @@
 
 #define UARTS 4
 /* emu#021: 1024, the ESP32 ROM banner alone is 325 bytes, sent faster than
- * the line (the QEMU UARTs have no TX FIFO back pressure). */
+ * the line. emu#052: the models show a full FIFO at 128 waiting bytes; this
+ * many wait only for firmware that does not check the fill level. */
 #define TX_QUEUE 1024
 #define RX_QUEUE 4096
 #define PIN_QUEUE 4096
@@ -53,6 +54,10 @@ static uint64_t horizon = LOHUWIKA_EMU_NEVER;
 static struct tx tx_queue[UARTS][TX_QUEUE];
 static size_t tx_count[UARTS];
 static uint64_t busy_until[UARTS];
+/* emu#052: told when a byte starts and when the line becomes idle. */
+static lohuwika_emu_tx_fn tx_handler[UARTS];
+static void *tx_opaque[UARTS];
+static int idle_due[UARTS];
 
 /* RX bytes from lohuwika-emu, sorted by time, equal times in arrival order. */
 static struct rx rx_queue[RX_QUEUE];
@@ -83,6 +88,9 @@ static void *input_opaque;
 static int started;
 /* `power 1` from lohuwika-emu: power states are reported (emu#028). */
 static int power_on;
+
+/* GPIOs the engine mapped as `adc` (emu#047). */
+static uint64_t adc_mapped;
 
 struct wifi_msg {
 	uint64_t time;
@@ -148,6 +156,8 @@ static uint64_t next_wakeup(void)
 	for (unsigned uart = 0; uart < UARTS; uart++) {
 		if (tx_count[uart] && tx_queue[uart][0].start < next)
 			next = tx_queue[uart][0].start;
+		if (idle_due[uart] && !tx_count[uart] && busy_until[uart] < next)
+			next = busy_until[uart];
 	}
 	if (rx_count && rx_queue[0].time < next)
 		next = rx_queue[0].time;
@@ -232,6 +242,24 @@ static int parse_pin(const char *text, unsigned *pin)
 	return 0;
 }
 
+/* " <gpio> <gpio>..." of `adc`; 0 on success. */
+static int set_adc(const char *text)
+{
+	uint64_t pins = 0;
+	while (*text) {
+		char *end;
+		if (*text != ' ' || !isdigit((unsigned char)text[1]))
+			return -1;
+		unsigned long pin = strtoul(text + 1, &end, 10);
+		if (pin >= 64)
+			return -1;
+		pins |= 1ull << pin;
+		text = end;
+	}
+	adc_mapped = pins;
+	return 0;
+}
+
 /* Reads commands until a run with a horizon after now. */
 static void wait_for_run(void)
 {
@@ -269,6 +297,8 @@ static void wait_for_run(void)
 		} else if (!strncmp(line, "wifi ", 5) && sscanf(line, "wifi %" SCNu64, &ps) == 1 &&
 			   strchr(line + 5, ' ') && add_wifi(ps, strchr(line + 5, ' ') + 1) == 0) {
 			/* added */
+		} else if (!strncmp(line, "adc", 3) && set_adc(line + 3) == 0) {
+			/* set */
 		} else if (sscanf(line, "power %u", &level) == 1 && level < 2) {
 			power_on = (int)level;
 		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
@@ -372,7 +402,15 @@ void lohuwika_emu_core_timer(void)
 		}
 		if (first < UARTS) {
 			send_first(first);
+			if (tx_handler[first])
+				tx_handler[first](tx_opaque[first]);
 			continue;
+		}
+		for (unsigned uart = 0; uart < UARTS; uart++) {
+			if (idle_due[uart] && !tx_count[uart] && busy_until[uart] <= now) {
+				idle_due[uart] = 0;
+				tx_handler[uart](tx_opaque[uart]);
+			}
 		}
 		/* Pin inputs before UART bytes of the same time. */
 		if (pin_count && pin_queue[0].time <= now &&
@@ -512,11 +550,40 @@ void lohuwika_emu_uart_tx(const struct lohuwika_emu_model *model, unsigned uart,
 	snprintf(tx->format, sizeof tx->format, "%.3s", format);
 	tx->byte = byte;
 	busy_until[uart] = start + frame_bits(tx->format) * bit_ps;
+	idle_due[uart] = tx_handler[uart] != NULL;
 	/* A byte that starts now is reported at once; later ones by the timer. */
 	if (start == now)
 		lohuwika_emu_core_timer();
 	else
 		rearm();
+}
+
+unsigned lohuwika_emu_uart_tx_waiting(const struct lohuwika_emu_model *model, unsigned uart)
+{
+	(void)model;
+	if (!active || uart >= UARTS)
+		return 0;
+	uint64_t now = now_ps();
+	unsigned waiting = (unsigned)tx_count[uart];
+	for (size_t i = 0; i < tx_count[uart] && tx_queue[uart][i].start <= now; i++)
+		waiting--;
+	return waiting;
+}
+
+int lohuwika_emu_uart_tx_busy(const struct lohuwika_emu_model *model, unsigned uart)
+{
+	(void)model;
+	return active && uart < UARTS && busy_until[uart] > now_ps();
+}
+
+void lohuwika_emu_uart_tx_handler(const struct lohuwika_emu_model *model, unsigned uart,
+				lohuwika_emu_tx_fn handler, void *opaque)
+{
+	(void)model;
+	if (uart < UARTS) {
+		tx_handler[uart] = handler;
+		tx_opaque[uart] = opaque;
+	}
 }
 
 void lohuwika_emu_uart_rx_handler(const struct lohuwika_emu_model *model, unsigned uart,
@@ -612,6 +679,33 @@ void lohuwika_emu_flash_erase(const struct lohuwika_emu_model *model, uint64_t o
 		    " exceeds the endurance of %" PRIu32 " cycles",
 		    erases[sector], sector * SECTOR_SIZE, endurance);
 	}
+}
+
+int lohuwika_emu_sample(const struct lohuwika_emu_model *model, unsigned pin, unsigned unit,
+		      unsigned channel, int64_t *microvolts)
+{
+	(void)model;
+	if (!active)
+		return -1;
+	if (pin >= 64 || !((adc_mapped >> pin) & 1)) {
+		say("log EMU012 ADC%u channel %u is GPIO%u, not mapped with mode 'adc'", unit, channel,
+		    pin);
+		fail("EMU012 ADC channel %u has no mapped node", channel);
+	}
+	say("sample %" PRIu64 " %u", host.now_ps(host.ctx), pin);
+	char line[64];
+	if (host.read_line(host.ctx, line, sizeof line) != 0 || !strcmp(line, "quit"))
+		host.quit(host.ctx, 0);
+	char rest;
+	if (sscanf(line, "value %" SCNd64 "%c", microvolts, &rest) != 1)
+		fail("EMU015 expected 'value', got '%.40s'", line);
+	return 0;
+}
+
+uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model)
+{
+	(void)model;
+	return adc_mapped;
 }
 
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text)

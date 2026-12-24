@@ -18,100 +18,35 @@ use std::collections::BTreeSet;
 
 use super::{Chip, ESP32, ESP32S3, pin_caps, uart_receiver};
 use crate::PinCaps;
-use crate::module::{PsramMode, modules};
+use crate::module::{Module, PsramMode, modules};
 
-/// Reference data of one chip. Pin numbers are GPIO numbers.
+#[path = "../tests/reference/table_045.rs"]
+mod table_045;
+
+use table_045::{ESP32_INPUT_ONLY, Reference as Table045};
+
+/// The 045 table of one chip with its target.
 struct Reference {
     chip: &'static Chip,
-    /// GPIO pads of the die (all packages).
-    gpios: &'static [u32],
-    /// Pads without output driver.
-    input_only: &'static [u32],
-    /// ADC1 and ADC2 channels.
-    adc: &'static [u32],
-    /// DAC outputs.
-    dac: &'static [u32],
-    /// Capacitive touch channels.
-    touch: &'static [u32],
-    /// Latched at reset (boot mode, flash voltage, log, JTAG source).
-    strapping: &'static [u32],
-    /// Default (TX, RX) of UART0, UART1, ...
-    uart: &'static [(u32, u32)],
-    /// SPI flash bus: taken by the flash on every module.
-    flash_bus: &'static [u32],
-    /// Taken by quad PSRAM on modules with PSRAM.
-    psram_quad: &'static [u32],
-    /// Taken in addition by octal PSRAM.
-    psram_octal: &'static [u32],
+    table: &'static Table045,
 }
 
-const fn range<const N: usize>(from: u32) -> [u32; N] {
-    let mut out = [0; N];
-    let mut i = 0;
-    while i < N {
-        out[i] = from + i as u32;
-        i += 1;
-    }
-    out
-}
+impl std::ops::Deref for Reference {
+    type Target = Table045;
 
-const ESP32_GPIOS: [u32; 35] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26,
-    27, 32, 33, 34, 35, 36, 37, 38, 39,
-];
-const ESP32S3_GPIOS: [u32; 45] = {
-    let mut out = [0; 45];
-    let mut i = 0;
-    while i < 22 {
-        out[i] = i as u32;
-        i += 1;
+    fn deref(&self) -> &Table045 {
+        self.table
     }
-    while i < 45 {
-        out[i] = i as u32 + 4;
-        i += 1;
-    }
-    out
-};
-const ESP32S3_ADC: [u32; 20] = range::<20>(1);
-const ESP32S3_TOUCH: [u32; 14] = range::<14>(1);
-const ESP32_INPUT_ONLY: [u32; 6] = range::<6>(34);
-const ESP32_FLASH: [u32; 6] = range::<6>(6);
-const ESP32S3_FLASH: [u32; 7] = range::<7>(26);
+}
 
 static ESP32_REF: Reference = Reference {
     chip: &ESP32,
-    // GPIO20: pad only in the ESP32-PICO-V3 package; ESP-IDF's valid mask
-    // has it (assumed: keep it, as the target does).
-    gpios: &ESP32_GPIOS,
-    input_only: &ESP32_INPUT_ONLY,
-    adc: &[
-        32, 33, 34, 35, 36, 37, 38, 39, // ADC1
-        0, 2, 4, 12, 13, 14, 15, 25, 26, 27, // ADC2 (not with Wi-Fi on)
-    ],
-    dac: &[25, 26],
-    touch: &[0, 2, 4, 12, 13, 14, 15, 27, 32, 33],
-    strapping: &[0, 2, 5, 12, 15],
-    uart: &[(1, 3), (10, 9), (17, 16)],
-    flash_bus: &ESP32_FLASH,
-    // WROVER-E and WROOM-32E with PSRAM (assumed for both).
-    psram_quad: &[16, 17],
-    psram_octal: &[],
+    table: &table_045::ESP32_REF,
 };
 
 static ESP32S3_REF: Reference = Reference {
     chip: &ESP32S3,
-    gpios: &ESP32S3_GPIOS,
-    input_only: &[],
-    adc: &ESP32S3_ADC,
-    dac: &[],
-    touch: &ESP32S3_TOUCH,
-    strapping: &[0, 3, 45, 46],
-    uart: &[(43, 44), (17, 18)],
-    // SPICS1, SPIHD, SPIWP, SPICS0, SPICLK, SPIQ, SPID: flash and quad PSRAM.
-    flash_bus: &ESP32S3_FLASH,
-    psram_quad: &[],
-    // SPIIO4 to SPIIO7, SPIDQS.
-    psram_octal: &[33, 34, 35, 36, 37],
+    table: &table_045::ESP32S3_REF,
 };
 
 fn name(gpio: u32) -> String {
@@ -144,7 +79,7 @@ fn pin_set_is_the_datasheet_pin_set() {
 fn pins_the_chip_lacks_are_not_offered() {
     // Negative: numbers without a pad.
     let lacks: [(&Chip, &[u32]); 2] = [
-        (&ESP32, &[24, 28, 29, 30, 31, 40, 41, 48]),
+        (&ESP32, &[20, 24, 28, 29, 30, 31, 40, 41, 48]),
         (&ESP32S3, &[22, 23, 24, 25, 49, 50, 63]),
     ];
     for (chip, gpios) in lacks {
@@ -379,8 +314,8 @@ fn every_gpio_is_an_input() {
 }
 
 #[test]
-#[ignore = "gap emu#047: no adc mode on the ADC channels"]
 fn adc_channels_offer_adc() {
+    // TC-047-1: was ignored; `gap_047_no_pin_offers_adc_today` removed.
     for r in both() {
         for gpio in r.adc {
             assert!(
@@ -393,17 +328,6 @@ fn adc_channels_offer_adc() {
 }
 
 #[test]
-fn gap_047_no_pin_offers_adc_today() {
-    for r in both() {
-        assert!(
-            r.chip.pins.iter().all(|p| !pin_caps(r.chip, None, p).adc),
-            "{}",
-            r.chip.id
-        );
-    }
-}
-
-#[test]
 fn esp32_has_en_and_strapping_pins() {
     assert!(ESP32.pins.contains(&"EN"));
     let got: BTreeSet<String> = ESP32.strapping.iter().map(|p| (*p).to_string()).collect();
@@ -411,33 +335,73 @@ fn esp32_has_en_and_strapping_pins() {
     assert_eq!(got, want);
 }
 
+/// ESP32-S3 SPICS1: chip select of the PSRAM on the SPI0/1 bus.
+const SPICS1: u32 = 26;
+
 /// Pins the module itself uses (flash, PSRAM): a board cannot use them.
-fn module_reserved(r: &Reference, psram: PsramMode) -> Vec<u32> {
-    let mut out = r.flash_bus.to_vec();
-    if psram != PsramMode::None {
-        out.extend(r.psram_quad);
+/// TC-078-2: per module datasheet, not per PSRAM mode alone. The flash
+/// alone does not use ESP32-S3 SPICS1 (ESP32-S3 Series Datasheet v2.2,
+/// section 2.3.4: 6 GPIOs for flash or PSRAM, 7 for both; ESP32-S3-MINI-1
+/// datasheet v1.7, Table 3-1 note b). ESP32-WROOM-32E with PSRAM uses only
+/// GPIO16 (ESP32-WROOM-32E datasheet v2.1, Table 3 note 3); the WROVER-E
+/// also GPIO17 (ESP32-WROVER-E datasheet v2.4, Table 3: pins 27, 28 NC).
+fn module_reserved(r: &Reference, m: &Module) -> Vec<u32> {
+    let psram = m.psram_mode != PsramMode::None;
+    let mut out: Vec<u32> = r
+        .flash_bus
+        .iter()
+        .copied()
+        .filter(|gpio| psram || r.chip.id != "esp32s3" || *gpio != SPICS1)
+        .collect();
+    if psram {
+        let wrover = m.name.starts_with("esp32-wrover");
+        out.extend(r.psram_quad.iter().filter(|gpio| **gpio != 17 || wrover));
     }
-    if psram == PsramMode::Octal {
+    if m.psram_mode == PsramMode::Octal {
         out.extend(r.psram_octal);
     }
+    out.sort_unstable();
     out
 }
 
 #[test]
 fn module_reserved_pins_per_variant() {
-    // What `serve --module` refuses (emu#049).
-    let s3 = |mode| module_reserved(&ESP32S3_REF, mode);
-    assert_eq!(s3(PsramMode::None), (26..=32).collect::<Vec<_>>());
-    assert_eq!(s3(PsramMode::Quad), (26..=32).collect::<Vec<_>>());
-    assert_eq!(s3(PsramMode::Octal), (26..=37).collect::<Vec<_>>());
-    assert_eq!(
-        module_reserved(&ESP32_REF, PsramMode::None),
-        (6..=11).collect::<Vec<_>>()
-    );
-    assert_eq!(
-        module_reserved(&ESP32_REF, PsramMode::Quad),
-        vec![6, 7, 8, 9, 10, 11, 16, 17]
-    );
+    // What `serve --module` refuses (emu#049). TC-078-2: per module.
+    let reserved = |name: &str| {
+        let m = crate::module::find_module(name).unwrap();
+        let r = if m.chip == "esp32" {
+            &ESP32_REF
+        } else {
+            &ESP32S3_REF
+        };
+        module_reserved(r, m)
+    };
+    let range = |from: u32, to: u32| (from..=to).collect::<Vec<_>>();
+    for flash in [4, 8, 16] {
+        assert_eq!(
+            reserved(&format!("esp32-s3-wroom-1-n{flash}")),
+            range(27, 32)
+        );
+        assert_eq!(
+            reserved(&format!("esp32-s3-wroom-1-n{flash}r2")),
+            range(26, 32)
+        );
+        assert_eq!(
+            reserved(&format!("esp32-s3-wroom-1-n{flash}r8")),
+            range(26, 37)
+        );
+        assert_eq!(reserved(&format!("esp32-wroom-32e-n{flash}")), range(6, 11));
+        assert_eq!(
+            reserved(&format!("esp32-wroom-32e-n{flash}r2")),
+            vec![6, 7, 8, 9, 10, 11, 16]
+        );
+        assert_eq!(
+            reserved(&format!("esp32-wrover-e-n{flash}r8")),
+            vec![6, 7, 8, 9, 10, 11, 16, 17]
+        );
+    }
+    assert_eq!(reserved("esp32-s3-mini-1-n8"), range(27, 32));
+    assert_eq!(reserved("esp32-s3-mini-1-n4r2"), range(26, 32));
 }
 
 #[test]
@@ -449,7 +413,7 @@ fn module_refuses_its_flash_and_psram_pins() {
         } else {
             &ESP32S3_REF
         };
-        let taken = module_reserved(r, m.psram_mode);
+        let taken = module_reserved(r, m);
         for gpio in r.gpios {
             let pin = name(*gpio);
             let caps = pin_caps(r.chip, Some(m), &pin);
@@ -461,4 +425,126 @@ fn module_refuses_its_flash_and_psram_pins() {
             }
         }
     }
+}
+
+// ------------------------------------------------------------ chip matrix
+
+/// emu#078: differences between the target and the chip matrix: pins,
+/// modes, input-only, ADC, strapping, UART defaults, modules.
+fn target_differences(chip: &Chip, matrix: &crate::matrix::Matrix) -> Vec<String> {
+    use crate::matrix::Function;
+    let mut out = Vec::new();
+    let pads: BTreeSet<u32> = matrix.gpios.iter().map(|g| g.gpio).collect();
+    if target_gpios(chip) != pads {
+        out.push(format!("{}: GPIO set differs", chip.id));
+    }
+    for g in &matrix.gpios {
+        let pin = g.name();
+        let caps = pin_caps(chip, None, &pin);
+        for (what, target, want) in [
+            ("output", caps.output, g.has(Function::Output)),
+            ("input", caps.input, g.has(Function::Input)),
+            ("adc", caps.adc, g.has(Function::Adc)),
+            (
+                "input-only",
+                chip.input_only.contains(&pin.as_str()),
+                g.has(Function::InputOnly),
+            ),
+            (
+                "strapping",
+                chip.strapping.contains(&pin.as_str()),
+                g.has(Function::Strapping),
+            ),
+        ] {
+            if target != want {
+                out.push(format!(
+                    "{} {pin}: {what}: target {target}, matrix {want}",
+                    chip.id
+                ));
+            }
+        }
+    }
+    let uarts: Vec<(String, String)> = matrix
+        .uarts
+        .iter()
+        .map(|u| (name(u.tx), name(u.rx)))
+        .collect();
+    let target: Vec<(String, String)> = chip
+        .uart_pins
+        .iter()
+        .map(|(tx, rx)| ((*tx).to_string(), (*rx).to_string()))
+        .collect();
+    if uarts != target {
+        out.push(format!("{}: UART pins differ", chip.id));
+    }
+    let of_chip: Vec<&Module> = modules().iter().filter(|m| m.chip == chip.id).collect();
+    if of_chip.len() != matrix.modules.len() {
+        out.push(format!("{}: module count differs", chip.id));
+    }
+    for m in of_chip {
+        let Some(entry) = matrix.module(&m.name) else {
+            out.push(format!("{}: not in the matrix", m.name));
+            continue;
+        };
+        let sizes = (
+            m.flash_mib,
+            m.psram_mib,
+            m.psram_mode,
+            m.sram_kib,
+            m.rtc_fast_kib,
+            m.rtc_slow_kib,
+        );
+        let want = (
+            entry.flash_mib,
+            entry.psram_mib,
+            entry.psram_mode,
+            matrix.memory.sram_kib,
+            matrix.memory.rtc_fast_kib,
+            matrix.memory.rtc_slow_kib,
+        );
+        if sizes != want {
+            out.push(format!("{}: sizes {sizes:?}, matrix {want:?}", m.name));
+        }
+        for gpio in &pads {
+            if m.reserved(*gpio) != entry.reserved(*gpio) {
+                out.push(format!("{} GPIO{gpio}: reserved differs", m.name));
+            }
+        }
+    }
+    out
+}
+
+fn matrix_of(chip: &str) -> crate::matrix::Matrix {
+    crate::matrix::builtin(chip).unwrap().unwrap()
+}
+
+#[test]
+fn target_agrees_with_the_matrix() {
+    for chip in [&ESP32, &ESP32S3] {
+        assert_eq!(
+            target_differences(chip, &matrix_of(chip.id)),
+            Vec::<String>::new()
+        );
+    }
+}
+
+#[test]
+fn target_check_finds_a_changed_matrix() {
+    // Negative: GPIO4 without ADC, a module without its PSRAM pin.
+    let text = crate::matrix::builtin_text("esp32")
+        .unwrap()
+        .replacen(
+            "\"spi-out\", \"spi-in\", \"adc\", \"touch\"]\nadc = [2, 0]",
+            "\"spi-out\", \"spi-in\", \"touch\"]",
+            1,
+        )
+        .replacen("psram_pins = [16, 17]", "psram_pins = [16]", 1);
+    let matrix = crate::matrix::parse("esp32.toml", &text).unwrap();
+    assert_eq!(
+        target_differences(&ESP32, &matrix),
+        [
+            "esp32 GPIO4: adc: target true, matrix false",
+            "esp32-wrover-e-n4r8 GPIO17: reserved differs",
+        ]
+    );
 }

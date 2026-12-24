@@ -189,7 +189,8 @@ mod speed_medium {
         let mut client = Client::connect(&spec, Encoding::Json);
         let hello = client.hello_with(capabilities);
         // Test-Change TC-028-2: `power` offered too (emu#028 R1).
-        assert_eq!(hello.capabilities, ["power", "pwm", "uart"]);
+        // Test-Change TC-047-2: and `sample` (emu#047 R1).
+        assert_eq!(hello.capabilities, ["power", "pwm", "sample", "uart"]);
         (child, client)
     }
 

@@ -1,0 +1,7 @@
+# Phone of the Bluetooth LE example (emu#027), steps: docs/ble.md.
+{"op":"connect","name":"sensor","timeout_s":10}
+{"op":"read","char":"2a19"}
+{"op":"write","char":"fff2","value":"2a"}
+{"op":"subscribe","char":"fff1"}
+{"op":"wait_notify","count":10,"timeout_s":20}
+{"op":"disconnect"}

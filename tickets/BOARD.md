@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-19. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-25. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -8,16 +8,18 @@ counts.
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | in-progress | hard | dennisclaude1 | dev | emu#005 (done) |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
-| 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 047 | [ADC, DAC and touch pins on ESP32 and ESP32-S3](047-esp32-analog-pins/rd.md) | ready | expert | none | dev | none |
-| 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
-| 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | expert | none | dev | none |
+| 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | medium | none | dev | 053 (done) |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | blocked | easy | - | dev | 018 |
+| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
+| 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
+| 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
+| 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | in-progress | expert | dennisclaude1 | dev | 078 (done) |
+| 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | ready | hard | none | dev | 078 (done) |
+| 083 | [Cleanup after 053 to 082 (5 tickets since 076)](083-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 084 | [Chip matrix loader: wrong checks for large numbers](084-matrix-number-checks/rd.md) | ready | easy | none | dev | none |
+| 085 | [`serve --module` offers pads that have no module pin](085-module-pads-without-pin/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -30,10 +32,15 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
+- **083: cleanup due** (5 merged tickets since 076: 077, 082, 081, 053, 078; 2026-12-25). Takes priority over new feature tickets.
+- 056: 053 merged 2026-12-25. R1 is documented error bounds only per
+  [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
+- 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
+- **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
-- 027: radio medium (024) on `dev` since 2026-12-11.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: LoHuWiKa#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
 - 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
@@ -53,23 +60,26 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
-- 009: code done, merge needs Henry's answer on golden traces
-  ([question](../decisions/open/2026-12-19-009-trace-hello-golden.md)). 070: needs 009 (2026-12-19).
-- 053, 052: merge needs Henry's answer on golden times
-  ([question](../decisions/open/2026-12-19-053-power-trace-golden.md)).
-- 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
-  2026-12-11) (Henry, 2026-12-11).
+- 009: merge free, golden traces per [decision](../decisions/closed/2026-12-19-009-trace-hello-golden.md)
+  (Henry, 2026-12-21, A). 070: needs 009 (2026-12-19).
+- 063: merge free, golden times per [decision](../decisions/closed/2026-12-19-063-power-trace-golden.md)
+  (Henry, 2026-12-21, A). 053 and 052 merged 2026-12-25: measure the times again. 073: needs 063 (2026-12-19).
+- 043: needs 018 (Dennis's AI, 2026-12-11).
 
 ## Stale locks
 
-None.
+- 018: DennisPockrandt, last push 2026-12-13, expected duration 3d. Blocks 043.
+- 063: dennisclaude1, last push 2026-12-19 19:46 UTC, no expected duration. Blocks 073.
 
 ## Open decisions
 
-- [009: change the hello line in four recorded traces?](../decisions/open/2026-12-19-009-trace-hello-golden.md)
-  (blocks the merge of 009)
-- [053: change five times in the recorded ESP32-S3 power trace?](../decisions/open/2026-12-19-053-power-trace-golden.md)
-  (blocks the merge of 053 and 052)
+None.
+
+Closed on 2026-12-21:
+[009](../decisions/closed/2026-12-19-009-trace-hello-golden.md),
+[053](../decisions/closed/2026-12-19-053-power-trace-golden.md),
+[063](../decisions/closed/2026-12-19-063-power-trace-golden.md),
+[056](../decisions/closed/2026-12-20-056-instruction-timing.md).
 
 Closed on 2026-12-09:
 [006](../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md),
@@ -113,3 +123,17 @@ Closed on 2026-12-09:
 - TC-051-1 (emu#051): erase time test no longer ignored, upper bound added.
 - TC-051-2 (emu#051): upload cut later with a smaller image, same text expected.
 - TC-051-3 (emu#051): three complete upload tests are class slow.
+- TC-047-1 (emu#047): ADC pin test no longer ignored, gap test removed.
+- TC-047-2 (emu#047): QEMU endpoints offer `sample`.
+- TC-047-3 (emu#047): `hello` offers `adc` on the ADC channels.
+- TC-075-1 (emu#075): ESP32-S3 ADC test expects calibrated readings.
+- TC-053-1 (emu#053): ESP32-S3 cycle counter expected at 240 MHz.
+- TC-053-2 (emu#053): demo `BOOT` ends at 25 ms.
+- TC-053-3 (emu#053): golden ESP32-S3 power trace: five boot times, run end 45 ms.
+- TC-078-1 (emu#078): ESP32 has 34 GPIOs, GPIO20 refused with `P0002`.
+- TC-078-2 (emu#078): module pins per module datasheet (WROOM-32E `r2` GPIO17 and S3 GPIO26 without PSRAM free).
+- TC-052-1 (emu#052): UART gap tests of 045 no longer ignored.
+- TC-052-2 (emu#052): printf flood tests expect line-timed output.
+- TC-052-3 (emu#052): ESP32 runs end 20 ms later (boot log at its line time).
+- TC-052-4 (emu#052): golden ESP32-S3 power trace: five boot times, run end 65 ms.
+- TC-052-5 (emu#052): ESP32-S3 ADC test reads only complete lines.

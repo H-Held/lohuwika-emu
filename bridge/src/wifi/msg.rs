@@ -7,6 +7,8 @@
 //! the type, then the fields below. Strings: length byte, bytes. The shim
 //! (`examples/components/esp_wifi/lohuwika_wifi.c`) has the same layout.
 
+use super::frame::ESPNOW_MAX;
+
 /// Largest message: type, interface, RSSI and an Ethernet frame of 1514
 /// bytes, with room.
 pub const MAX_LEN: usize = 1600;
@@ -72,6 +74,21 @@ pub enum Command {
     Tx { iface: Iface, frame: Vec<u8> },
     /// `esp_wifi_deauth_sta`: `aid` 0: every station.
     DeauthSta { aid: u16 },
+    /// `esp_now_send` to one address (emu#026). `key`: hash of the keys of an
+    /// encrypted peer.
+    NowSend {
+        iface: Iface,
+        dst: [u8; 6],
+        key: Option<[u8; 8]>,
+        data: Vec<u8>,
+    },
+    /// `esp_wifi_set_channel`.
+    SetChannel { channel: u8 },
+    /// Bluetooth LE controller on (emu#027), or on again: its public
+    /// address, little endian.
+    BleOpen { address: [u8; 6] },
+    /// HCI packet (H4) of the host stack.
+    Hci(Vec<u8>),
 }
 
 /// Bridge to firmware.
@@ -111,6 +128,24 @@ pub enum Event {
         rssi: i8,
         frame: Vec<u8>,
     },
+    /// ESP-NOW frame received (emu#026).
+    NowRx {
+        src: [u8; 6],
+        dst: [u8; 6],
+        rssi: i8,
+        channel: u8,
+        key: Option<[u8; 8]>,
+        data: Vec<u8>,
+    },
+    /// An ESP-NOW frame is done. `status` 0: sent (unicast: acknowledged),
+    /// 1: failed.
+    NowSent {
+        iface: Iface,
+        dst: [u8; 6],
+        status: u8,
+    },
+    /// HCI packet (H4) of the Bluetooth LE controller (emu#027).
+    Hci(Vec<u8>),
 }
 
 const START: u8 = 0x01;
@@ -120,6 +155,8 @@ const DISCONNECT: u8 = 0x04;
 const SCAN: u8 = 0x05;
 const TX: u8 = 0x06;
 const DEAUTH_STA: u8 = 0x07;
+const NOW_SEND: u8 = 0x08;
+const SET_CHANNEL: u8 = 0x09;
 
 const SCAN_DONE: u8 = 0x81;
 const STA_CONNECTED: u8 = 0x82;
@@ -127,6 +164,11 @@ const STA_DISCONNECTED: u8 = 0x83;
 const AP_STA_CONNECTED: u8 = 0x84;
 const AP_STA_DISCONNECTED: u8 = 0x85;
 const RX: u8 = 0x86;
+const NOW_RX: u8 = 0x87;
+const NOW_SENT: u8 = 0x88;
+/// Bluetooth LE, both ways: then an H4 packet, or 0 and the address. The QEMU
+/// device routes by this byte.
+const BLE: u8 = 0xb0;
 
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -161,6 +203,21 @@ impl<'a> Reader<'a> {
         Some(self.take(n)?.to_vec())
     }
 
+    fn iface(&mut self) -> Option<Iface> {
+        match self.u8()? {
+            0 => Some(Iface::Sta),
+            1 => Some(Iface::Ap),
+            _ => None,
+        }
+    }
+
+    /// Flag byte and 8 bytes.
+    fn key(&mut self) -> Option<Option<[u8; 8]>> {
+        let set = self.u8()? != 0;
+        let key = self.take(8)?.try_into().ok()?;
+        Some(set.then_some(key))
+    }
+
     fn rest(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.bytes).to_vec()
     }
@@ -174,6 +231,11 @@ fn put_text(out: &mut Vec<u8>, text: &[u8]) {
     let n = text.len().min(255);
     out.push(n as u8);
     out.extend_from_slice(&text[..n]);
+}
+
+fn put_key(out: &mut Vec<u8>, key: Option<[u8; 8]>) {
+    out.push(u8::from(key.is_some()));
+    out.extend(key.unwrap_or_default());
 }
 
 impl Command {
@@ -231,11 +293,7 @@ impl Command {
                 }
             }
             TX => {
-                let iface = match r.u8()? {
-                    0 => Iface::Sta,
-                    1 => Iface::Ap,
-                    _ => return None,
-                };
+                let iface = r.iface()?;
                 let frame = r.rest();
                 if frame.len() < 14 {
                     return None;
@@ -243,6 +301,29 @@ impl Command {
                 Self::Tx { iface, frame }
             }
             DEAUTH_STA => Self::DeauthSta { aid: r.u16()? },
+            NOW_SEND => {
+                let iface = r.iface()?;
+                let dst = r.mac()?;
+                let key = r.key()?;
+                let data = r.rest();
+                if data.is_empty() || data.len() > ESPNOW_MAX {
+                    return None;
+                }
+                Self::NowSend {
+                    iface,
+                    dst,
+                    key,
+                    data,
+                }
+            }
+            SET_CHANNEL => Self::SetChannel { channel: r.u8()? },
+            BLE => match r.rest().as_slice() {
+                [0, address @ ..] => Self::BleOpen {
+                    address: address.try_into().ok()?,
+                },
+                [] => return None,
+                packet => Self::Hci(packet.to_vec()),
+            },
             _ => return None,
         };
         r.end()?;
@@ -298,6 +379,26 @@ impl Command {
             Self::DeauthSta { aid } => {
                 out.push(DEAUTH_STA);
                 out.extend(aid.to_le_bytes());
+            }
+            Self::NowSend {
+                iface,
+                dst,
+                key,
+                data,
+            } => {
+                out.extend([NOW_SEND, *iface as u8]);
+                out.extend(dst);
+                put_key(&mut out, *key);
+                out.extend(data);
+            }
+            Self::SetChannel { channel } => out.extend([SET_CHANNEL, *channel]),
+            Self::BleOpen { address } => {
+                out.extend([BLE, 0]);
+                out.extend(address);
+            }
+            Self::Hci(packet) => {
+                out.push(BLE);
+                out.extend(packet);
             }
         }
         out
@@ -357,6 +458,30 @@ impl Event {
             Self::Rx { iface, rssi, frame } => {
                 out.extend([RX, *iface as u8, *rssi as u8]);
                 out.extend(frame);
+            }
+            Self::NowRx {
+                src,
+                dst,
+                rssi,
+                channel,
+                key,
+                data,
+            } => {
+                out.push(NOW_RX);
+                out.extend(src);
+                out.extend(dst);
+                out.extend([*rssi as u8, *channel]);
+                put_key(&mut out, *key);
+                out.extend(data);
+            }
+            Self::NowSent { iface, dst, status } => {
+                out.extend([NOW_SENT, *iface as u8]);
+                out.extend(dst);
+                out.push(*status);
+            }
+            Self::Hci(packet) => {
+                out.push(BLE);
+                out.extend(packet);
             }
         }
         out
@@ -424,11 +549,7 @@ impl Event {
                 reason: r.u16()?,
             },
             RX => {
-                let iface = match r.u8()? {
-                    0 => Iface::Sta,
-                    1 => Iface::Ap,
-                    _ => return None,
-                };
+                let iface = r.iface()?;
                 let rssi = r.u8()? as i8;
                 Self::Rx {
                     iface,
@@ -436,6 +557,20 @@ impl Event {
                     frame: r.rest(),
                 }
             }
+            NOW_RX => Self::NowRx {
+                src: r.mac()?,
+                dst: r.mac()?,
+                rssi: r.u8()? as i8,
+                channel: r.u8()?,
+                key: r.key()?,
+                data: r.rest(),
+            },
+            NOW_SENT => Self::NowSent {
+                iface: r.iface()?,
+                dst: r.mac()?,
+                status: r.u8()?,
+            },
+            BLE => Self::Hci(r.rest()),
             _ => return None,
         };
         r.end()?;
@@ -487,6 +622,19 @@ mod tests {
                 frame: vec![0xff; 60],
             },
             Command::DeauthSta { aid: 2 },
+            Command::NowSend {
+                iface: Iface::Sta,
+                dst: [0xff; 6],
+                key: None,
+                data: vec![7; 250],
+            },
+            Command::NowSend {
+                iface: Iface::Ap,
+                dst: [2, 0, 0, 0, 0, 1],
+                key: Some([1, 2, 3, 4, 5, 6, 7, 8]),
+                data: vec![7],
+            },
+            Command::SetChannel { channel: 11 },
         ];
         for command in commands {
             assert_eq!(Command::decode(&command.encode()), Some(command.clone()));
@@ -534,9 +682,46 @@ mod tests {
                 rssi: -60,
                 frame: vec![1; 64],
             },
+            Event::NowRx {
+                src: [1; 6],
+                dst: [0xff; 6],
+                rssi: -70,
+                channel: 6,
+                key: Some([9; 8]),
+                data: b"hi".to_vec(),
+            },
+            Event::NowSent {
+                iface: Iface::Ap,
+                dst: [2; 6],
+                status: 1,
+            },
         ];
         for event in events {
             assert_eq!(Event::decode(&event.encode()), Some(event.clone()));
+        }
+    }
+
+    #[test]
+    fn ble_messages_round_trip() {
+        for command in [
+            Command::BleOpen {
+                address: [1, 2, 3, 4, 5, 6],
+            },
+            Command::Hci(vec![1, 3, 12, 0]),
+        ] {
+            let bytes = command.encode();
+            assert_eq!(bytes[0], 0xb0);
+            assert_eq!(Command::decode(&bytes), Some(command));
+        }
+        let event = Event::Hci(vec![4, 0x0e, 1, 0]);
+        assert_eq!(Event::decode(&event.encode()), Some(event));
+        // No packet; short and long address.
+        for bytes in [
+            &[0xb0][..],
+            &[0xb0, 0, 1, 2, 3, 4, 5],
+            &[0xb0, 0, 1, 2, 3, 4, 5, 6, 7],
+        ] {
+            assert_eq!(Command::decode(bytes), None);
         }
     }
 
@@ -550,5 +735,12 @@ mod tests {
         assert_eq!(Command::decode(&[TX, 0, 1, 2, 3]), None);
         assert_eq!(Command::decode(&[TX, 2].repeat(10)), None);
         assert_eq!(Event::decode(&[RX, 5, 0]), None);
+        // ESP-NOW: no data, 251 bytes.
+        for len in [0, 251] {
+            let mut bytes = vec![NOW_SEND, 0];
+            bytes.extend([0; 15]);
+            bytes.extend(vec![1; len]);
+            assert_eq!(Command::decode(&bytes), None);
+        }
     }
 }

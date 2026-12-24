@@ -153,18 +153,19 @@ Test: `nvs_rewrites_and_sector_erases_keep_working` (`speed_slow`).
 |---|---|---|---|
 | `esp_rom_printf` in an esp_timer ISR, 10 x 1 ms | allowed, all lines | all 10 lines | pass |
 | `printf` in an ISR | `abort()` (stdout lock in ISR), "abort() was called at PC 0x... on core 0", backtrace | same, then "CPU halted." | pass |
-| `flood 500`: 500 bytes printf at once | all bytes, one frame (86.8 us) apart; printf blocks about 32 ms | all bytes, line span 44.0 ms; printf returns after 282 us (ESP32) / 255 us (S3) | **gap G3** |
-| `flood 3000` | printf blocks, nothing lost | `error EMU015: UART0: more than 1024 bytes wait for the line`, QEMU stops, queued bytes lost | **gap G4** |
-| `mixed 60`: ISR `!` every 1 ms, main prints 600 bytes | all bytes; about 40 `!` inside main's text (FIFO has room while printf waits) | all 60 `!` and 600 bytes; 0 `!` inside main's text; main printf 329 us / 302 us | **gap G3** |
+| `flood 500`: 500 bytes printf at once | all bytes, one frame (86.8 us) apart; printf blocks about 32 ms | all bytes, line span 44.0 ms; printf returns after 37.3 ms (ESP32) / 37.5 ms (S3) | pass (emu#052) |
+| `flood 3000` | printf blocks, nothing lost | same | pass (emu#052) |
+| `mixed 60`: ISR `!` every 1 ms, main prints 600 bytes | all bytes; about 40 `!` inside main's text (FIFO has room while printf waits) | all 60 `!` and 600 bytes; 49 `!` inside main's text; main printf 49.4 ms / 49.7 ms | pass (emu#052) |
 
-Cause of G3, G4: QEMU's UART empties the TX FIFO at once (FIFO never
-full, `TXFIFO_CNT` 0); the bridge then times the bytes on the line and keeps
-at most 1024 waiting (`qemu/hooks/lohuwika_emu_core.c`, `TX_QUEUE`). Firmware
-never waits for the UART. Nothing is lost below 1024 waiting bytes.
+G3, G4 closed by emu#052: the bridge times the bytes on the line, the UART
+model shows the firmware the waiting bytes as the fill level of its 128 byte
+TX FIFO (`qemu/patches/0019-uart-tx-fifo.patch`). Firmware that writes
+without checking the fill level: 1024 bytes wait at most, `EMU015` beyond
+(a chip loses the bytes).
 
 Tests: `esp_rom_printf_in_an_isr_works`, `printf_in_an_isr_aborts`,
 `printf_flood_inside_the_bridge_queue_is_line_timed`,
-`printf_flood_past_the_bridge_queue_ends_the_session`,
+`printf_flood_past_the_bridge_queue_keeps_the_session`,
 `isr_output_during_a_printf_flood_is_not_lost`; gaps
 `gap_printf_flood_blocks_like_a_real_uart`,
 `gap_printf_flood_of_3000_bytes_arrives`,
@@ -180,11 +181,11 @@ Tests: `esp_rom_printf_in_an_isr_works`, `printf_in_an_isr_aborts`,
 | `1.0f / 0.0f` | inf, no trap | same | same |
 | integer `1 / 0` | IntegerDivideByZero panic | "Guru Meditation Error: Core  0 panic'ed (IntegerDivideByZero). Exception was unhandled." | same |
 | CPU clock (`esp_rom_get_cpu_ticks_per_us`) | 240 | 240 | 240 |
-| CCOUNT over 10 ms | 2400000 | 2399989 (240.0 MHz) | 399988 (40.0 MHz): **gap G5** |
-| 20000 x float mul+add | FPU | 154772 cycles, 644 us | 25609 cycles (40 MHz), 640 us |
-| 20000 x double mul+add | software | 2045205 cycles, 8522 us | 353668 cycles, 8842 us |
+| CCOUNT over 10 ms | 2400000 | 2399989 (240.0 MHz) | 2399881 (240.0 MHz) |
+| 20000 x float mul+add | FPU | 154772 cycles, 644 us | 153649 cycles, 640 us |
+| 20000 x double mul+add | software | 2045205 cycles, 8522 us | 2122013 cycles, 8842 us |
 | double / float | several times | 13.2 | 13.8 |
-| 100000 x (addi + taken bnez) | >= 200000 cycles, >= 833 us | 808 us, 193983 cycles | 808 us, 32325 cycles |
+| 100000 x (addi + taken bnez) | >= 200000 cycles, >= 833 us | 808 us, 193983 cycles | 808 us, 193951 cycles |
 
 - Timing: QEMU runs with `-icount shift=2`: every instruction takes 4 ns of
   virtual time, whatever it is (taken branch, FPU, cache miss, flash wait
@@ -193,12 +194,15 @@ Tests: `esp_rom_printf_in_an_isr_works`, `printf_in_an_isr_aborts`,
   accurate: **gap G8** (`gap_instruction_timing_is_cycle_accurate`).
   Relative costs from instruction counts (double/float 13x) stay
   realistic.
-- G5: on the ESP32-S3 target CCOUNT counts at 40 MHz although ESP-IDF set
-  240 MHz; ESP32 target: 240 MHz.
+- CCOUNT counts at the CPU clock the firmware selects on both targets
+  (ESP32-S3: was gap G5, 40 MHz, fixed by emu#053; 40 MHz after a reset).
+  Waits counted in cycles have their real length after the firmware raises
+  the clock: the ESP32-S3 starts in about 32 ms instead of 41 ms.
 
 Tests: `integer_wrap_float_double_and_instruction_time`,
-`cycle_counter_rate`, `integer_division_by_zero_panics`; gaps
-`gap_esp32s3_cycle_counter_runs_at_240_mhz`,
+`cycle_counter_rate`, `gap_esp32s3_cycle_counter_runs_at_240_mhz` (name kept
+from the gap), `en_reset_sets_the_cpu_clock_back`,
+`integer_division_by_zero_panics`; gap
 `gap_instruction_timing_is_cycle_accurate`.
 
 ### 6. Start sequence
@@ -210,28 +214,24 @@ Tests: `integer_wrap_float_double_and_instruction_time`,
 | ROM banner | `ets Jul 29 2019 12:21:46` at 0.33 ms | `ESP-ROM:esp32s3-20210327` at 10.1 ms |
 | Reset cause in the ROM banner | `rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)` | `rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)` |
 | ROM text up to app_main | 435 bytes (banner, `load:`, `entry 0x400805e4`) | 361 bytes |
-| First app_main line on the wire | 28.9 ms | 53.5 ms |
-| `esp_timer_get_time()` at app_main | 756 us | 42088 us |
+| First app_main line on the wire | 38.7 ms | 62.4 ms |
+| `esp_timer_get_time()` at app_main | 756 us | 50758 us |
 | `esp_reset_reason()` | 1 (`ESP_RST_POWERON`) | 1 |
 
 Order checked: ROM banner, `rst:0x1 (POWERON`, `entry 0x`, `VAL chip`,
 `VAL ready 1`; one boot only, no panic. Real chip: same order (assumption:
-a QEMU start is a power-on). The ~41 ms of `esp32.rs` is the S3 time
+a QEMU start is a power-on). The ~51 ms of `esp32.rs` is the S3 time
 without PSRAM init; with the PSRAM driver app_main comes later.
 
 `validate/bootlog` (ESP-IDF default log level INFO):
 
-- **Gap G4 at boot**: bootloader and app start print about 2 KB at once;
-  more than 1024 bytes wait for the line: `error EMU015: UART0: more than
-  1024 bytes wait for the line`, QEMU stops before app_main. Only the first
-  ROM line arrives (ESP32 `ets Jul 29 2019 12:21:46`, S3
-  `ESP-ROM:esp32s3-20210327\r\nBuild:M`). Firmware with ESP-IDF's
-  default log level cannot run on the targets today. Real chip: full log,
-  boot slowed by the log's line time
+- Bootloader and app start print about 2 KB; the log arrives complete and
+  slows the boot by its line time, as on the chip (G4, closed by emu#052;
+  was: `EMU015` before app_main)
   (`gap_boot_log_at_info_arrives_and_delays_app_main`).
 
 Tests: `boot_order_reset_reason_and_time_to_app_main`,
-`boot_log_at_info_ends_the_session_with_emu015`.
+`boot_log_at_info_keeps_the_session`.
 
 ### 7. Wi-Fi on `dev`
 
@@ -254,9 +254,9 @@ Ignored tests; run with `--ignored`, they fail until fixed.
 |---|---|---|
 | G1 (emu#050, closed) | was: no flash wear model. Now: limit per test, `EMU045` warning / `EMU046` error | `flash_endurance_*` tests (`speed_medium`) |
 | G2 (emu#051, closed) | was: flash sector erase 0.1 to 0.2 ms instead of about 45 ms | `gap_sector_erase_takes_real_time` |
-| G3 (emu#052) | UART TX FIFO drains at once: printf never waits, ISR output not interleaved | `gap_printf_flood_blocks_like_a_real_uart`, `gap_isr_output_interleaves_with_a_blocked_printf` |
-| G4 (emu#052) | over 1024 bytes waiting for the UART line: `EMU015`, session ends, bytes lost (also ESP-IDF INFO boot log) | `gap_printf_flood_of_3000_bytes_arrives`, `gap_boot_log_at_info_arrives_and_delays_app_main` |
-| G5 (emu#053) | ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |
+| G3 (emu#052, closed) | was: UART TX FIFO drains at once: printf never waits, ISR output not interleaved | `gap_printf_flood_blocks_like_a_real_uart`, `gap_isr_output_interleaves_with_a_blocked_printf` |
+| G4 (emu#052, closed) | was: over 1024 bytes waiting for the UART line: `EMU015`, session ends, bytes lost (also ESP-IDF INFO boot log) | `gap_printf_flood_of_3000_bytes_arrives`, `gap_boot_log_at_info_arrives_and_delays_app_main` |
+| G5 (emu#053, closed) | was: ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |
 | G6 (emu#054, closed) | was: panic with reboot: QEMU ended at the reset, the panic text still waiting for the line was lost. Now it goes out first | `panic_text_arrives_before_the_reboot_ends_the_session` (`speed_medium`, ESP32-S3) |
 | G7 (emu#055, closed) | was: `mem` took an ESP32 ELF with an ESP32-S3 module. Now: `EMU011` | `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` (`speed_medium`, not ignored) |
 | G8 (emu#056) | not cycle accurate (`-icount shift=2`, 4 ns per instruction) | `gap_instruction_timing_is_cycle_accurate` |
@@ -268,12 +268,12 @@ Host time, median of 3 runs, test alone, Docker on the development PC:
 
 | Test | s | Class |
 |---|---|---|
-| `boot_log_at_info_ends_the_session_with_emu015` | 0.6 | medium (needs QEMU build, as all QEMU tests of `esp32.rs`) |
+| `boot_log_at_info_keeps_the_session` | 0.6 | medium (needs QEMU build, as all QEMU tests of `esp32.rs`) |
 | `boot_order_reset_reason_and_time_to_app_main` | 1.4 | medium (same reason) |
 | `memory_fill_of_validate` | 0.1 | medium (needs the example build, as `mem.rs`) |
 | `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` | 0.02 (emu#055, local release build, not Docker) | medium (same reason) |
 | `printf_flood_inside_the_bridge_queue_is_line_timed` | 1.8 | medium (same reason) |
-| `printf_flood_past_the_bridge_queue_ends_the_session` | 1.5 | medium (same reason) |
+| `printf_flood_past_the_bridge_queue_keeps_the_session` | 1.5 | medium (same reason) |
 | `psram_of_the_other_mode_is_not_found` | 1.6 | medium (same reason) |
 | `esp_rom_printf_in_an_isr_works` | 2.0 | medium |
 | `isr_output_during_a_printf_flood_is_not_lost` | 2.3 | medium |

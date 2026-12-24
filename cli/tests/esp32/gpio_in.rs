@@ -18,7 +18,7 @@ mod speed_medium {
 
     const MS: u64 = 1_000_000_000;
     const PS_PER_S: u64 = 1_000_000_000_000;
-    /// ROM, bootloader and ESP-IDF start: about 41 ms (`esp32.rs`).
+    /// ROM, bootloader and ESP-IDF start: about 51 ms (`esp32.rs`).
     const BOOT: u64 = 40 * MS;
     /// Inputs 2 ms apart; each line must start within 1 ms of its edge.
     const GAP: u64 = 2 * MS;

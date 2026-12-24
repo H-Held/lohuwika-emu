@@ -95,6 +95,11 @@ pub enum Error {
         found: String,
         pinned: String,
     },
+    /// No folder with the own Renode platform files for the chip
+    /// (emu#081). `searched`: the folders in lookup order.
+    RenodeScripts {
+        searched: Vec<String>,
+    },
     /// Target `rtl_verilator` (emu#008): options, clock or pins file wrong
     /// (`EMU006`, exit code 2). `text` is the full message after the code.
     RtlOptions {
@@ -183,6 +188,11 @@ pub enum Error {
         code: &'static str,
         text: String,
     },
+    /// Chip matrix file (emu#078) invalid: `matrix <file>: <field>:
+    /// <reason>`. `text` is the full message after the code.
+    Matrix {
+        text: String,
+    },
 }
 
 impl From<crate::radio::RadioError> for Error {
@@ -216,6 +226,7 @@ impl Error {
             Self::Trace { code, .. } => code,
             Self::ArmFirmware { .. } => "EMU019",
             Self::RenodeVersion { .. } => "EMU020",
+            Self::RenodeScripts { .. } => "EMU091",
             Self::RtlOptions { .. } => "EMU006",
             Self::Rtl { code, .. } => code,
             Self::CapabilityNotImplemented { .. } => "EMU029",
@@ -232,6 +243,7 @@ impl Error {
             Self::FlashTooLarge { .. } => "EMU043",
             Self::BuildFile { .. } => "EMU044",
             Self::Radio { code, .. } => code,
+            Self::Matrix { .. } => "EMU090",
         }
     }
 }
@@ -299,10 +311,16 @@ impl fmt::Display for Error {
             Self::ArmFirmware { text }
             | Self::RtlOptions { text }
             | Self::Rtl { text, .. }
-            | Self::Radio { text, .. } => f.write_str(text),
+            | Self::Radio { text, .. }
+            | Self::Matrix { text } => f.write_str(text),
             Self::RenodeVersion { found, pinned } => write!(
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"
+            ),
+            Self::RenodeScripts { searched } => write!(
+                f,
+                "renode platform files not found; searched: {}",
+                searched.join(", ")
             ),
             Self::UploadSync { ms } => {
                 write!(f, "no sync from ROM bootloader within {ms} ms")

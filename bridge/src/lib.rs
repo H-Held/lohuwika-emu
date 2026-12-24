@@ -6,14 +6,17 @@
 //! protocol (LoHuWiKa `docs/protocol/DRAFT.md`, protocol version 0) with its
 //! session and transports (TCP, Unix socket, named pipe). Simulated 2.4 GHz
 //! radio medium in `radio` (emu#024). ESP32 and ESP32-S3 modules and memory
-//! reports in `module` and `mem` (emu#022).
+//! reports in `module` and `mem` (emu#022). Chip matrix files in `matrix`
+//! (emu#078).
 
 mod adapter;
+pub mod ble;
 pub mod child;
 mod error;
 mod hex;
 mod json;
 mod line_child;
+pub mod matrix;
 pub mod mem;
 pub mod module;
 pub mod protocol;

@@ -18,6 +18,10 @@
  * sends 'A' on UART1 and 'B' on UART0 (not routed); at 2000 ps it moves
  * UART1 to TX GPIO4, RX none and sends 'C'; at 3000 ps it routes UART1 TX
  * to no pin and sends 'D'. Received bytes print as "rx <now> <uart> <byte>".
+ *
+ * With FIXTURE_ADC (emu#047) it converts GPIO4 (ADC2 channel 0) every 1000 ps
+ * and prints "adc <now> <microvolts>". With FIXTURE_ADC_PINS (emu#075) it
+ * prints "pins <now> <mask>" instead.
  */
 #include "lohuwika_emu.h"
 #include "lohuwika_emu_core.h"
@@ -111,6 +115,16 @@ static void fixture_uart(unsigned step)
 }
 #endif
 
+#ifdef FIXTURE_FIFO
+static void fixture_moved(void *opaque)
+{
+	(void)opaque;
+	printf("fifo %llu %u %d\n", (unsigned long long)now,
+	       lohuwika_emu_uart_tx_waiting(&fixture, 0), lohuwika_emu_uart_tx_busy(&fixture, 0));
+	fflush(stdout);
+}
+#endif
+
 static void host_quit(void *ctx, int status)
 {
 	(void)ctx;
@@ -141,6 +155,9 @@ int main(void)
 	lohuwika_emu_uart_rx_handler(&fixture, 1, fixture_rx, (void *)&uart1);
 	lohuwika_emu_uart_route(&fixture, 1, (1ull << 3) | (1ull << 46), 46);
 #endif
+#ifdef FIXTURE_FIFO
+	lohuwika_emu_uart_tx_handler(&fixture, 0, fixture_moved, NULL);
+#endif
 	lohuwika_emu_core_start();
 	for (;;) {
 		uint64_t edge = now - now % 1000 + 1000;
@@ -150,7 +167,15 @@ int main(void)
 			lohuwika_emu_core_timer();
 		} else {
 			now = edge;
-#if defined(FIXTURE_RESET)
+#if defined(FIXTURE_FIFO)
+			/* emu#052: at 1000 ps FIXTURE_FIFO bytes of 1000 ps each. */
+			(void)level;
+			if (now == 1000) {
+				for (int i = 0; i < FIXTURE_FIFO; i++)
+					lohuwika_emu_uart_tx(&fixture, 0, 'A', 100, "8N1");
+				fixture_moved(NULL);
+			}
+#elif defined(FIXTURE_RESET)
 			/* emu#054: at 1000 ps FIXTURE_RESET bytes ('A', 'B', ...; 1000 ps
 			 * each), then the guest resets the chip. */
 			(void)level;
@@ -162,6 +187,18 @@ int main(void)
 #elif defined(FIXTURE_UART)
 			(void)level;
 			fixture_uart((unsigned)(now / 1000));
+#elif defined(FIXTURE_ADC)
+			(void)level;
+			int64_t uv = 0;
+			if (lohuwika_emu_sample(&fixture, 4, 2, 0, &uv) != 0)
+				return 5;
+			printf("adc %llu %lld\n", (unsigned long long)now, (long long)uv);
+			fflush(stdout);
+#elif defined(FIXTURE_ADC_PINS)
+			(void)level;
+			printf("pins %llu %llx\n", (unsigned long long)now,
+			       (unsigned long long)lohuwika_emu_adc_pins(&fixture));
+			fflush(stdout);
 #elif defined(FIXTURE_FLASH)
 			/* emu#050: one erase of sector 0x000000 per 1000 ps; at 3000 ps
 			 * also 8 KiB from 0x001000 (sectors 0x001000 and 0x002000). */

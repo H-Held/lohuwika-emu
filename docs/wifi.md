@@ -13,10 +13,11 @@ lohuwika-emu serve --target esp32s3 --firmware wifi_http.bin \
 ```
 
 - `--radio <file>`: co-simulation file with `[radio]`, `[[radio.node]]`,
-  `[[radio.wall]]`, `[[radio.interferer]]` and `[[radio.ap]]`.
+  `[[radio.wall]]`, `[[radio.interferer]]`, `[[radio.ap]]` and
+  `[[radio.board]]`.
 - `--radio-node <id>`: the `[[radio.node]]` of this endpoint. Default: the
-  only one; with more nodes it is required. Other nodes stay silent (each
-  `serve` runs one emulator).
+  only one; with more nodes it is required. Other nodes stay silent. Boards
+  with a firmware of their own: [`[[radio.board]]`](#further-boards-radioboard).
 - Without `--radio` the firmware has no Wi-Fi device: `esp_wifi_init`
   returns `ESP_ERR_NOT_FOUND`.
 
@@ -52,6 +53,58 @@ TCP and UDP to host sockets: the access point's own address is the host's
 supported: warning `EMU070 wifi host bridge unavailable: TAP is not
 supported, use bridge = "nat"` on stderr, the radio part still runs.
 
+## Further boards: `[[radio.board]]`
+
+```toml
+[[radio.board]]
+id = "receiver"         # radio node id, default board<k> (k from 1)
+position = [10, 0, 1]   # m, required
+firmware = "recv.bin"   # flash image, required, relative to this file
+target = "esp32s3"      # esp32 or esp32s3; default: as the endpoint
+log = "receiver.log"    # output of UART0, relative to this file; missing: stderr
+mac = "02:4d:53:01:00:04" # base MAC address, unicast; default 02:4d:53:01:00:<4 k>
+tx_power_dbm = 20       # -10..30, default 20
+antenna_gain_dbi = 0
+sensitivity_dbm = -90   # default: [radio] value
+```
+
+emu#026. Every such board runs its firmware in its own emulator inside the same
+`serve`: ESP-NOW, station and access point, Bluetooth LE between real
+firmwares. Only the radio and UART0 of these boards work: no pins in the
+circuit, no ADC, no `--module`. Station address = base address, access point
+base + 1, Bluetooth base + 2. The endpoint itself has the base address
+`00:00:00:00:00:00`.
+
+- **Time:** all boards run in common steps of at most 500 us (shorter at radio
+  events). A message for a firmware can be up to one step late if its frame is
+  shorter than that (fast Wi-Fi data between boards); ESP-NOW is never late.
+  Deterministic.
+- **Speed:** every board costs as much as the endpoint, the steps cost extra.
+- **stderr** without `log`: one line `<id>: <text>` per line.
+- A board that ends (panic, `esp_restart`) ends the run: `EMU073`.
+
+## ESP-NOW
+
+emu#026. `esp_now_*` of ESP-IDF in the same shim, version 1 (payload 1 to 250
+bytes). Example: [examples/espnow-pair/](../examples/espnow-pair/cosim.toml).
+
+- Unicast: acknowledged, up to 7 attempts. The send callback says
+  `ESP_NOW_SEND_SUCCESS` only if the ACK came. Broadcast: no ACK, always success.
+- 1 Mbit/s, vendor action frames. Both sides need the same channel:
+  `esp_wifi_set_channel`, the access point's, or that of the network the station
+  is in. After `esp_wifi_start`: 1.
+- An ACK comes from the radio, as on the chip: also if the receiver did not call
+  `esp_now_init`, or dropped the frame because of its key.
+- Keys: not encrypted on the air. The frame carries a hash of PMK and LMK; the
+  receiver drops it if its peer entry has another key or none, and plain unicast
+  frames of a peer with a key. Encrypted multicast peer: `ESP_ERR_ESPNOW_ARG`.
+- Errors as in ESP-IDF: `ESP_ERR_ESPNOW_NOT_INIT`, `_ARG` (payload 0 or over 250
+  bytes), `_NOT_FOUND`, `_EXIST`, `_FULL` (20 peers, 6 with a key), `_IF`, `_CHAN`,
+  `_NO_MEM` (32 frames on the way).
+- Without effect: `esp_now_set_wake_window`, `esp_now_set_peer_rate_config`.
+  Missing (link error): `esp_now_switch_channel_tx`, `esp_now_remain_on_channel`,
+  `esp_now_set_user_oui`, `esp_now_get_user_oui`.
+
 ## Supported esp_wifi API
 
 `esp_wifi_init`, `deinit`, `set_mode`, `get_mode`, `start`, `stop`,
@@ -59,7 +112,8 @@ supported, use bridge = "nat"` on stderr, the radio part still runs.
 `scan_start` (blocking or not), `scan_stop`, `scan_get_ap_num`,
 `scan_get_ap_records`, `scan_get_ap_record`, `clear_ap_list`,
 `sta_get_ap_info`, `sta_get_rssi`, `deauth_sta`, `ap_get_sta_list`,
-`get_mac`, `set_mac`. Accepted without effect: `set_ps`, `get_ps`,
+`get_mac`, `set_mac`, `set_channel` (1 to 13; `ESP_FAIL` while the station has
+or joins a network), `get_channel`. Accepted without effect: `set_ps`, `get_ps`,
 `set_storage`, `set_bandwidth`, `set_protocol`, `set_country_code`,
 `set_max_tx_power`. Others: link error.
 
@@ -131,17 +185,22 @@ on the QEMU line protocol `wifi <ps> <hex>` both ways.
 | `EMU071` | warning `wifi message from '<id>' not understood: <hex>` |
 | `EMU072` | `'--radio-node' needs '--radio <file>'`; `'<path>' has <n> radio nodes; choose one with '--radio-node <id>'` |
 
-`EMU073` to `EMU079`: reserved.
+| `EMU073` | `radio board '<id>': <code> <text>` (its emulator did not start or ended) |
+| `EMU074` | `cannot write log '<path>' of radio board '<id>': <reason>`; as a warning during the run |
+
+`EMU075` to `EMU079`: reserved.
 
 ## Limits
 
-- One emulator per `serve`: two ESP32 talking to each other need two
-  endpoints on one medium, which `serve` does not offer yet (the library
-  `World` does, see `bridge/tests/wifi.rs`).
+- One endpoint per `serve`: only one board has its pins in the circuit, others on
+  the medium are `[[radio.board]]`. Two `serve` do not share a medium.
+- Bluetooth LE: [ble.md](ble.md).
 - No WPA3, WEP, enterprise, 802.11n aggregation, power save, roaming,
-  ESP-NOW (emu#026), promiscuous mode.
+  promiscuous mode, ESP-NOW version 2 (1470 bytes).
 - NAT: no ICMP to the host, no inbound connections; TCP window 8 segments.
   A TCP connection ends when the firmware acknowledges nothing for 30 s
   (150 repeats, 200 ms apart).
 - Tests: [bridge/tests/wifi.rs](../bridge/tests/wifi.rs),
-  [cli/tests/esp32/wifi.rs](../cli/tests/esp32/wifi.rs).
+  [bridge/tests/espnow.rs](../bridge/tests/espnow.rs),
+  [cli/tests/esp32/wifi.rs](../cli/tests/esp32/wifi.rs),
+  [cli/tests/esp32/espnow.rs](../cli/tests/esp32/espnow.rs).

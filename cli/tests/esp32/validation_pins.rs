@@ -81,16 +81,18 @@ mod speed_medium {
     fn hello_lists_the_datasheet_pins_of_the_bare_chip() {
         // Same reference as qemu_reference.rs, here as the engine sees it.
         let esp32 = offered("esp32", None);
-        let mut want: Vec<u32> = (0..=23).collect();
-        want.extend([25, 26, 27]);
+        // TC-078-1: without GPIO20 (ESP32 Series Datasheet v5.3, Table 2-1).
+        let mut want: Vec<u32> = (0..=19).collect();
+        want.extend([21, 22, 23, 25, 26, 27]);
         want.extend(32..=39);
         assert_eq!(gpios(&esp32), want);
         for gpio in 34..=39 {
             let modes = &esp32[&format!("GPIO{gpio}")];
-            assert_eq!(modes, &["in"], "GPIO{gpio}");
+            assert_eq!(modes, &["in", "adc"], "GPIO{gpio}");
         }
         // emu#046 (TC-046-1): every GPIO offers `in`; GPIO2 was `out` only.
-        assert_eq!(esp32["GPIO2"], ["out", "in"]);
+        // TC-047-3: and `adc` on every channel of ADC1 and ADC2 (emu#047).
+        assert_eq!(esp32["GPIO2"], ["out", "in", "adc"]);
         assert_eq!(esp32["GPIO3"], ["out", "in"]);
         // TC-048-3: `EN` (emu#048).
         assert_eq!(esp32["EN"], ["in"]);
@@ -100,19 +102,23 @@ mod speed_medium {
         want.extend(26..=48);
         assert_eq!(gpios(&s3), want);
         assert_eq!(s3["EN"], ["in"]);
-        for strap in ["GPIO0", "GPIO3", "GPIO45", "GPIO46"] {
+        for strap in ["GPIO0", "GPIO45", "GPIO46"] {
             assert_eq!(s3[strap], ["out", "in"], "{strap}");
         }
+        assert_eq!(s3["GPIO3"], ["out", "in", "adc"]);
         for (pin, modes) in esp32.iter().chain(s3.iter()) {
             assert!(modes.contains(&"in"), "{pin}: {modes:?}");
         }
-        // Gap emu#047: no pin offers `adc`.
-        assert!(
-            esp32
-                .values()
-                .chain(s3.values())
-                .all(|m| !m.contains(&"adc"))
-        );
+        // TC-047-3: `adc` on the ADC channels of the datasheet, nowhere else.
+        let adc = |pins: &Pins| {
+            let mut with = pins.clone();
+            with.retain(|_, modes| modes.contains(&"adc"));
+            gpios(&with)
+        };
+        let mut want = vec![0, 2, 4, 12, 13, 14, 15, 25, 26, 27];
+        want.extend(32..=39);
+        assert_eq!(adc(&esp32), want);
+        assert_eq!(adc(&s3), (1..=20).collect::<Vec<u32>>());
     }
 
     #[test]
@@ -120,6 +126,12 @@ mod speed_medium {
         // Negative: P0002 for pads the chip lacks, P0010 for `out` on an
         // input-only pad. One session per case: the error ends it.
         for (chip, pin, code, text) in [
+            (
+                "esp32",
+                "GPIO20",
+                "P0002",
+                "unknown pin 'GPIO20' for target 'esp32'",
+            ),
             (
                 "esp32",
                 "GPIO24",
@@ -185,11 +197,16 @@ mod speed_medium {
         }
     }
 
-    /// GPIOs of the flash and PSRAM bus (ESP32 and ESP32-S3 datasheets).
+    /// GPIOs the flash and PSRAM of the module use (module datasheets).
+    /// TC-078-2: per module: ESP32-WROOM-32E PSRAM only on GPIO16, WROVER-E
+    /// on GPIO16 and GPIO17; ESP32-S3 GPIO26 (SPICS1) only with PSRAM.
     fn taken(module: &Module) -> Vec<u32> {
+        let wrover = module.name.starts_with("esp32-wrover");
         match (module.chip, module.psram_mode) {
             ("esp32", PsramMode::None) => (6..=11).collect(),
-            ("esp32", _) => (6..=11).chain([16, 17]).collect(),
+            ("esp32", _) if wrover => (6..=11).chain([16, 17]).collect(),
+            ("esp32", _) => (6..=11).chain([16]).collect(),
+            (_, PsramMode::None) => (27..=32).collect(),
             (_, PsramMode::Octal) => (26..=37).collect(),
             _ => (26..=32).collect(),
         }
@@ -201,6 +218,9 @@ mod speed_medium {
         for (chip, module, pin, part) in [
             ("esp32", "esp32-wroom-32e-n4", "GPIO6", "flash"),
             ("esp32", "esp32-wrover-e-n4r8", "GPIO16", "PSRAM"),
+            ("esp32", "esp32-wrover-e-n4r8", "GPIO17", "PSRAM"),
+            ("esp32", "esp32-wroom-32e-n4r2", "GPIO16", "PSRAM"),
+            ("esp32s3", "esp32-s3-wroom-1-n8r2", "GPIO26", "PSRAM"),
             ("esp32s3", "esp32-s3-wroom-1-n8", "GPIO27", "flash"),
             ("esp32s3", "esp32-s3-wroom-1-n8r8", "GPIO35", "PSRAM"),
         ] {
@@ -224,6 +244,9 @@ mod speed_medium {
         for (chip, module, pin) in [
             ("esp32", None, "GPIO6"),
             ("esp32", Some("esp32-wroom-32e-n4"), "GPIO16"),
+            // TC-078-2: free on these modules (module datasheets).
+            ("esp32", Some("esp32-wroom-32e-n4r2"), "GPIO17"),
+            ("esp32s3", Some("esp32-s3-mini-1-n8"), "GPIO26"),
             ("esp32s3", Some("esp32-s3-wroom-1-n8r2"), "GPIO35"),
         ] {
             let (child, mut client) = serve(chip, module);

@@ -105,7 +105,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
 - Time: `-icount shift=2`, 4 ns per instruction of either core (both cores
   share one virtual clock). `resolution_ps` 1. The cores take turns of 1000
   instructions (patch 0004), so events do not depend on the `advance` step
-  size. ROM, bootloader and ESP-IDF start take about 41 ms of virtual time;
+  size. ROM, bootloader and ESP-IDF start take about 51 ms of virtual time;
   the ROM prints its banner on UART0 in that time.
 - Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`. Plain
   outputs on all of them, `GPIO32`-`GPIO48` through `GPIO_OUT1` and
@@ -196,9 +196,10 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
   PLL) or REF_TICK). No receiver clock gate: no byte is dropped.
 - Not modelled: as `esp32s3`; a write to RMT or PCNT gives `EMU017` once
   per register (blocks that ESP-IDF sets up at every start, such as I2S
-  or RTC IO, are silent). No TX FIFO back pressure (as `esp32s3`): the
-  firmware writes bytes faster than the line, the bridge queues up to
-  1024 per UART (`EMU015` beyond).
+  or RTC IO, are silent).
+- UART TX FIFO (as `esp32s3`, emu#052): 128 bytes, empties at the line
+  rate; `printf` waits while it is full. Firmware that writes without
+  checking the fill level: up to 1024 bytes wait per UART, `EMU015` beyond.
 - Flash image: the bootloader header is at 0x1000 (ESP-IDF's ESP32
   layout).
 - Pin `EN` (mode `in` only, emu#048): low stops the chip (outputs reported
@@ -233,6 +234,16 @@ cargo run --release --locked -p lohuwika-emu -- serve --target stm32f4 \
   Cortex-M0+) on Renode's shipped platforms plus the own platform files,
   models and endpoint in `renode/`. Renode runs headless as a child process;
   the endpoint connects back to `lohuwika-emu` over TCP on 127.0.0.1.
+- Platform files (`lohuwika.resc` and the `.repl` of the chip, emu#081):
+  the first of these folders that has both is used.
+  1. `LOHUWIKA_EMU_RENODE_SCRIPTS`, if set. Then only this folder is
+     searched.
+  2. `renode/` next to the `lohuwika-emu` program.
+  3. `renode/` in the working directory.
+
+  No hit: `EMU091` `renode platform files not found; searched: <folders>`,
+  before Renode starts. The Renode program itself is still searched as
+  `downloads/renode/` in the working directory.
 - Firmware: ELF for the chip's core (`Tag_CPU_arch` v7-M/v7E-M for F4,
   v6-M/v6S-M for G0). Checked before Renode starts.
 - Time: 16 MHz HSI, one instruction per cycle; `resolution_ps` 1. Timers,
@@ -326,6 +337,8 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |
 | `EMU054` | `upload`: image file cannot be read | 1 |
 | `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
+| `EMU090` | Chip matrix file invalid: `matrix <file>: <field>: <reason>` (library `lohuwika_emu_bridge::matrix`, [chip-matrix.md](../docs/chip-matrix.md); no command reads a file yet) | 1 |
+| `EMU091` | Renode platform files of the STM32 chip not found (searched folders in the text) | 1 |
 | `P0001` to `P0013` | Protocol error (texts: LoHuWiKa `docs/protocol/DRAFT.md`) | 1 |
 | `P0014` | Only on the wire: an `EMU...` error of this table ended the session | - |
 

@@ -16,12 +16,13 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use crate::ble::script::{self, Step};
 use crate::child::require_files;
 use crate::hex::{hex, unhex};
 use crate::line_child::{LineChild, Wire, frame_bits};
 use crate::mem::{RunReport, Watch};
 use crate::module::{Module, PsramMode};
-use crate::radio::{AccessPoint, RadioConfig, RadioError};
+use crate::radio::{AccessPoint, BleCentral, Board, Node, RadioConfig, RadioError};
 use crate::wifi::World;
 use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
@@ -39,6 +40,9 @@ const ESP32_ROM_DIR: &str = "downloads/esp32/rom";
 const BIOS_DIR: &str = "downloads/esp32/qemu/share/qemu";
 /// Virtual ns per instruction: 2^ICOUNT_SHIFT.
 const ICOUNT_SHIFT: u32 = 2;
+/// Longest common step with further boards (emu#026). An ESP-NOW frame is on
+/// the air for at least 536 us, so none reaches a firmware late.
+const BOARD_STEP_PS: u64 = 500_000_000;
 
 /// What differs between the QEMU targets.
 #[derive(Debug)]
@@ -59,11 +63,18 @@ pub struct Chip {
     uart_routing: bool,
     /// Pins without an output driver.
     input_only: &'static [&'static str],
+    /// GPIOs with a channel of ADC1 or ADC2 (emu#047).
+    adc: &'static [u32],
     /// Inputs latched at the rising edge of `EN` (emu#023); empty: no `EN`.
     /// Reference data only since emu#046: every GPIO sends its level, QEMU
     /// latches the strapping pins itself.
     #[cfg_attr(not(test), allow(dead_code))]
     strapping: &'static [&'static str],
+    /// QEMU device of the eFuses.
+    efuse_device: &'static str,
+    /// eFuse blocks as QEMU reads them from a file, with this base MAC
+    /// address (emu#026).
+    efuses: fn([u8; 6]) -> Vec<u8>,
     /// Files QEMU needs besides [`PROGRAM`].
     roms: &'static [&'static str],
     /// QEMU data folders (`-L`), searched in this order.
@@ -91,9 +102,15 @@ pub static ESP32S3: Chip = Chip {
     uart_pins: &[("GPIO43", "GPIO44"), ("GPIO17", "GPIO18")],
     uart_routing: true,
     input_only: &[],
+    adc: &[
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, // ADC1
+        11, 12, 13, 14, 15, 16, 17, 18, 19, 20, // ADC2
+    ],
     // emu#023 R1: GPIO0 and GPIO46 (boot mode), GPIO45 (VDD_SPI), GPIO3
     // (JTAG source).
     strapping: &["GPIO0", "GPIO3", "GPIO45", "GPIO46"],
+    efuse_device: "nvram.esp32s3.efuse",
+    efuses: esp32s3_efuses,
     roms: &[ROM],
     data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32s3_uart_tx_pin,
@@ -102,8 +119,11 @@ pub static ESP32S3: Chip = Chip {
     clock_hz: Some(80_000_000),
 };
 
-/// ESP32 (emu#021). Pins of ESP-IDF's `SOC_GPIO_VALID_GPIO_MASK`; GPIO34 to
-/// GPIO39 are inputs only; then the chip enable `EN` (CHIP_PU, emu#048).
+/// ESP32 (emu#021). The 34 GPIOs of the ESP32 Series Datasheet v5.3, Table
+/// 2-1 (chip matrix `bridge/data/matrix/esp32.toml`, emu#078); GPIO20 of
+/// ESP-IDF's `SOC_GPIO_VALID_GPIO_MASK` is a pad of the ESP32-PICO-V3 only.
+/// GPIO34 to GPIO39 are inputs only; then the chip enable `EN` (CHIP_PU,
+/// emu#048).
 pub static ESP32: Chip = Chip {
     id: "esp32",
     name: "ESP32",
@@ -112,8 +132,8 @@ pub static ESP32: Chip = Chip {
     pins: &[
         "GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9",
         "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18",
-        "GPIO19", "GPIO20", "GPIO21", "GPIO22", "GPIO23", "GPIO25", "GPIO26", "GPIO27", "GPIO32",
-        "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "EN",
+        "GPIO19", "GPIO21", "GPIO22", "GPIO23", "GPIO25", "GPIO26", "GPIO27", "GPIO32", "GPIO33",
+        "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "EN",
     ],
     uart_pins: &[
         ("GPIO1", "GPIO3"),
@@ -122,15 +142,59 @@ pub static ESP32: Chip = Chip {
     ],
     uart_routing: false,
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
+    adc: &[
+        36, 37, 38, 39, 32, 33, 34, 35, // ADC1
+        4, 0, 2, 15, 13, 12, 14, 27, 25, 26, // ADC2
+    ],
     // emu#048: GPIO0 and GPIO2 (boot mode), GPIO12 (MTDI, flash voltage),
     // GPIO15 (MTDO, ROM log) and GPIO5 (SDIO timing).
     strapping: &["GPIO0", "GPIO2", "GPIO5", "GPIO12", "GPIO15"],
+    efuse_device: "nvram.esp32.efuse",
+    efuses: esp32_efuses,
     roms: &ESP32_ROMS,
     data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
     // The ESP32 machine has no clock tree model.
     clock_hz: None,
 };
+
+/// Size of an eFuse file: more than the blocks of both chips.
+const EFUSE_FILE: usize = 1024;
+
+/// Block 0: no USB download modes, as the machine sets them without a file
+/// (emu#023). Block 1 starts with the MAC address, last byte first.
+fn esp32s3_efuses(mac: [u8; 6]) -> Vec<u8> {
+    let mut out = vec![0; EFUSE_FILE];
+    let bits: u32 = 1 << (132 - 128) | 1 << (159 - 128);
+    out[16..20].copy_from_slice(&bits.to_le_bytes());
+    for (slot, byte) in out[24..30].iter_mut().zip(mac.iter().rev()) {
+        *slot = *byte;
+    }
+    out
+}
+
+/// Block 0, words 1 and 2: MAC address, last byte first, then its CRC-8.
+fn esp32_efuses(mac: [u8; 6]) -> Vec<u8> {
+    let mut out = vec![0; EFUSE_FILE];
+    for (slot, byte) in out[4..10].iter_mut().zip(mac.iter().rev()) {
+        *slot = *byte;
+    }
+    out[10] = crc8(&mac);
+    out
+}
+
+/// CRC-8 of the MAC address in the eFuses: polynomial 0x31, reflected.
+fn crc8(bytes: &[u8]) -> u8 {
+    bytes.iter().fold(0, |crc, byte| {
+        (0..8).fold(crc ^ byte, |crc, _| {
+            if crc & 1 == 1 {
+                (crc >> 1) ^ 0x8c
+            } else {
+                crc >> 1
+            }
+        })
+    })
+}
 
 fn gpio_name(field: &str) -> String {
     format!("GPIO{field}")
@@ -204,12 +268,29 @@ pub fn check_flash_image(chip: &Chip, path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// Flash image padded with `0xFF` to the module's flash size; removed
-/// when dropped (after QEMU ended: field order in [`Qemu`]).
+/// File for one QEMU: flash image padded with `0xFF` to the module's flash
+/// size, or eFuses; removed when dropped (after QEMU ended: field order in
+/// [`Qemu`] and [`RadioBoard`]).
 #[derive(Debug)]
-struct FlashCopy(PathBuf);
+struct TempFile(PathBuf);
 
-impl Drop for FlashCopy {
+impl TempFile {
+    fn new(kind: &str, data: &[u8]) -> Result<Self, Error> {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!("lohuwika-emu-{kind}-{}-{n}.bin", std::process::id());
+        let file = Self(std::env::temp_dir().join(name));
+        File::create(&file.0)
+            .and_then(|mut out| out.write_all(data))
+            .map_err(|error| Error::CannotStart {
+                program: PROGRAM.to_string(),
+                reason: format!("cannot write '{}': {error}", file.0.display()),
+            })?;
+        Ok(file)
+    }
+}
+
+impl Drop for TempFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
@@ -220,7 +301,7 @@ impl Drop for FlashCopy {
 fn module_flash(
     firmware: &Path,
     module: Option<&Module>,
-) -> Result<(PathBuf, Option<FlashCopy>), Error> {
+) -> Result<(PathBuf, Option<TempFile>), Error> {
     let Some(module) = module else {
         return Ok((firmware.to_path_buf(), None));
     };
@@ -241,19 +322,9 @@ fn module_flash(
     if size == flash {
         return Ok((firmware.to_path_buf(), None));
     }
-    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let path =
-        std::env::temp_dir().join(format!("lohuwika-emu-flash-{}-{n}.bin", std::process::id()));
     data.resize(flash as usize, 0xFF);
-    let copy = FlashCopy(path.clone());
-    File::create(&path)
-        .and_then(|mut file| file.write_all(&data))
-        .map_err(|error| Error::CannotStart {
-            program: PROGRAM.to_string(),
-            reason: format!("cannot write '{}': {error}", path.display()),
-        })?;
-    Ok((path, Some(copy)))
+    let copy = TempFile::new("flash", &data)?;
+    Ok((copy.0.clone(), Some(copy)))
 }
 
 /// QEMU arguments for the PSRAM of `module` (emu#022 R2): `-m` with the
@@ -283,6 +354,130 @@ pub struct Wifi {
     node: String,
     /// Times of the falling edges of `EN` still to come (emu#072).
     en_low: VecDeque<u64>,
+    /// Log file per phone (emu#027); no entry: stderr.
+    logs: Vec<(String, File)>,
+    /// Further boards (emu#026).
+    boards: Vec<RadioBoard>,
+}
+
+/// A further board on the medium (emu#026): its own QEMU, only radio and the
+/// output of UART0.
+struct RadioBoard {
+    id: String,
+    chip: &'static Chip,
+    child: LineChild,
+    /// Dropped after `child`.
+    _efuses: TempFile,
+    log: Option<File>,
+    /// UART0 output without its line end yet (stderr only).
+    line: Vec<u8>,
+}
+
+impl RadioBoard {
+    /// `base`: folder of the co-simulation file; `chip`: without `target`.
+    fn start(base: &Path, board: &Board, chip: &'static Chip) -> Result<Self, Error> {
+        let id = board.node.id.clone();
+        let chip = match board.target.as_deref() {
+            Some("esp32") => &ESP32,
+            Some(_) => &ESP32S3,
+            None => chip,
+        };
+        let failed = |error: Error| board_error(&id, &error);
+        let firmware = base.join(&board.firmware);
+        check_files(chip, &firmware).map_err(failed)?;
+        let efuses = TempFile::new("efuse", &(chip.efuses)(board.mac)).map_err(failed)?;
+        let child = start_child(chip, &firmware, &[], true, Some(&efuses)).map_err(failed)?;
+        let log = match &board.log {
+            None => None,
+            Some(log) => {
+                let path = base.join(log);
+                let file = File::create(&path).map_err(|error| Error::Radio {
+                    code: "EMU074",
+                    text: format!(
+                        "cannot write log '{}' of radio board '{id}': {error}",
+                        path.display()
+                    ),
+                })?;
+                Some(file)
+            }
+        };
+        Ok(Self {
+            id,
+            chip,
+            child,
+            _efuses: efuses,
+            log,
+            line: Vec::new(),
+        })
+    }
+
+    /// Runs to `time`; firmware messages of the run: (time, text).
+    fn run(&mut self, time: SimTime) -> Result<Vec<(u64, String)>, Error> {
+        loop {
+            match self.child.advance(time) {
+                Ok(Stop::Reached(_)) => return Ok(self.child.take_wifi()),
+                Ok(Stop::Uart(uart)) if uart.pin == self.chip.uart_pins[0].0 => {
+                    self.write(&uart.data);
+                }
+                Ok(_) => {}
+                Err(error) => return Err(board_error(&self.id, &error)),
+            }
+        }
+    }
+
+    fn write(&mut self, data: &[u8]) {
+        let id = &self.id;
+        if let Some(log) = &mut self.log {
+            if let Err(error) = log.write_all(data) {
+                eprintln!("warning EMU074: cannot write log of radio board '{id}': {error}");
+                self.log = None;
+            }
+            return;
+        }
+        for byte in data {
+            if *byte == b'\n' {
+                let text = String::from_utf8_lossy(&self.line);
+                eprintln!("{id}: {}", text.trim_end_matches('\r'));
+                self.line.clear();
+            } else {
+                self.line.push(*byte);
+            }
+        }
+    }
+}
+
+fn board_error(id: &str, error: &Error) -> Error {
+    Error::Radio {
+        code: "EMU073",
+        text: format!("radio board '{id}': {} {error}", error.code()),
+    }
+}
+
+/// Script and log of the phone `central`; paths relative to `base`.
+fn load_phone(base: &Path, central: BleCentral) -> Result<(Node, Vec<Step>, Option<File>), Error> {
+    let error = |code: &'static str, text: String| Error::Radio { code, text };
+    let path = base.join(&central.script);
+    let shown = path.display();
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| error("EMU081", format!("cannot read ble script '{shown}': {e}")))?;
+    let steps = script::parse(&text).map_err(|(line, reason)| {
+        error(
+            "EMU081",
+            format!("ble script '{shown}' line {line}: {reason}"),
+        )
+    })?;
+    let log = match &central.log {
+        None => None,
+        Some(log) => {
+            let path = base.join(log);
+            let file = File::create(&path).map_err(|e| {
+                let shown = path.display();
+                error("EMU084", format!("cannot write ble log '{shown}': {e}"))
+            })?;
+            Some(file)
+        }
+    };
+    Ok((central.node, steps, log))
 }
 
 impl std::fmt::Debug for Wifi {
@@ -302,12 +497,15 @@ impl Wifi {
     /// Reads `[radio]` and `[[radio.ap]]` of the co-simulation file
     /// `path`. `node`: radio node of this endpoint; `None`: the only
     /// `[[radio.node]]`.
-    pub fn load(path: &Path, node: Option<&str>) -> Result<Self, Error> {
+    ///
+    /// `chip`: of this endpoint; `[[radio.board]]` without `target` uses it
+    /// too. Their emulators start here.
+    pub fn load(path: &Path, node: Option<&str>, chip: &'static Chip) -> Result<Self, Error> {
         let text = std::fs::read_to_string(path).map_err(|error| RadioError::Read {
             path: path.display().to_string(),
             reason: error.to_string(),
         })?;
-        let config = RadioConfig::parse(&text)?.unwrap_or_default();
+        let mut config = RadioConfig::parse(&text)?.unwrap_or_default();
         let aps = AccessPoint::parse(&text)?;
         let node = match node {
             Some(node) => node.to_string(),
@@ -322,21 +520,125 @@ impl Wifi {
                 }
             },
         };
-        let world = World::new(config, aps, &[node.as_str()])?;
+        let base = path.parent().unwrap_or(Path::new(""));
+        let mut phones = Vec::new();
+        let mut logs = Vec::new();
+        for central in BleCentral::parse(&text)? {
+            let (node, steps, log) = load_phone(base, central)?;
+            logs.extend(log.map(|file| (node.id.clone(), file)));
+            phones.push((node, steps));
+        }
+        let boards = Board::parse(&text)?;
+        // An unknown `node` is not one of the boards.
+        if !config.nodes.iter().any(|n| n.id == node) {
+            return Err(RadioError::UnknownNode { id: node }.into());
+        }
+        config.nodes.extend(boards.iter().map(|b| b.node.clone()));
+        let mut emulators = vec![node.as_str()];
+        emulators.extend(boards.iter().map(|b| b.node.id.as_str()));
+        let world = World::with_phones(config, aps, phones, &emulators)?;
+        let boards = boards
+            .iter()
+            .map(|board| RadioBoard::start(base, board, chip))
+            .collect::<Result<_, _>>()?;
         let mut wifi = Self {
             world,
             node,
             en_low: VecDeque::new(),
+            logs,
+            boards,
         };
         wifi.warn();
         Ok(wifi)
     }
 
+    /// Warnings to stderr, log lines of the phones to their files or stderr.
     fn warn(&mut self) {
+        for (node, line) in self.world.take_ble_log() {
+            let Some(at) = self.logs.iter().position(|(id, _)| *id == node) else {
+                eprintln!("{line}");
+                continue;
+            };
+            if let Err(error) = writeln!(self.logs[at].1, "{line}") {
+                eprintln!("warning EMU084: cannot write ble log of '{node}': {error}");
+                self.logs.remove(at);
+            }
+        }
         for (code, text) in self.world.take_warnings() {
             eprintln!("warning {code}: {text}");
         }
     }
+}
+
+fn check_files(chip: &Chip, firmware: &Path) -> Result<(), Error> {
+    let files: Vec<&Path> = std::iter::once(PROGRAM)
+        .chain(chip.roms.iter().copied())
+        .map(Path::new)
+        .collect();
+    require_files(chip.id, "esp32", &files)?;
+    check_flash_image(chip, firmware)
+}
+
+/// QEMU for `chip` with the flash file `flash`, waiting at time 0. `efuses`:
+/// file with the eFuse blocks; `None`: all 0.
+fn start_child(
+    chip: &'static Chip,
+    flash: &Path,
+    psram: &[String],
+    radio: bool,
+    efuses: Option<&TempFile>,
+) -> Result<LineChild, Error> {
+    // snapshot=on: flash writes of the guest (ROM download, NVS) stay in
+    // QEMU and never change the firmware file (emu#023).
+    let drive = format!("file={},if=mtd,format=raw,snapshot=on", flash.display());
+    let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
+    let mut args = vec![
+        "-M",
+        chip.id,
+        "-display",
+        "none",
+        "-monitor",
+        "none",
+        "-serial",
+        "null",
+        "-nic",
+        "none",
+        // A guest reset (panic, watchdog, esp_restart) ends QEMU instead
+        // of starting the firmware again unseen: EMU010 during the run.
+        "-no-reboot",
+        // qemu_log ("Adding SPI flash device") off stderr.
+        "-D",
+        "/dev/null",
+    ];
+    for dir in chip.data_dirs {
+        args.extend(["-L", dir]);
+    }
+    let object = if radio {
+        "lohuwika-emu,id=lohuwika,wifi=on"
+    } else {
+        "lohuwika-emu,id=lohuwika"
+    };
+    args.extend(["-drive", &drive, "-icount", &icount, "-object", object]);
+    args.extend(psram.iter().map(String::as_str));
+    let efuse_args = efuses.map(|file| {
+        [
+            format!(
+                "file={},if=none,id=efuses,format=raw,snapshot=on",
+                file.0.display()
+            ),
+            format!("driver={},property=drive,value=efuses", chip.efuse_device),
+        ]
+    });
+    if let Some([drive, global]) = &efuse_args {
+        args.extend(["-drive", drive, "-global", global]);
+    }
+    let wire = Wire {
+        program: PROGRAM,
+        unit_ps: 1,
+        pin_name: gpio_name,
+        uart_pin: chip.uart_tx_pin,
+    };
+    LineChild::start(wire, args, chip.pins)
 }
 
 #[derive(Debug)]
@@ -344,7 +646,7 @@ pub struct Qemu {
     chip: &'static Chip,
     child: LineChild,
     /// Dropped after `child`: QEMU has ended then.
-    _flash: Option<FlashCopy>,
+    _flash: Option<TempFile>,
     module: Option<&'static Module>,
     watch: Watch,
     wifi: Option<Wifi>,
@@ -364,56 +666,12 @@ impl Qemu {
         wifi: Option<Wifi>,
         endurance: Option<crate::target::FlashEndurance>,
     ) -> Result<Self, Error> {
-        let files: Vec<&Path> = std::iter::once(PROGRAM)
-            .chain(chip.roms.iter().copied())
-            .map(Path::new)
-            .collect();
-        require_files(chip.id, "esp32", &files)?;
-        check_flash_image(chip, firmware)?;
+        check_files(chip, firmware)?;
         if let Some(module) = module {
             crate::module::check_module_target(module, chip.id)?;
         }
         let (flash, flash_copy) = module_flash(firmware, module)?;
-        // snapshot=on: flash writes of the guest (ROM download, NVS) stay in
-        // QEMU and never change the firmware file (emu#023).
-        let drive = format!("file={},if=mtd,format=raw,snapshot=on", flash.display());
-        let psram = psram_args(module);
-        let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
-        let mut args = vec![
-            "-M",
-            chip.id,
-            "-display",
-            "none",
-            "-monitor",
-            "none",
-            "-serial",
-            "null",
-            "-nic",
-            "none",
-            // A guest reset (panic, watchdog, esp_restart) ends QEMU instead
-            // of starting the firmware again unseen: EMU010 during the run.
-            "-no-reboot",
-            // qemu_log ("Adding SPI flash device") off stderr.
-            "-D",
-            "/dev/null",
-        ];
-        for dir in chip.data_dirs {
-            args.extend(["-L", dir]);
-        }
-        let object = if wifi.is_some() {
-            "lohuwika-emu,id=lohuwika,wifi=on"
-        } else {
-            "lohuwika-emu,id=lohuwika"
-        };
-        args.extend(["-drive", &drive, "-icount", &icount, "-object", object]);
-        args.extend(psram.iter().map(String::as_str));
-        let wire = Wire {
-            program: PROGRAM,
-            unit_ps: 1,
-            pin_name: gpio_name,
-            uart_pin: chip.uart_tx_pin,
-        };
-        let mut child = LineChild::start(wire, args, chip.pins)?;
+        let mut child = start_child(chip, &flash, &psram_args(module), wifi.is_some(), None)?;
         // emu#028: the CPU runs from reset; QEMU reports the changes.
         child.report_first(PowerEvent::cpu(SimTime::default(), "active", chip.clock_hz));
         if let Some(endurance) = endurance {
@@ -444,7 +702,8 @@ impl Qemu {
             // emu#072: QEMU also stops where `EN` falls. An edge at the
             // current time is due before QEMU runs.
             let en_low = wifi.en_low.front().copied();
-            let next = [wifi.world.next_event(), en_low]
+            let step = (!wifi.boards.is_empty()).then_some(now + BOARD_STEP_PS);
+            let next = [wifi.world.next_event(), en_low, step]
                 .into_iter()
                 .flatten()
                 .min();
@@ -458,9 +717,16 @@ impl Qemu {
                 self.child.advance(target)?
             };
             let reached = self.child.now().as_ps();
-            for (time, text) in self.child.take_wifi() {
+            let own = self.child.take_wifi().into_iter();
+            let mut messages: Vec<_> = own.map(|m| (wifi.node.clone(), m)).collect();
+            for board in &mut wifi.boards {
+                let sent = board.run(SimTime::from_ps(reached))?;
+                messages.extend(sent.into_iter().map(|m| (board.id.clone(), m)));
+            }
+            messages.sort_by_key(|(_, (time, _))| *time);
+            for (node, (time, text)) in messages {
                 match unhex(&text) {
-                    Some(bytes) => wifi.world.command(&wifi.node, time, &bytes)?,
+                    Some(bytes) => wifi.world.command(&node, time, &bytes)?,
                     None => eprintln!("warning EMU071: wifi line from QEMU is no hex: '{text}'"),
                 }
             }
@@ -476,9 +742,13 @@ impl Qemu {
             states.retain(|change| self.radio_power && change.node == wifi.node);
             let mut lines = Vec::new();
             for output in wifi.world.take_events() {
+                let time = output.time_ps.max(reached);
+                let line = format!("wifi {time} {}", hex(&output.event.encode()));
                 if output.node == wifi.node {
-                    let time = output.time_ps.max(reached);
-                    lines.push(format!("wifi {time} {}", hex(&output.event.encode())));
+                    lines.push(line);
+                } else if let Some(board) = wifi.boards.iter_mut().find(|b| b.id == output.node) {
+                    let sent = board.child.send(&line);
+                    sent.map_err(|error| board_error(&board.id, &error))?;
                 }
             }
             for line in lines {
@@ -585,7 +855,22 @@ impl Adapter for Qemu {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["power".to_string(), "pwm".to_string(), "uart".to_string()]
+        ["power", "pwm", "sample", "uart"]
+            .map(str::to_string)
+            .to_vec()
+    }
+
+    fn map_adc(&mut self, pins: &[String]) -> Result<(), Error> {
+        let mut line = "adc".to_string();
+        for pin in pins.iter().filter_map(|pin| gpio_number(pin)) {
+            line.push_str(&format!(" {pin}"));
+        }
+        self.child.send(&line)
+    }
+
+    fn value(&mut self, volts: f64) -> Result<(), Error> {
+        self.child.close_sample()?;
+        self.child.send(&format!("value {}", microvolts(volts)))
     }
 
     /// WAITI changes often (FreeRTOS idle): QEMU reports power states only
@@ -636,6 +921,11 @@ impl Adapter for Qemu {
     }
 }
 
+/// Node voltage for the `value` line; beyond +-100 V: the limit, NaN: 0.
+fn microvolts(volts: f64) -> i64 {
+    (volts.clamp(-100.0, 100.0) * 1e6).round() as i64
+}
+
 /// State of domain `radio` (emu#064), without clock and detail.
 fn radio_power(time_ps: u64, state: &str) -> PowerEvent {
     PowerEvent {
@@ -683,7 +973,7 @@ fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
     PinCaps {
         output: !en && !chip.input_only.contains(&pin),
         input: en || gpio,
-        adc: false,
+        adc: gpio_number(pin).is_some_and(|gpio| chip.adc.contains(&gpio)),
     }
 }
 
@@ -705,14 +995,15 @@ mod tests {
 
     #[test]
     fn esp32_pins_and_uart_names() {
-        // emu#021 R1: ESP-IDF's valid GPIOs, UART0 to UART2 default pins.
-        // TC-048-2: and `EN` (emu#048).
-        assert_eq!(ESP32.pins.len(), 36);
+        // emu#021 R1: the datasheet GPIOs, UART0 to UART2 default pins.
+        // TC-048-2: and `EN` (emu#048). TC-078-1: 35 pins, GPIO20 missing
+        // (ESP32 Series Datasheet v5.3, Table 2-1: 34 GPIOs, no GPIO20).
+        assert_eq!(ESP32.pins.len(), 35);
         assert_eq!(ESP32.pins.last(), Some(&"EN"));
-        for pin in ["GPIO0", "GPIO20", "GPIO33", "GPIO39"] {
+        for pin in ["GPIO0", "GPIO19", "GPIO21", "GPIO33", "GPIO39"] {
             assert!(ESP32.pins.contains(&pin), "{pin}");
         }
-        for pin in ["GPIO24", "GPIO28", "GPIO31", "GPIO40"] {
+        for pin in ["GPIO20", "GPIO24", "GPIO28", "GPIO31", "GPIO40"] {
             assert!(!ESP32.pins.contains(&pin), "{pin}");
         }
         assert_eq!(esp32_uart_tx_pin("0"), "GPIO1");
@@ -736,6 +1027,16 @@ mod tests {
         assert!(!uart_receiver(&ESP32, "GPIO46"));
         assert_eq!(gpio_number("GPIO46"), Some(46));
         assert_eq!(gpio_number("EN"), None);
+    }
+
+    #[test]
+    fn node_voltages_become_microvolts() {
+        assert_eq!(microvolts(1.65), 1_650_000);
+        assert_eq!(microvolts(-0.3), -300_000);
+        // Limits: nothing an ADC input can see.
+        assert_eq!(microvolts(1e300), 100_000_000);
+        assert_eq!(microvolts(f64::NEG_INFINITY), -100_000_000);
+        assert_eq!(microvolts(f64::NAN), 0);
     }
 
     #[test]
