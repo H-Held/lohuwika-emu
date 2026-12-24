@@ -31,8 +31,8 @@ no voltages. The circuit engine (LoHuWiKa) has them.
   (docs/memory.md). The module table has no bare-chip lines (ESP32-S3,
   ESP32-S3FN8, ESP32-S3R8, ESP32-D0WD-V3); with QEMU they behave as "no
   module" plus flash size. Assumed sufficient; no own lines added.
-- ADC2 on ESP32 is not usable while Wi-Fi runs (real chip). Not modelled:
-  no ADC at all (gap emu#047).
+- ADC2 on ESP32 is not usable while Wi-Fi runs: with the `esp_wifi` shim
+  `adc_oneshot_read` returns `ESP_ERR_TIMEOUT` ([adc.md](adc.md), emu#075).
 - Pin tests check what the endpoint offers (`hello` pins and modes,
   `pinmap` errors), not electrical behaviour.
 
@@ -60,8 +60,8 @@ With `-- --ignored`: the 2 gap tests fail, as expected.
 | PSRAM mode | ESP32 quad only; S3 r8 octal | same | pass |
 | ESP32 8 MiB PSRAM | 4 MiB mapped, rest himem | 4 MiB | pass (himem not modelled) |
 | Every GPIO is an input | yes | same: `in` on every pad, level in `GPIO_IN`/`GPIO_IN1` and GPIO interrupts | pass (emu#046 closed) |
-| ADC channels (ESP32 18, S3 20) | `adc` | none | **gap emu#047** |
-| DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#047** |
+| ADC channels (ESP32 18, S3 20) | `adc` | same, one-shot conversions ([adc.md](adc.md)) | pass (emu#047 closed) |
+| DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#074** |
 | ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | same, latched at `EN` | pass (emu#048 closed) |
 | Module flash/PSRAM pins not usable | taken by module | no mode offered, `P0010 ... is used by the flash of module ...` | pass (emu#049 closed) |
 
@@ -83,7 +83,8 @@ modes on the flash and PSRAM pins.
 | Ticket | Gap | Part |
 |---|---|---|
 | emu#046 (closed) | was: GPIO input only on `EN`, strapping, UART RX. Now every pad | A |
-| emu#047 | no ADC, DAC, touch | A |
+| emu#047 (closed) | was: no ADC. Now one-shot ADC; DMA, S3 calibration, ADC2 with Wi-Fi: emu#075 | A |
+| emu#074 | no DAC, no touch | A |
 | emu#048 (closed) | was: ESP32 without `EN` and strapping | A |
 | emu#049 (closed) | was: module flash/PSRAM pins still offered. Now: no mode, `P0010` | A |
 | emu#050 | done here: `--flash-endurance <cycles>` per test, `EMU045` warning or `EMU046` error (data errors not modelled) | B |

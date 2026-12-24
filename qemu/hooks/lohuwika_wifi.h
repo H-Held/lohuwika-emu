@@ -20,6 +20,11 @@
  * Mapped at 0x3ff73000 (ESP32) or 0x60033000 (ESP32-S3), the Wi-Fi MAC
  * area of the chips (unused without the Wi-Fi blob), interrupt source 0
  * (ETS_WIFI_MAC_INTR_SOURCE).
+ *
+ * A second mailbox with the same registers 0x100 above it carries HCI packets
+ * of Bluetooth LE (emu#027), interrupt source ETS_BT_MAC_INTR_SOURCE.
+ * Messages to the firmware whose first byte is LOHUWIKA_WIFI_BLE go there, all
+ * others to the first one.
  */
 
 #ifndef LOHUWIKA_WIFI_H
@@ -27,11 +32,12 @@
 
 #define TYPE_LOHUWIKA_WIFI "lohuwika-wifi"
 #define LOHUWIKA_WIFI_ID 0x4d535746u
+#define LOHUWIKA_WIFI_BLE 0xb0u
 #define LOHUWIKA_WIFI_BASE_ESP32 0x3ff73000u
 #define LOHUWIKA_WIFI_BASE_ESP32S3 0x60033000u
 
-/* Creates the device for the current machine (esp32 or esp32s3), maps it
- * and connects its interrupt. Call after the machine is built. 0: done;
+/* Creates both mailboxes for the current machine (esp32 or esp32s3), maps
+ * them and connects their interrupts. Call after the machine is built. 0: done;
  * -1: machine without an interrupt matrix of these chips. */
 int lohuwika_wifi_attach(void);
 

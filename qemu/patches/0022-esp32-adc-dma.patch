@@ -1,0 +1,831 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#075): the rest of the SAR ADC of the ESP32 and ESP32-S3.
+# New device model hw/misc/lohuwika_esp32_adc_dma.c: conversions with DMA
+# (ESP-IDF "continuous"), ESP32 through I2S0, ESP32-S3 through GDMA; a stop of
+# the GDMA channel of the ADC ends its transfer (esp_gdma.c). ESP32-S3: ADC
+# calibration values in the eFuses, only with a pin mapped as `adc`, and the
+# matching curve in lohuwika_esp32_sens.c.
+# Applies after 0021, with or without 0018 to 0020 (emu#053, emu#052, emu#063).
+--- a/hw/dma/esp_gdma.c
++++ b/hw/dma/esp_gdma.c
+@@ -824,6 +824,14 @@
+             break;
+ 
+         case GDMA_LINK_REG:
++            /* lohuwika-emu (emu#075): START and STOP clear themselves on the chip.
++             * Only for the ADC, whose transfer goes on until a stop. */
++            if (dir == ESP_GDMA_IN_IDX && (value & R_GDMA_IN_LINK_STOP_MASK) &&
++                FIELD_EX32(s->peripheral, GDMA_PERI_SEL, PERI_SEL) == GDMA_ADC) {
++                s->link = value & ~(R_GDMA_IN_LINK_START_MASK | R_GDMA_IN_LINK_STOP_MASK |
++                                    R_GDMA_IN_LINK_RESTART_MASK);
++                break;
++            }
+             s->link = value;
+             /* For IN and OUT, the START bit is not at the same offset, so we need to test both separately */
+             start_mask   = (dir == ESP_GDMA_IN_IDX) ? R_GDMA_IN_LINK_START_MASK   : R_GDMA_OUT_LINK_START_MASK;
+--- /dev/null
++++ b/hw/misc/lohuwika_esp32_adc_dma.c
+@@ -0,0 +1,542 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Copyright 2026 The LoHuWiKa Authors */
++
++/*
++ * DMA conversions of the SAR ADC of the ESP32 and ESP32-S3 (emu#075), ESP-IDF
++ * "continuous": a timer of the digital controller starts one conversion after
++ * the other along the pattern tables, the results go to memory.
++ *
++ * ESP32: pattern tables in APB_CTRL (SYSCON), clock and DMA of I2S0 in its
++ * ADC mode (CONF2.LCD_EN). ESP32-S3: APB_SARADC and the GDMA channel bound to
++ * the ADC. Every conversion asks lohuwika-emu for the voltage at its time. A
++ * frame goes to memory when it is complete (EOF). A frame that finds no
++ * running DMA channel is lost, as in the FIFO of the chip.
++ *
++ * Not modelled: I2S itself (other registers of I2S0 read 0 and ignore writes,
++ * as before), IIR filter, threshold monitor, arbiter, the number limit of
++ * conversions, noise.
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "exec/address-spaces.h"
++#include "sysemu/dma.h"
++#include "sysemu/reset.h"
++#include "hw/irq.h"
++#include "hw/dma/esp_gdma.h"
++#include "hw/misc/esp32_reg.h"
++#include "hw/misc/lohuwika_esp32_sens.h"
++
++/* Digital controller, same layout on both chips from CTRL on */
++#define CTRL_DATA_TO_I2S (1u << 26)      /* ESP32 */
++#define CTRL_DATA_SAR_SEL (1u << 25)
++#define CTRL_PATT_P_CLEAR(n) (1u << (23 + (n)))
++#define CTRL_PATT_LEN(ctrl, n) (extract32(ctrl, 15 + 4 * (n), 4) + 1)
++#define CTRL_SAR_SEL(ctrl) extract32(ctrl, 5, 1)
++#define CTRL_WORK_MODE(ctrl) extract32(ctrl, 3, 2)
++#define CTRL2_TIMER_EN (1u << 24)        /* ESP32-S3 */
++#define CTRL2_TIMER_TARGET(ctrl2) extract32(ctrl2, 12, 12)
++#define CTRL2_INV(n) (1u << (9 + (n)))
++
++enum { WORK_SINGLE, WORK_BOTH, WORK_ALTER };
++
++/* ESP32: registers of APB_CTRL from SARADC_CTRL on */
++#define SYSCON_OFFSET 0x10
++#define SYSCON_SIZE 0x2c
++#define SYSCON_CTRL 0x00
++#define SYSCON_CTRL2 0x04
++#define SYSCON_PATT 0x0c                 /* 4 words ADC1, 4 words ADC2 */
++
++/* ESP32-S3 */
++#define SARADC_BASE 0x60040000
++#define SARADC_SIZE 0x80
++#define SARADC_CTRL 0x00
++#define SARADC_CTRL2 0x04
++#define SARADC_PATT 0x18
++#define SARADC_INT_ENA 0x5c
++#define SARADC_INT_RAW 0x60
++#define SARADC_INT_ST 0x64
++#define SARADC_INT_CLR 0x68
++#define SARADC_DMA_CONF 0x6c
++#define SARADC_CLKM 0x70
++#define DMA_CONF_TRANS (1u << 31)
++#define DMA_CONF_RESET_FSM (1u << 30)
++
++/* I2S0 of the ESP32 */
++#define I2S_SIZE 0x100
++#define I2S_CONF 0x08
++#define I2S_INT_RAW 0x0c
++#define I2S_INT_ST 0x10
++#define I2S_INT_ENA 0x14
++#define I2S_INT_CLR 0x18
++#define I2S_FIFO_CONF 0x20
++#define I2S_RXEOF_NUM 0x24
++#define I2S_IN_LINK 0x34
++#define I2S_IN_EOF_DES_ADDR 0x3c
++#define I2S_LC_CONF 0x60
++#define I2S_CONF2 0xa8
++#define I2S_CLKM 0xac
++#define I2S_SAMPLE_RATE 0xb0
++#define CONF_RX_START (1u << 5)
++#define CONF_RX_FIFO_RESET (1u << 3)
++#define CONF_RX_RESET (1u << 1)
++#define CONF2_LCD_EN (1u << 5)
++#define FIFO_CONF_DSCR_EN (1u << 12)
++#define LC_CONF_CHECK_OWNER (1u << 12)
++#define LC_CONF_IN_RST (1u << 0)
++#define LINK_ADDR 0xfffffu
++#define LINK_STOP (1u << 28)
++#define LINK_START (1u << 29)
++#define LINK_RESTART (1u << 30)
++#define INT_IN_DONE (1u << 8)
++#define INT_IN_SUC_EOF (1u << 9)
++#define INT_IN_DSCR_ERR (1u << 13)
++#define INT_IN_DSCR_EMPTY (1u << 15)
++
++/* Shortest period, above the 2 Msps of the ESP32: no timer storm from
++ * registers that no chip could follow. */
++#define PERIOD_MIN_PS 400000
++
++/* DMA descriptor, same layout on both chips */
++struct descriptor {
++    struct {
++        uint32_t size : 12;
++        uint32_t length : 12;
++        uint32_t reserved : 6;
++        uint32_t suc_eof : 1;
++        uint32_t owner : 1;              /* 1: DMA */
++    } config;
++    uint32_t buf_addr;
++    uint32_t next_addr;
++};
++
++/* Result of one walk along the descriptors */
++enum { WALK_OK, WALK_EMPTY, WALK_ERROR };
++
++struct adc_dma {
++    MemoryRegion mr;
++    MemoryRegion alias;
++    MemoryRegion i2s_mr;
++    MemoryRegion i2s_alias;
++    bool esp32s3;
++    ESPGdmaState *gdma;
++    qemu_irq irq;
++    QEMUTimer *timer;
++    uint32_t reg[SARADC_SIZE / 4];       /* controller */
++    uint32_t i2s[I2S_SIZE / 4];
++    bool running;
++    int64_t start_ns;
++    uint64_t period_ps;
++    uint64_t count;                      /* triggers since the start */
++    unsigned next[2];                    /* position in the pattern tables */
++    uint8_t *frame;
++    uint32_t frame_size;
++    uint32_t used;
++};
++
++static uint32_t ctrl(const struct adc_dma *s)
++{
++    return s->reg[(s->esp32s3 ? SARADC_CTRL : SYSCON_CTRL) / 4];
++}
++
++static uint32_t ctrl2(const struct adc_dma *s)
++{
++    return s->reg[(s->esp32s3 ? SARADC_CTRL2 : SYSCON_CTRL2) / 4];
++}
++
++/* Writes <size> bytes into the list at <*addr>; <*last>: descriptor of the
++ * last byte, <*addr>: the one after it. */
++static int walk(AddressSpace *as, uint32_t base, bool check_owner, uint32_t *addr,
++                uint32_t *last, const uint8_t *data, uint32_t size)
++{
++    while (size) {
++        struct descriptor node;
++        uint32_t at = base | *addr;
++
++        if (!*addr) {
++            return WALK_EMPTY;
++        }
++        if (dma_memory_read(as, at, &node, sizeof(node), MEMTXATTRS_UNSPECIFIED) != MEMTX_OK ||
++            (check_owner && !node.config.owner) || !node.config.size) {
++            return WALK_ERROR;
++        }
++        uint32_t n = MIN(size, node.config.size);
++        if (dma_memory_write(as, node.buf_addr, data, n, MEMTXATTRS_UNSPECIFIED) != MEMTX_OK) {
++            return WALK_ERROR;
++        }
++        data += n;
++        size -= n;
++        node.config.length = n;
++        node.config.owner = 0;
++        node.config.suc_eof = size == 0;
++        if (dma_memory_write(as, at, &node, sizeof(node), MEMTXATTRS_UNSPECIFIED) != MEMTX_OK) {
++            return WALK_ERROR;
++        }
++        *last = at;
++        *addr = node.next_addr & LINK_ADDR;
++    }
++    return WALK_OK;
++}
++
++static void i2s_irq(struct adc_dma *s)
++{
++    qemu_set_irq(s->irq, (s->i2s[I2S_INT_RAW / 4] & s->i2s[I2S_INT_ENA / 4]) != 0);
++}
++
++static void frame_to_i2s(struct adc_dma *s)
++{
++    uint32_t *link = &s->i2s[I2S_IN_LINK / 4];
++    uint32_t addr = *link & LINK_ADDR, last = 0;
++
++    if (!(*link & LINK_START)) {
++        return;
++    }
++    int result = walk(&address_space_memory, 0x3ff00000,
++                      s->i2s[I2S_LC_CONF / 4] & LC_CONF_CHECK_OWNER, &addr, &last,
++                      s->frame, s->used);
++    *link = (*link & ~LINK_ADDR) | addr;
++    if (result == WALK_OK) {
++        s->i2s[I2S_IN_EOF_DES_ADDR / 4] = last;
++        s->i2s[I2S_INT_RAW / 4] |= INT_IN_SUC_EOF | INT_IN_DONE;
++    } else {
++        *link &= ~LINK_START;
++        s->i2s[I2S_INT_RAW / 4] |= result == WALK_EMPTY ? INT_IN_DSCR_EMPTY : INT_IN_DSCR_ERR;
++    }
++    i2s_irq(s);
++}
++
++static void frame_to_gdma(struct adc_dma *s)
++{
++    ESPGdmaClass *class = ESP_GDMA_GET_CLASS(s->gdma);
++
++    for (int i = 0; i < class->m_channel_count; i++) {
++        DmaConfigState *chan = &s->gdma->ch_conf[ESP_GDMA_IN_IDX][i];
++        if (FIELD_EX32(chan->peripheral, GDMA_PERI_SEL, PERI_SEL) != GDMA_ADC ||
++            !FIELD_EX32(chan->link, GDMA_IN_LINK, START)) {
++            continue;
++        }
++        uint32_t addr = FIELD_EX32(chan->link, GDMA_IN_LINK, ADDR), last = 0;
++        int result = walk(&s->gdma->dma_as, class->ram_addr & ~LINK_ADDR,
++                          FIELD_EX32(chan->conf1, GDMA_IN_CONF1, CHECK_OWNER), &addr, &last,
++                          s->frame, s->used);
++        chan->link = FIELD_DP32(chan->link, GDMA_IN_LINK, ADDR, addr);
++        if (result == WALK_OK) {
++            chan->suc_eof_desc_addr = last;
++            chan->int_state.raw |= R_GDMA_INTERRUPT_IN_SUC_EOF_MASK |
++                                   R_GDMA_INTERRUPT_IN_DONE_MASK;
++        } else {
++            chan->link = FIELD_DP32(chan->link, GDMA_IN_LINK, START, 0);
++            chan->int_state.raw |= R_GDMA_INTERRUPT_IN_DSCR_ERR_MASK;
++        }
++        chan->int_state.st = chan->int_state.raw & chan->int_state.ena;
++        qemu_set_irq(chan->int_state.irq, chan->int_state.st != 0);
++        return;
++    }
++}
++
++/* One result into the frame; complete: to memory. */
++static void push(struct adc_dma *s, uint32_t value)
++{
++    if (s->esp32s3) {
++        stl_le_p(s->frame + s->used, value);
++        s->used += 4;
++    } else {
++        /* 16 bit mono of this I2S: the first of two values in the upper half */
++        stw_le_p(s->frame + (s->used ^ 2), value);
++        s->used += 2;
++    }
++    if (s->used == s->frame_size) {
++        if (s->esp32s3) {
++            frame_to_gdma(s);
++        } else {
++            frame_to_i2s(s);
++        }
++        s->used = 0;
++    }
++}
++
++static void convert(struct adc_dma *s, int n)
++{
++    uint32_t len = CTRL_PATT_LEN(ctrl(s), n);
++    unsigned index = s->next[n] % len;
++    uint32_t word = s->reg[(s->esp32s3 ? SARADC_PATT : SYSCON_PATT) / 4 + 4 * n + index / 4];
++    unsigned channel, width = 3;
++    uint32_t item, code;
++
++    s->next[n] = (index + 1) % len;
++    if (s->esp32s3) {
++        item = extract32(word, 18 - 6 * (index % 4), 6);
++        channel = item >> 2;
++    } else {
++        item = extract32(word, 24 - 8 * (index % 4), 8);
++        channel = item >> 4;
++        width = (item >> 2) & 3;
++    }
++    code = lohuwika_esp32_adc_code(s->esp32s3, n, channel, item & 3);
++    /* Inversion bit set gives the true code (ESP32), else cleared (ESP32-S3) */
++    if (!(ctrl2(s) & CTRL2_INV(n)) == !s->esp32s3) {
++        code = 4095 - code;
++    }
++    code >>= 3 - width;
++    if (s->esp32s3) {
++        push(s, code | channel << 13 | (uint32_t)n << 17);
++    } else if (ctrl(s) & CTRL_DATA_SAR_SEL) {
++        push(s, code >> 1 | channel << 11 | (uint32_t)n << 15);
++    } else {
++        push(s, code | channel << 12);
++    }
++}
++
++static void arm(struct adc_dma *s)
++{
++    timer_mod(s->timer, s->start_ns + muldiv64(s->count + 1, s->period_ps, 1000));
++}
++
++static void trigger(void *opaque)
++{
++    struct adc_dma *s = opaque;
++
++    switch (CTRL_WORK_MODE(ctrl(s))) {
++    case WORK_BOTH:
++        convert(s, 0);
++        convert(s, 1);
++        break;
++    case WORK_ALTER:
++        convert(s, s->count & 1);
++        break;
++    default:
++        convert(s, CTRL_SAR_SEL(ctrl(s)));
++        break;
++    }
++    s->count++;
++    arm(s);
++}
++
++static uint64_t period_ps(const struct adc_dma *s)
++{
++    uint64_t num, den, hz, cycles;
++
++    if (s->esp32s3) {
++        /* Source / (NUM + 1 + A / B), two cycles per step of the timer */
++        uint32_t clkm = s->reg[SARADC_CLKM / 4];
++        uint32_t a = extract32(clkm, 14, 6), b = extract32(clkm, 8, 6);
++        hz = extract32(clkm, 21, 2) == 1 ? 240000000 : 80000000;
++        den = b ? b : 1;
++        num = (extract32(clkm, 0, 8) + 1) * den + (b ? a : 0);
++        cycles = 2 * MAX(CTRL2_TIMER_TARGET(ctrl2(s)), 1);
++    } else {
++        /* 160 MHz / (NUM + B / A) / bit clock divider, two bit clocks */
++        uint32_t clkm = s->i2s[I2S_CLKM / 4];
++        uint32_t a = extract32(clkm, 14, 6), b = extract32(clkm, 8, 6);
++        hz = 160000000;
++        den = a ? a : 1;
++        num = MAX(extract32(clkm, 0, 8), 1) * den + (a ? b : 0);
++        cycles = 2 * MAX(extract32(s->i2s[I2S_SAMPLE_RATE / 4], 6, 6), 1);
++    }
++    return MAX(num * cycles * 1000000000000ull / (den * hz), PERIOD_MIN_PS);
++}
++
++/* After a register write: start or stop the timer. */
++static void update(struct adc_dma *s)
++{
++    bool run;
++
++    /* Only with DMA on: else no one sees the results. ESP-IDF's bootloader
++     * converts this way for the random number generator, on internal inputs
++     * and, on the ESP32-S3, also on ADC2 channel 0. */
++    if (s->esp32s3) {
++        run = (ctrl2(s) & CTRL2_TIMER_EN) && (s->reg[SARADC_DMA_CONF / 4] & DMA_CONF_TRANS);
++    } else {
++        run = (s->i2s[I2S_CONF / 4] & CONF_RX_START) && (s->i2s[I2S_CONF2 / 4] & CONF2_LCD_EN) &&
++              (ctrl(s) & CTRL_DATA_TO_I2S) && (s->i2s[I2S_FIFO_CONF / 4] & FIFO_CONF_DSCR_EN);
++    }
++    if (run == s->running) {
++        return;
++    }
++    s->running = run;
++    if (!run) {
++        timer_del(s->timer);
++        return;
++    }
++    /* Both chips count in results: 4 bytes (ESP32-S3), I2S in words */
++    s->frame_size = 4 * MAX(s->esp32s3 ? extract32(s->reg[SARADC_DMA_CONF / 4], 0, 16)
++                                       : s->i2s[I2S_RXEOF_NUM / 4] & 0xffff, 1);
++    s->frame = g_realloc(s->frame, s->frame_size);
++    s->used = 0;
++    s->count = 0;
++    s->period_ps = period_ps(s);
++    s->start_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    arm(s);
++}
++
++static void ctrl_written(struct adc_dma *s)
++{
++    for (int n = 0; n < 2; n++) {
++        if (ctrl(s) & CTRL_PATT_P_CLEAR(n)) {
++            s->next[n] = 0;
++        }
++    }
++    update(s);
++}
++
++static uint64_t controller_read(void *opaque, hwaddr addr, unsigned size)
++{
++    struct adc_dma *s = opaque;
++
++    return s->reg[addr / 4];
++}
++
++static void controller_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    struct adc_dma *s = opaque;
++
++    if (s->esp32s3 && addr >= SARADC_INT_RAW && addr <= SARADC_INT_CLR) {
++        return; /* threshold monitor: never an event */
++    }
++    s->reg[addr / 4] = value;
++    if (s->esp32s3 && addr == SARADC_DMA_CONF && (value & DMA_CONF_RESET_FSM)) {
++        s->used = 0;
++        s->next[0] = s->next[1] = 0;
++    }
++    ctrl_written(s);
++}
++
++static const MemoryRegionOps controller_ops = {
++    .read = controller_read,
++    .write = controller_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 4,
++    .impl.max_access_size = 4,
++};
++
++static bool i2s_stored(hwaddr addr)
++{
++    switch (addr) {
++    case I2S_CONF:
++    case I2S_INT_ENA:
++    case I2S_FIFO_CONF:
++    case I2S_RXEOF_NUM:
++    case I2S_IN_LINK:
++    case I2S_LC_CONF:
++    case I2S_CONF2:
++    case I2S_CLKM:
++    case I2S_SAMPLE_RATE:
++        return true;
++    default:
++        return false;
++    }
++}
++
++static uint64_t i2s_read(void *opaque, hwaddr addr, unsigned size)
++{
++    struct adc_dma *s = opaque;
++
++    if (addr == I2S_INT_ST) {
++        return s->i2s[I2S_INT_RAW / 4] & s->i2s[I2S_INT_ENA / 4];
++    }
++    return i2s_stored(addr) || addr == I2S_INT_RAW || addr == I2S_IN_EOF_DES_ADDR ?
++           s->i2s[addr / 4] : 0;
++}
++
++static void i2s_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    struct adc_dma *s = opaque;
++
++    if (addr == I2S_INT_CLR) {
++        s->i2s[I2S_INT_RAW / 4] &= ~value;
++        i2s_irq(s);
++        return;
++    }
++    if (!i2s_stored(addr)) {
++        return;
++    }
++    if (addr == I2S_IN_LINK) {
++        /* START, RESTART and STOP clear themselves; START here: running */
++        uint32_t run = s->i2s[addr / 4] & LINK_START;
++        if (value & LINK_STOP) {
++            run = 0;
++        } else if (value & (LINK_START | LINK_RESTART)) {
++            run = LINK_START;
++        }
++        value = (value & ~(LINK_START | LINK_RESTART | LINK_STOP)) | run;
++    }
++    s->i2s[addr / 4] = value;
++    if (addr == I2S_LC_CONF && (value & LC_CONF_IN_RST)) {
++        s->i2s[I2S_IN_LINK / 4] &= ~LINK_START;
++    }
++    if (addr == I2S_CONF && (value & (CONF_RX_FIFO_RESET | CONF_RX_RESET))) {
++        s->used = 0;
++    }
++    if (addr == I2S_INT_ENA) {
++        i2s_irq(s);
++    }
++    update(s);
++}
++
++static const MemoryRegionOps i2s_ops = {
++    .read = i2s_read,
++    .write = i2s_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 4,
++    .impl.max_access_size = 4,
++};
++
++static void adc_dma_reset(void *opaque)
++{
++    struct adc_dma *s = opaque;
++
++    timer_del(s->timer);
++    s->running = false;
++    memset(s->reg, 0, sizeof(s->reg));
++    memset(s->i2s, 0, sizeof(s->i2s));
++    memset(s->next, 0, sizeof(s->next));
++    s->used = 0;
++    if (s->irq) {
++        i2s_irq(s);
++    }
++}
++
++static struct adc_dma *create(bool esp32s3)
++{
++    struct adc_dma *s = g_new0(struct adc_dma, 1);
++
++    s->esp32s3 = esp32s3;
++    s->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, trigger, s);
++    qemu_register_reset(adc_dma_reset, s);
++    return s;
++}
++
++/* Maps <mr> at the DPORT address <base> and at its APB address. */
++static void map_both(MemoryRegion *sys_mem, hwaddr base, MemoryRegion *mr, MemoryRegion *alias,
++                     const char *name)
++{
++    memory_region_add_subregion_overlap(sys_mem, base, mr, 1);
++    memory_region_init_alias(alias, NULL, name, mr, 0, memory_region_size(mr));
++    memory_region_add_subregion_overlap(sys_mem, base - DR_REG_DPORT_APB_BASE + APB_REG_BASE,
++                                        alias, 1);
++}
++
++void lohuwika_esp32_adc_dma_create(MemoryRegion *sys_mem, qemu_irq i2s0_irq)
++{
++    struct adc_dma *s = create(false);
++
++    s->irq = i2s0_irq;
++    memory_region_init_io(&s->mr, NULL, &controller_ops, s, "lohuwika.adc-dma", SYSCON_SIZE);
++    map_both(sys_mem, DR_REG_APB_CTRL_BASE + SYSCON_OFFSET, &s->mr, &s->alias,
++             "lohuwika.adc-dma-apb");
++    memory_region_init_io(&s->i2s_mr, NULL, &i2s_ops, s, "lohuwika.i2s0", I2S_SIZE);
++    map_both(sys_mem, DR_REG_I2S_BASE, &s->i2s_mr, &s->i2s_alias, "lohuwika.i2s0-apb");
++}
++
++void lohuwika_esp32s3_adc_dma_create(MemoryRegion *sys_mem, ESPGdmaState *gdma)
++{
++    struct adc_dma *s = create(true);
++
++    s->gdma = gdma;
++    memory_region_init_io(&s->mr, NULL, &controller_ops, s, "lohuwika.adc-dma", SARADC_SIZE);
++    memory_region_add_subregion_overlap(sys_mem, SARADC_BASE, &s->mr, 1);
++}
+--- a/hw/misc/lohuwika_esp32_sens.c
++++ b/hw/misc/lohuwika_esp32_sens.c
+@@ -6,8 +6,8 @@
+  * software starts (RTC controller, ESP-IDF "oneshot"). A start asks
+  * lohuwika-emu for the voltage of the pin at that moment; the result is ready
+  * after the conversion time. Other SENS registers read 0 and ignore writes,
+- * as before. Not modelled: DMA ("continuous") and ULP conversions, Hall
+- * sensor, touch, DAC, noise.
++ * as before. DMA conversions: lohuwika_esp32_adc_dma.c. Not modelled: ULP
++ * conversions, Hall sensor, touch, DAC, noise.
+  */
+ 
+ #include "qemu/osdep.h"
+@@ -19,6 +19,9 @@
+ 
+ #define SENS_SIZE 0x400
+ #define CODE_MAX 4095
++/* Curve of the ESP32-S3: codes per step, points */
++#define CURVE_STEP 128
++#define CURVE_POINTS (4096 / CURVE_STEP + 1)
+ 
+ /* MEASn_START / MEASn_CTRL2, same bits on both chips */
+ #define MEAS_DATA 0xffffu
+@@ -39,6 +42,8 @@
+     int32_t span_uv[4];
+     /* Bend of 12 dB above code 2880: codes per V^2 */
+     int32_t bend;
++    /* ESP32-S3 instead: one curve per attenuation */
++    const int32_t (*curve)[CURVE_POINTS];
+ };
+ 
+ struct sens_chip {
+@@ -78,21 +83,86 @@
+     .conversion_ns = 5000,
+ };
+ 
+-/* ESP32-S3: linear over the input ranges ESP-IDF documents (950, 1250, 1750,
+- * 3100 mV). Conversion: 100 ksps (datasheet). */
++/*
++ * ESP32-S3 (emu#075): pin voltage in uV at code 0, 128, ... 4096 per unit and
++ * attenuation. The chip is slightly bent; the points are fitted to what
++ * ESP-IDF's calibrated reading gives with the eFuse values of this machine
++ * (esp32s3_lohuwika_efuses), so a calibrated reading gives the voltage of the
++ * engine. Ranges as ESP-IDF documents them: 950, 1250, 1750, 3100 mV.
++ */
++static const int32_t esp32s3_curve[8][CURVE_POINTS] = {
++        {
++            1757, 31279, 61070, 90853, 120628, 150419, 180202, 210860,
++            240767, 270550, 300333, 329364, 358899, 388946, 419465, 448930,
++            478031, 507814, 537597, 566473, 596853, 626907, 655729, 685512,
++            714798, 744085, 773729, 803651, 833326, 862209, 891853, 920783,
++            950421,
++        },
++        {
++            1256, 40845, 80202, 119535, 158899, 198574, 238597, 277922,
++            316798, 355612, 395202, 435116, 473690, 513000, 551713, 590752,
++            630566, 669395, 708132, 747093, 785535, 825326, 864155, 902581,
++            941310, 979953, 1019264, 1057891, 1096388, 1134884, 1173310, 1212333,
++            1251240,
++        },
++        {
++            1569, 57698, 114388, 171233, 227411, 283705, 339426, 395388,
++            451132, 506946, 562372, 617674, 672930, 727977, 782922, 837930,
++            892628, 947186, 1001550, 1055884, 1110132, 1164279, 1218163, 1271922,
++            1325581, 1379047, 1432612, 1485891, 1539031, 1591984, 1644853, 1697581,
++            1750541,
++        },
++        {
++            -794, 111341, 220705, 328504, 434891, 539837, 643829, 747093,
++            850078, 952806, 1055535, 1158395, 1261388, 1364581, 1467977, 1571566,
++            1675147, 1778721, 1881899, 1984690, 2086806, 2187628, 2287264, 2385000,
++            2480558, 2573550, 2663186, 2749147, 2830752, 2907341, 2978240, 3042938,
++            3101290,
++        },
++        {
++            1738, 31248, 61000, 90752, 120504, 150248, 180000, 209752,
++            239504, 269248, 299000, 328752, 358504, 388248, 418000, 447752,
++            477504, 507248, 536085, 565752, 595504, 625248, 655000, 684752,
++            714504, 743620, 773000, 802752, 832504, 862248, 891953, 920752,
++            950374,
++        },
++        {
++            1256, 40845, 80202, 119535, 159558, 199233, 238597, 277791,
++            317116, 356612, 395938, 434310, 474674, 513287, 552388, 591093,
++            631070, 669395, 708333, 747434, 786488, 825155, 863767, 902791,
++            941791, 980194, 1018581, 1057636, 1096310, 1134612, 1172814, 1211891,
++            1250334,
++        },
++        {
++            -986, 56318, 113628, 170922, 227310, 284116, 340543, 396783,
++            452930, 508729, 564597, 620085, 675698, 730992, 786062, 841000,
++            895806, 950426, 1004822, 1059163, 1113341, 1167333, 1221140, 1274798,
++            1328256, 1381519, 1434674, 1487729, 1540581, 1593256, 1645729, 1698062,
++            1749911,
++        },
++        {
++            -1779, 113295, 225070, 334992, 443310, 549690, 655093, 759829,
++            864085, 968109, 1072101, 1176256, 1280543, 1385093, 1489953, 1594884,
++            1699915, 1804760, 1909302, 2013225, 2116279, 2218109, 2318085, 2415992,
++            2511287, 2603279, 2691519, 2775256, 2853574, 2926062, 2991698, 3049705,
++            3100274,
++        },
++};
++
++/* Conversion: 100 ksps (datasheet). */
+ static const struct sens_chip esp32s3_chip = {
+     .unit = {
+         {
+             .offset = { 0x00, 0x0c, 0x14 },
+             .invert = 1u << 28,
+             .gpio = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 },
+-            .span_uv = { 950232, 1250305, 1750427, 3100757 },
++            .curve = &esp32s3_curve[0],
+         },
+         {
+             .offset = { 0x24, 0x30, 0x38 },
+             .invert = 1u << 29,
+             .gpio = { 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 },
+-            .span_uv = { 950232, 1250305, 1750427, 3100757 },
++            .curve = &esp32s3_curve[4],
+         },
+     },
+     .conversion_ns = 10000,
+@@ -112,6 +182,21 @@
+ 
+ static uint32_t to_code(const struct sens_unit *unit, unsigned atten, int64_t uv)
+ {
++    if (unit->curve) {
++        const int32_t *at = unit->curve[atten];
++        int k = 0;
++        if (uv <= at[0]) {
++            return 0;
++        }
++        if (uv >= at[CURVE_POINTS - 1]) {
++            return CODE_MAX;
++        }
++        while (uv >= at[k + 1]) {
++            k++;
++        }
++        int64_t span = at[k + 1] - at[k];
++        return MIN(k * CURVE_STEP + ((uv - at[k]) * CURVE_STEP + span / 2) / span, CODE_MAX);
++    }
+     int64_t above = MIN(MAX(uv, 0), 10000000) - unit->zero_uv[atten];
+     if (above <= 0) {
+         return 0;
+@@ -126,6 +211,18 @@
+     return MIN(code, CODE_MAX);
+ }
+ 
++uint32_t lohuwika_esp32_adc_code(bool esp32s3, int n, unsigned channel, unsigned atten)
++{
++    const struct sens_unit *unit = esp32s3 ? &esp32s3_chip.unit[n] : &esp32_chip.unit[n];
++    int gpio = channel < ARRAY_SIZE(unit->gpio) ? unit->gpio[channel] : -1;
++    int64_t uv = 0;
++
++    if (gpio >= 0) {
++        lohuwika_emu_sample(&sens_model, gpio, n + 1, channel, &uv);
++    }
++    return to_code(unit, atten, uv);
++}
++
+ static void convert(struct sens_state *s, int n)
+ {
+     const struct sens_unit *unit = &s->chip->unit[n];
+@@ -135,12 +232,8 @@
+     /* No pad: ESP-IDF's self calibration on the internal ground. */
+     if (pads) {
+         unsigned channel = ctz32(pads);
+-        int gpio = channel < ARRAY_SIZE(unit->gpio) ? unit->gpio[channel] : -1;
+-        int64_t uv = 0;
+-        if (gpio >= 0) {
+-            lohuwika_emu_sample(&sens_model, gpio, n + 1, channel, &uv);
+-        }
+-        code = to_code(unit, (s->reg[n][R_ATTEN] >> (2 * channel)) & 3, uv);
++        code = lohuwika_esp32_adc_code(s->chip == &esp32s3_chip, n, channel,
++                                     (s->reg[n][R_ATTEN] >> (2 * channel)) & 3);
+     }
+     if (!(s->reg[n][R_CTRL] & unit->invert) == s->chip->invert_is_true) {
+         code = CODE_MAX - code;
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -152,6 +152,7 @@
+   'lohuwika_esp32_ledc.c',
+   'lohuwika_esp32_uart.c',
+   'lohuwika_esp32_sens.c',
++  'lohuwika_esp32_adc_dma.c',
+ ))
+ 
+ system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -766,6 +766,8 @@
+     /* lohuwika-emu (emu#047): SAR ADC, the rest of SENS stays quiet */
+     lohuwika_esp32_sens_create(sys_mem, false, DR_REG_SENS_BASE,
+                              DR_REG_SENS_BASE - DR_REG_DPORT_APB_BASE + APB_REG_BASE);
++    /* lohuwika-emu (emu#075): DMA conversions, the rest of I2S0 stays quiet */
++    lohuwika_esp32_adc_dma_create(sys_mem, qdev_get_gpio_in(intmatrix_dev, ETS_I2S0_INTR_SOURCE));
+     esp32_soc_add_quiet_device(sys_mem, "esp32.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000);
+     esp32_soc_add_quiet_ops(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000, &esp32_slc_ops);
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -363,6 +363,24 @@
+     }
+     efuse->efuses.blocks.rd_repeat_data3 |= bits;
+     efuse->efuses_internal.blocks.rd_repeat_data3 |= bits;
++
++    /*
++     * ADC calibration V1 (emu#075): BLK_VERSION_MAJOR 1 and the codes at
++     * 850 mV per unit and attenuation, see lohuwika_esp32_sens.c. Only with a
++     * pin mapped as `adc`: version 1 also makes ESP-IDF skip its OCode
++     * calibration, which shortens the boot. An efuse file keeps its values.
++     */
++    if (efuse->mirror && lohuwika_emu_adc_pins(&chip_model)) {
++        ESPEfuseBlocks *all[] = {
++            (ESPEfuseBlocks *)efuse->mirror, &efuse->efuses.blocks, &efuse->efuses_internal.blocks,
++        };
++        for (int i = 0; i < ARRAY_SIZE(all); i++) {
++            all[i]->rd_mac_spi_sys_5 |= 0x80000000;
++            all[i]->rd_sys_part1_data4 |= 0x1;
++            all[i]->rd_sys_part1_data6 |= 0xfceeb000;
++            all[i]->rd_sys_part1_data7 |= 0x1e1448f0;
++        }
++    }
+ }
+ 
+ static void esp32s3_lohuwika_boot(Esp32s3SocState *s, bool reset)
+@@ -1175,6 +1193,8 @@
+ 
+     /* lohuwika-emu (emu#047): SAR ADC, the rest of SENS stays quiet */
+     lohuwika_esp32_sens_create(sys_mem, true, DR_REG_SENS_BASE, 0);
++    /* lohuwika-emu (emu#075): DMA conversions */
++    lohuwika_esp32s3_adc_dma_create(sys_mem, ESP_GDMA(&ss->gdma));
+ 
+     esp32s3_soc_add_visible_unimp_device("esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
+     esp32s3_soc_add_visible_unimp_device("esp32s3.rmt-apb", DR_REG_RMT_BASE + APB_REG_BASE, 0x1000);
+--- a/include/hw/misc/lohuwika_esp32_sens.h
++++ b/include/hw/misc/lohuwika_esp32_sens.h
+@@ -11,4 +11,20 @@
+ /* Maps SENS at <base> and, if not 0, at <apb_base>. */
+ void lohuwika_esp32_sens_create(MemoryRegion *sys_mem, bool esp32s3, hwaddr base, hwaddr apb_base);
+ 
++/*
++ * Converts now (emu#075): code 0 to 4095 of the voltage the engine gives for
++ * <channel> of unit <n> (0: ADC1, 1: ADC2). Pin not mapped: EMU012.
++ */
++uint32_t lohuwika_esp32_adc_code(bool esp32s3, int n, unsigned channel, unsigned atten);
++
++struct ESPGdmaState;
++
++/*
++ * DMA ("continuous") conversions (emu#075), lohuwika_esp32_adc_dma.c.
++ * ESP32: controller in APB_CTRL (SYSCON), data through I2S0, <i2s0_irq>.
++ * ESP32-S3: controller APB_SARADC, data through <gdma>.
++ */
++void lohuwika_esp32_adc_dma_create(MemoryRegion *sys_mem, qemu_irq i2s0_irq);
++void lohuwika_esp32s3_adc_dma_create(MemoryRegion *sys_mem, struct ESPGdmaState *gdma);
++
+ #endif

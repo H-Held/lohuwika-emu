@@ -9,6 +9,7 @@
 //! reports in `module` and `mem` (emu#022).
 
 mod adapter;
+pub mod ble;
 pub mod child;
 mod error;
 mod hex;

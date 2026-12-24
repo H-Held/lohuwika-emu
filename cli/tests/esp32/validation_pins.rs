@@ -87,10 +87,11 @@ mod speed_medium {
         assert_eq!(gpios(&esp32), want);
         for gpio in 34..=39 {
             let modes = &esp32[&format!("GPIO{gpio}")];
-            assert_eq!(modes, &["in"], "GPIO{gpio}");
+            assert_eq!(modes, &["in", "adc"], "GPIO{gpio}");
         }
         // emu#046 (TC-046-1): every GPIO offers `in`; GPIO2 was `out` only.
-        assert_eq!(esp32["GPIO2"], ["out", "in"]);
+        // TC-047-3: and `adc` on every channel of ADC1 and ADC2 (emu#047).
+        assert_eq!(esp32["GPIO2"], ["out", "in", "adc"]);
         assert_eq!(esp32["GPIO3"], ["out", "in"]);
         // TC-048-3: `EN` (emu#048).
         assert_eq!(esp32["EN"], ["in"]);
@@ -100,19 +101,23 @@ mod speed_medium {
         want.extend(26..=48);
         assert_eq!(gpios(&s3), want);
         assert_eq!(s3["EN"], ["in"]);
-        for strap in ["GPIO0", "GPIO3", "GPIO45", "GPIO46"] {
+        for strap in ["GPIO0", "GPIO45", "GPIO46"] {
             assert_eq!(s3[strap], ["out", "in"], "{strap}");
         }
+        assert_eq!(s3["GPIO3"], ["out", "in", "adc"]);
         for (pin, modes) in esp32.iter().chain(s3.iter()) {
             assert!(modes.contains(&"in"), "{pin}: {modes:?}");
         }
-        // Gap emu#047: no pin offers `adc`.
-        assert!(
-            esp32
-                .values()
-                .chain(s3.values())
-                .all(|m| !m.contains(&"adc"))
-        );
+        // TC-047-3: `adc` on the ADC channels of the datasheet, nowhere else.
+        let adc = |pins: &Pins| {
+            let mut with = pins.clone();
+            with.retain(|_, modes| modes.contains(&"adc"));
+            gpios(&with)
+        };
+        let mut want = vec![0, 2, 4, 12, 13, 14, 15, 25, 26, 27];
+        want.extend(32..=39);
+        assert_eq!(adc(&esp32), want);
+        assert_eq!(adc(&s3), (1..=20).collect::<Vec<u32>>());
     }
 
     #[test]
