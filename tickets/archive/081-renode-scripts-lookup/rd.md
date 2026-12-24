@@ -1,10 +1,10 @@
 # 081 - Bug: Renode platform files found only in the working directory
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (path lookup, package layout of 018, tests on 3 systems)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/081-renode-scripts-lookup
 - Merge into: dev
