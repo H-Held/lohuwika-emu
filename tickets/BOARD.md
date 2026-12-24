@@ -130,3 +130,6 @@ Closed on 2026-12-09:
 - TC-047-2 (emu#047): QEMU endpoints offer `sample`.
 - TC-047-3 (emu#047): `hello` offers `adc` on the ADC channels.
 - TC-075-1 (emu#075): ESP32-S3 ADC test expects calibrated readings.
+- TC-009-1 (emu#009): `atmega328p` hello offers `pwm`.
+- TC-009-2 (emu#009): help names `serve --pwm-notice-edges`.
+- TC-009-3 (emu#009): golden AVR traces: hello line offers `pwm`.

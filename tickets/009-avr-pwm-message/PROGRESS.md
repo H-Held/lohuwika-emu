@@ -44,6 +44,8 @@ Code, tests, docs done. Merge waits for Henry's answer:
 
 - TC-009-1: hello of `atmega328p` offers `pwm` (R1).
 - TC-009-2: help names `--pwm-notice-edges` (R4).
+- TC-009-3: line 2 of the four golden AVR traces offers `pwm`, `bytes` 1016
+  (Henry, 2026-12-21, decision A).
 
 ## Open problems
 
