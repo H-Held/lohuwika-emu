@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#053): CCOUNT and CCOMPARE of the ESP32-S3 count at the CPU
+# clock the firmware selects (reset: 40 MHz, ESP-IDF: 240 MHz) instead of
+# always 40 MHz. Both cores share one clock, as on the esp32 machine; the clock
+# model sets it from the value it keeps for the power messages (0010).
+# Instruction timing (-icount) does not change.
+# Applies after 0001 to 0017 (scripts/build-qemu.sh).
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -51,6 +51,7 @@
+ #include "hw/misc/esp32s3_rng.h"
+ 
+ #include "hw/nvram/esp32s3_efuse.h"
++#include "hw/qdev-clock.h"
+ #include "hw/xtensa/esp32s3_clk.h"
+ #include "hw/dma/esp32s3_gdma.h"
+ #include "hw/misc/esp32s3_sha.h"
+@@ -170,6 +171,9 @@
+     bool lohuwika_held;
+     int lohuwika_en;
+     int lohuwika_level[ESP_GPIO_MAX_PINS];
++
++    /* lohuwika-emu (emu#053): clk-in of both cores */
++    Clock *cpu_clk;
+ } Esp32s3SocState;
+ 
+ 
+@@ -761,6 +765,11 @@
+         snprintf(name, sizeof(name), "cpu%d", i);
+ 
+         object_initialize_child(obj, name, &s->cpu[i], TYPE_ESP32S3_CPU);
++        if (i == 0) {
++            s->cpu_clk = clock_new(obj, "cpu-clk");
++            clock_set_hz(s->cpu_clk, clock_get_hz(s->cpu[0].clock));
++        }
++        qdev_connect_clock_in(DEVICE(&s->cpu[i]), "clk-in", s->cpu_clk);
+         // Allocate memory for TIE registers
+         s->cpu[i].env.ext = qemu_memalign(16, sizeof(CPUXtensaEsp32s3State));
+ 
+@@ -921,6 +930,7 @@
+     object_initialize_child(OBJECT(ss), "rng", &ss->rng, TYPE_ESP32S3_RNG);
+ 
+     object_initialize_child(OBJECT(ss), "clock", &ss->clock, TYPE_ESP32S3_CLOCK);
++    ss->clock.cpu_clk = ss->cpu_clk;
+ 
+     object_initialize_child(OBJECT(ss), "gdma", &ss->gdma, TYPE_ESP32S3_GDMA);
+     object_initialize_child(OBJECT(ss), "sha", &ss->sha, TYPE_ESP32S3_SHA);
+--- a/hw/xtensa/esp32s3_clk.c
++++ b/hw/xtensa/esp32s3_clk.c
+@@ -82,6 +82,14 @@
+     }
+ }
+ 
++/* emu#053: CCOUNT and CCOMPARE count at the CPU clock. */
++static void lohuwika_set_cpu_clk(ESP32S3ClockState *s, uint64_t hz)
++{
++    if (s->cpu_clk && hz) {
++        clock_update_hz(s->cpu_clk, hz);
++    }
++}
++
+ static void lohuwika_clock_write(ESP32S3ClockState *s, hwaddr addr, uint32_t value)
+ {
+     const uint32_t div = R_SYSTEM_SYSCLK_CONF_PRE_DIV_CNT_MASK;
+@@ -103,6 +111,7 @@
+             lohuwika_cpuperconf = (lohuwika_cpuperconf & ~period) | (value & period);
+         }
+     }
++    lohuwika_set_cpu_clk(s, lohuwika_cpu_hz());
+     lohuwika_emu_cpu_clock(lohuwika_cpu_hz());
+ }
+ 
+@@ -204,6 +213,10 @@
+      * divider 1/1, source the internal 8 MHz oscillator. */
+     lohuwika_sysclk = s->sysclk;
+     lohuwika_cpuperconf = s->cpuperconf;
++    /* The chip starts at the 40 MHz crystal, the registers of this model at
++     * the PLL. The ROM counts its waits (SYNC in download mode) for the
++     * crystal, so CCOUNT keeps 40 MHz until the firmware selects a clock. */
++    lohuwika_set_cpu_clk(s, 40000000);
+     lohuwika_emu_cpu_clock_reset(lohuwika_cpu_hz());
+ 
+     s->bt_lpck_div_int = 0xFF;
+--- a/include/hw/xtensa/esp32s3_clk.h
++++ b/include/hw/xtensa/esp32s3_clk.h
+@@ -9,6 +9,7 @@
+  */
+ #pragma once
+ 
++#include "hw/clock.h"
+ #include "hw/hw.h"
+ #include "hw/sysbus.h"
+ #include "hw/registerfields.h"
+@@ -64,6 +65,9 @@
+     uint32_t app_cpu_addr;
+     
+     uint32_t sys_ext_dev_enc_dec_ctrl;
++
++    /* lohuwika-emu (emu#053): clk-in of both cores, set by the machine */
++    Clock *cpu_clk;
+ } ESP32S3ClockState;
+ 
+ typedef struct ESP32S3ClockClass {
