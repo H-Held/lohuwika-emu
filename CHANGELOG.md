@@ -131,6 +131,35 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   reboot, `esp_restart`, watchdog), UART text that still waits for the line is
   sent before the session ends with `EMU010`. Run
   `sh scripts/build-qemu.sh` again (patch `0017`, emu#054). (Y)
+- Targets `esp32`, `esp32s3` with `--radio`: `power` messages of `domain`
+  `radio` (`off`, `rx`, `tx` per frame) when the engine agreed `power`
+  ([docs/power.md](docs/power.md), emu#064). (Y)
+- Targets `esp32` and `esp32s3`: one-shot ADC (emu#047). The pins of ADC1 and
+  ADC2 offer mode `adc`, the endpoint offers `sample`; firmware reads the node
+  voltage of the engine. Needs a new QEMU build (`scripts/build-qemu.sh`).
+  Firmware that converts a pin without a mapped node ends with `EMU012`
+  (before: it hung). See `docs/adc.md`. (Y)
+- Targets `esp32` and `esp32s3`: ADC with DMA (`adc_continuous`); `esp32s3`:
+  calibration values in the eFuses when a pin is mapped as `adc`; `esp32`: ADC2
+  returns `ESP_ERR_TIMEOUT` while Wi-Fi runs (emu#075). Needs a new QEMU build
+  (`scripts/build-qemu.sh`). See `docs/adc.md`. (Y)
+- Bluetooth LE on `esp32` and `esp32s3` (emu#027): simulated controller (HCI,
+  link layer: advertising, scan, connection, retransmission, supervision
+  timeout) on the radio medium for the unchanged NimBLE host of ESP-IDF;
+  transport component `examples/components/lohuwika_ble/` over a second mailbox
+  of `lohuwika-wifi`; simulated phones `[[radio.ble_central]]` with script and
+  log; example `examples/esp32s3-ble-sensor/`; `docs/ble.md`; `EMU080` to
+  `EMU084`. Needs a new QEMU build (`sh scripts/build-qemu.sh`). (Y)
+- ESP-NOW on `esp32` and `esp32s3` (emu#026): `esp_now_*` API of ESP-IDF
+  (version 1, 250 bytes) in the `esp_wifi` shim, acknowledge and repeats on the
+  radio medium; further boards with their own firmware in one `serve`
+  (`[[radio.board]]`, also for Wi-Fi and Bluetooth LE); `esp_wifi_set_channel`,
+  `esp_wifi_get_channel`; examples `examples/espnow-pair/`; `EMU073`, `EMU074`.
+  An idle station now listens on one channel (1), no longer on all. (Y)
+- Target `esp32s3`: the cycle counter (CCOUNT) runs at the CPU clock the
+  firmware selects (240 MHz) instead of 40 MHz. Waits counted in cycles have
+  their real length; the firmware starts after about 32 ms instead of 41 ms.
+  Run `sh scripts/build-qemu.sh` again (patch `0018`, emu#053). (Y)
 - Targets `esp32`, `esp32s3`: the UART TX FIFO (128 bytes) empties at the
   line rate. `printf` waits for room as on the chip, output of an ISR mixes
   in, long output no longer ends the session with `EMU015`; firmware with the
@@ -161,6 +190,18 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Targets `stm32f4`, `stm32g0`: the Renode platform files are found in
+  `LOHUWIKA_EMU_RENODE_SCRIPTS`, else in `renode/` next to the program, else
+  in `renode/` in the working directory; before, only the working directory
+  was searched. No hit: `EMU091` with the searched folders (emu#081). (Z)
+- Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
+  example build prints the end of its log (emu#082). (Z)
+- Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
+  frame turns the radio off at once; before, the `radio` state stayed `tx` to
+  the end of the frame (emu#077). (Z)
+- Targets `esp32`, `esp32s3` with `--radio`: `EN` low turns the simulated
+  Wi-Fi off; before, the station stayed connected and an access point went on
+  with its beacons (emu#072). (Z)
 - `serve --target esp32s3` and `esp32`: an ELF file and a file that cannot be
   read have their own `EMU018` text (before: "not a valid flash image");
   `examples/README.md` names the file that starts (emu#062). (Z)

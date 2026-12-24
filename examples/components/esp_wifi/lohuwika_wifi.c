@@ -17,6 +17,7 @@
 
 #include <string.h>
 #include "esp_wifi.h"
+#include "esp_private/adc_share_hw_ctrl.h"
 #include "esp_private/wifi.h"
 #include "esp_private/wifi_os_adapter.h"
 #include "esp_event.h"
@@ -27,6 +28,7 @@
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
 #include "soc/interrupts.h"
+#include "lohuwika_wifi.h"
 
 #if CONFIG_IDF_TARGET_ESP32
 #define MSWF_BASE 0x3ff73000u
@@ -54,6 +56,7 @@ enum {
 	C_SCAN = 0x05,
 	C_TX = 0x06,
 	C_DEAUTH_STA = 0x07,
+	C_SET_CHANNEL = 0x09,
 	E_SCAN_DONE = 0x81,
 	E_STA_CONNECTED = 0x82,
 	E_STA_DISCONNECTED = 0x83,
@@ -64,6 +67,7 @@ enum {
 
 #define SCAN_MAX 32
 #define SCAN_DONE_BIT BIT0
+#define ADC2_DONE_BIT BIT1
 
 ESP_EVENT_DEFINE_BASE(WIFI_EVENT);
 
@@ -75,6 +79,8 @@ static const char *TAG = "lohuwika_wifi";
 static struct {
 	bool init;
 	bool started;
+	volatile bool adc2_wanted; /* emu#075 */
+	bool adc2_held;            /* only wifi_task */
 	wifi_mode_t mode;
 	wifi_config_t sta;
 	wifi_config_t ap;
@@ -87,6 +93,8 @@ static struct {
 	wifi_ap_record_t scan[SCAN_MAX];
 	uint16_t scan_count;
 	bool connected;
+	bool joining;
+	uint8_t channel;
 	wifi_ap_record_t ap_info;
 	wifi_sta_list_t stations;
 	uint8_t scan_id;
@@ -140,6 +148,11 @@ static void send_raw(const uint8_t *head, size_t head_len, const uint8_t *body, 
 		R_TX_DATA = word;
 	R_TX_GO = 1;
 	portEXIT_CRITICAL(&s.lock);
+}
+
+void lohuwika_wifi_send(const uint8_t *head, size_t head_len, const uint8_t *body, size_t body_len)
+{
+	send_raw(head, head_len, body, body_len);
 }
 
 static void send(const msg_t *m)
@@ -273,6 +286,8 @@ static void handle(const uint8_t *msg, size_t len)
 		rec.primary = ev.channel;
 		record_defaults(&rec, ev.authmode);
 		s.ap_info = rec;
+		s.channel = ev.channel;
+		s.joining = false;
 		s.connected = true;
 		post(WIFI_EVENT_STA_CONNECTED, &ev, sizeof(ev));
 		break;
@@ -287,6 +302,7 @@ static void handle(const uint8_t *msg, size_t len)
 		if (r.bad)
 			break;
 		s.connected = false;
+		s.joining = false;
 		post(WIFI_EVENT_STA_DISCONNECTED, &ev, sizeof(ev));
 		break;
 	}
@@ -326,6 +342,12 @@ static void handle(const uint8_t *msg, size_t len)
 		s.rxcb[iface](buffer, (uint16_t)r.n, buffer);
 		break;
 	}
+	case E_NOW_RX:
+		lohuwika_now_rx(msg, len);
+		break;
+	case E_NOW_SENT:
+		lohuwika_now_sent(msg, len);
+		break;
 	default:
 		break;
 	}
@@ -339,11 +361,33 @@ static void IRAM_ATTR wifi_isr(void *arg)
 	portYIELD_FROM_ISR(woken);
 }
 
+/*
+ * emu#075: the ESP32 needs ADC2 for Wi-Fi, so adc_oneshot_read() on it gives
+ * ESP_ERR_TIMEOUT between start and stop (no effect on the ESP32-S3). The
+ * lock is a mutex: the task that took it must release it, so wifi_task does
+ * both and the caller waits.
+ */
+static void hold_adc2(bool wanted)
+{
+	xEventGroupClearBits(s.events, ADC2_DONE_BIT);
+	s.adc2_wanted = wanted;
+	xTaskNotifyGive(s.task);
+	xEventGroupWaitBits(s.events, ADC2_DONE_BIT, pdFALSE, pdTRUE, portMAX_DELAY);
+}
+
 static void wifi_task(void *arg)
 {
 	static uint8_t msg[MSWF_MAX];
 	for (;;) {
 		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+		if (s.adc2_wanted != s.adc2_held) {
+			if (s.adc2_wanted)
+				adc2_wifi_acquire();
+			else
+				adc2_wifi_release();
+			s.adc2_held = s.adc2_wanted;
+			xEventGroupSetBits(s.events, ADC2_DONE_BIT);
+		}
 		for (;;) {
 			portENTER_CRITICAL(&s.lock);
 			uint32_t len = R_RX_LEN;
@@ -448,6 +492,7 @@ esp_err_t esp_wifi_start(void)
 		return ESP_ERR_WIFI_NOT_INIT;
 	if (s.started)
 		return ESP_OK;
+	hold_adc2(true);
 	msg_t m = { .n = 0 };
 	put8(&m, C_START);
 	put8(&m, (uint8_t)s.mode);
@@ -464,6 +509,8 @@ esp_err_t esp_wifi_start(void)
 		put8(&m, 0);
 	else
 		put_text(&m, ap->password, sizeof(ap->password));
+	s.channel = has_ap() && ap->channel ? ap->channel : 1;
+	s.joining = false;
 	send(&m);
 	s.started = true;
 	s.stations.num = 0;
@@ -483,6 +530,7 @@ esp_err_t esp_wifi_stop(void)
 	msg_t m = { .n = 0 };
 	put8(&m, C_STOP);
 	send(&m);
+	hold_adc2(false);
 	s.started = false;
 	s.connected = false;
 	if (has_sta())
@@ -518,6 +566,7 @@ esp_err_t esp_wifi_connect(void)
 	put8(&m, sta->bssid_set ? 1 : 0);
 	put(&m, sta->bssid, 6);
 	put8(&m, sta->channel);
+	s.joining = true;
 	send(&m);
 	return ESP_OK;
 }
@@ -713,6 +762,48 @@ esp_err_t esp_wifi_set_mac(wifi_interface_t ifx, const uint8_t mac[6])
 	if (mac[0] & 1)
 		return ESP_ERR_WIFI_MAC;
 	memcpy(s.mac[ifx], mac, 6);
+	return ESP_OK;
+}
+
+bool lohuwika_wifi_up(wifi_interface_t ifx, uint8_t mac[6])
+{
+	if (!s.started || (ifx == WIFI_IF_STA ? !has_sta() : !has_ap()))
+		return false;
+	memcpy(mac, s.mac[ifx], 6);
+	return true;
+}
+
+uint8_t lohuwika_wifi_channel(void)
+{
+	return s.channel;
+}
+
+esp_err_t esp_wifi_set_channel(uint8_t primary, wifi_second_chan_t second)
+{
+	if (!s.init)
+		return ESP_ERR_WIFI_NOT_INIT;
+	if (!s.started)
+		return ESP_ERR_WIFI_NOT_STARTED;
+	if (primary < 1 || primary > 13)
+		return ESP_ERR_INVALID_ARG;
+	if (s.connected || s.joining)
+		return ESP_FAIL;
+	msg_t m = { .n = 0 };
+	put8(&m, C_SET_CHANNEL);
+	put8(&m, primary);
+	s.channel = primary;
+	send(&m);
+	return ESP_OK;
+}
+
+esp_err_t esp_wifi_get_channel(uint8_t *primary, wifi_second_chan_t *second)
+{
+	if (!s.init)
+		return ESP_ERR_WIFI_NOT_INIT;
+	if (!primary || !second)
+		return ESP_ERR_INVALID_ARG;
+	*primary = s.channel;
+	*second = WIFI_SECOND_CHAN_NONE;
 	return ESP_OK;
 }
 

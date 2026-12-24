@@ -31,7 +31,8 @@ mod speed_medium {
     const BEFORE: u64 = 500 * US;
     /// One `advance` over the boot (about 60 ms, see `esp32.rs`): 1 ms steps
     /// from 0 take about 30 s.
-    const BOOT: u64 = 40 * MS;
+    // TC-053-2: was 40 ms; the firmware starts earlier since emu#053.
+    const BOOT: u64 = 25 * MS;
 
     fn serve(pins: &[(&str, &str)]) -> (Child, Client) {
         let mut child = spawn_in(

@@ -89,6 +89,9 @@ static int started;
 /* `power 1` from lohuwika-emu: power states are reported (emu#028). */
 static int power_on;
 
+/* GPIOs the engine mapped as `adc` (emu#047). */
+static uint64_t adc_mapped;
+
 struct wifi_msg {
 	uint64_t time;
 	size_t len;
@@ -239,6 +242,24 @@ static int parse_pin(const char *text, unsigned *pin)
 	return 0;
 }
 
+/* " <gpio> <gpio>..." of `adc`; 0 on success. */
+static int set_adc(const char *text)
+{
+	uint64_t pins = 0;
+	while (*text) {
+		char *end;
+		if (*text != ' ' || !isdigit((unsigned char)text[1]))
+			return -1;
+		unsigned long pin = strtoul(text + 1, &end, 10);
+		if (pin >= 64)
+			return -1;
+		pins |= 1ull << pin;
+		text = end;
+	}
+	adc_mapped = pins;
+	return 0;
+}
+
 /* Reads commands until a run with a horizon after now. */
 static void wait_for_run(void)
 {
@@ -276,6 +297,8 @@ static void wait_for_run(void)
 		} else if (!strncmp(line, "wifi ", 5) && sscanf(line, "wifi %" SCNu64, &ps) == 1 &&
 			   strchr(line + 5, ' ') && add_wifi(ps, strchr(line + 5, ' ') + 1) == 0) {
 			/* added */
+		} else if (!strncmp(line, "adc", 3) && set_adc(line + 3) == 0) {
+			/* set */
 		} else if (sscanf(line, "power %u", &level) == 1 && level < 2) {
 			power_on = (int)level;
 		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
@@ -656,6 +679,33 @@ void lohuwika_emu_flash_erase(const struct lohuwika_emu_model *model, uint64_t o
 		    " exceeds the endurance of %" PRIu32 " cycles",
 		    erases[sector], sector * SECTOR_SIZE, endurance);
 	}
+}
+
+int lohuwika_emu_sample(const struct lohuwika_emu_model *model, unsigned pin, unsigned unit,
+		      unsigned channel, int64_t *microvolts)
+{
+	(void)model;
+	if (!active)
+		return -1;
+	if (pin >= 64 || !((adc_mapped >> pin) & 1)) {
+		say("log EMU012 ADC%u channel %u is GPIO%u, not mapped with mode 'adc'", unit, channel,
+		    pin);
+		fail("EMU012 ADC channel %u has no mapped node", channel);
+	}
+	say("sample %" PRIu64 " %u", host.now_ps(host.ctx), pin);
+	char line[64];
+	if (host.read_line(host.ctx, line, sizeof line) != 0 || !strcmp(line, "quit"))
+		host.quit(host.ctx, 0);
+	char rest;
+	if (sscanf(line, "value %" SCNd64 "%c", microvolts, &rest) != 1)
+		fail("EMU015 expected 'value', got '%.40s'", line);
+	return 0;
+}
+
+uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model)
+{
+	(void)model;
+	return adc_mapped;
 }
 
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text)

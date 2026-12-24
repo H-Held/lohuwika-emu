@@ -58,3 +58,15 @@
 | 048 | ESP32 target: `EN` input and strapping pins 0, 2, 5, 12, 15 | done | 2026-12-19 | dev | [048](048-esp32-en-strapping/SUMMARY.md) |
 | 051 | Flash sector erase takes real time | done | 2026-12-19 | dev | [051](051-flash-erase-time/SUMMARY.md) |
 | 054 | Panic with reboot: keep the panic text before QEMU ends | done | 2026-12-19 | dev | [054](054-panic-text-before-reset/SUMMARY.md) |
+| 064 | ESP32 and ESP32-S3: radio states as `power` messages | done | 2026-12-19 | dev | [064](064-esp32-radio-power-states/SUMMARY.md) |
+| 071 | Cleanup after 049 to 064 (5 tickets since 069) | done | 2026-12-19 | dev | [071](071-cleanup/SUMMARY.md) |
+| 072 | ESP32, ESP32-S3: EN low turns the simulated Wi-Fi off | done | 2026-12-19 | dev | [072](072-wifi-en-low/SUMMARY.md) |
+| 047 | ADC, DAC and touch pins on ESP32 and ESP32-S3 (ADC done, DAC and touch: 074) | done | 2026-12-19 | dev | [047](047-esp32-analog-pins/SUMMARY.md) |
+| 075 | ESP32, ESP32-S3: DMA ADC, S3 calibration, ADC2 with Wi-Fi | done | 2026-12-20 | dev | [075](075-esp32-adc-rest/SUMMARY.md) |
+| 027 | Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT | done | 2026-12-20 | dev | [027](027-esp32-ble/SUMMARY.md) |
+| 026 | ESP-NOW between simulated ESP32 nodes | done | 2026-12-20 | dev | [026](026-esp32-espnow/SUMMARY.md) |
+| 076 | Cleanup after 026 to 075 (5 tickets since 071) | done | 2026-12-20 | dev | [076](076-cleanup/SUMMARY.md) |
+| 077 | EN low during a Bluetooth LE frame turns the radio off at once | done | 2026-12-20 | dev | [077](077-ble-en-low/SUMMARY.md) |
+| 082 | `gpio_in` example does not build, CI red on `dev` | done | 2026-12-22 | dev | [082](082-gpio-in-example-build/SUMMARY.md) |
+| 081 | Bug: Renode platform files found only in the working directory | done | 2026-12-24 | dev | [081](081-renode-scripts-lookup/SUMMARY.md) |
+| 053 | ESP32-S3 CCOUNT at the CPU clock (240 MHz) | done | 2026-12-25 | dev | [053](053-esp32s3-ccount-clock/SUMMARY.md) |

@@ -1027,9 +1027,8 @@ impl Pinmap {
 
     /// [`Pinmap::check`]; `refused(pin, mode)`: the reason why `pin`
     /// cannot have `mode` (input-only pin, emu#021; pin used by the module,
-    /// emu#049), reported as
-    /// `invalid value for 'pin' in 'pinmap': <reason>` where the mode is
-    /// checked.
+    /// emu#049), reported as `invalid value for 'pin' in 'pinmap': <reason>`
+    /// where the mode is checked.
     pub fn check_with<'t>(
         &self,
         targets: &'t [TargetInfo],

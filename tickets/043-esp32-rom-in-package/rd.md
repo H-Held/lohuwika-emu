@@ -26,11 +26,14 @@ and could not be used.
 
 - R1: In the package, `esp32` finds its two ROM images like `esp32s3`:
   environment variable, cache, or checked download (pinned SHA-256 of
-  `fetch-esp32-rom.sh`), with the same error texts (EMU028).
+  `fetch-esp32-rom.sh`), with the same error texts (EMU028). Variables:
+  `ESP32_ROM_PATH` (`esp32-v3-rom.bin`), `ESP32_ROM_APP_PATH`
+  (`esp32-v3-rom-app.bin`) (assumed).
 - R2: `list-targets` in the package shows `esp32 available` (ROM fetched on
   first start, as for esp32s3).
 - R3: `cli/tests/package_run.rs` runs the esp32 blink example offline with
-  the ROMs given by environment variable.
+  the ROMs given by environment variable. The package ships
+  `examples/esp32/blink.bin`.
 
 ## Edge cases and errors
 
@@ -48,3 +51,5 @@ and could not be used.
 ## Decisions and assumptions
 
 - 2026-12-11: same rule as R10 of 018 (Henry 2026-12-09), no new question.
+- 2026-12-21: one variable per ROM image, names by analogy to
+  `ESP32S3_ROM_PATH` (assumed).

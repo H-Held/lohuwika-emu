@@ -17,6 +17,7 @@ not stop a run.
 - `clock_hz` only on running states (`active`, `run`): the CPU clock from
   then on. Missing when the clock is not modelled.
 - `detail` only where a state has sub-modes.
+- `esp32`, `esp32s3` with `--radio` also report `domain` `radio` (below).
 
 ## Per target
 
@@ -29,6 +30,27 @@ not stop a run.
 | `esp32` | QEMU | `active`, `idle` | missing (no clock model) | `WAITI` of core 0 |
 | `scripted` | script | any | script | `power` statements |
 | `rtl_verilator` | - | no `power` (no CPU) | - | - |
+
+## Radio (`esp32`, `esp32s3`)
+
+emu#064. Only with `--radio` ([wifi.md](wifi.md)), for the node of this
+endpoint. No `clock_hz`, no `detail`.
+
+| State | When |
+|---|---|
+| `off` | from reset to `esp_wifi_start`, after `esp_wifi_stop`, from `EN` low |
+| `rx` | station or access point started, not sending |
+| `tx` | from the start to the end of every frame sent, also beacons, probe requests and ACKs; air time at the rate of the frame |
+
+- Frames without a gap are one `tx`. Frames of the station after
+  `esp_wifi_stop` (deauthentication of clients) still give `tx`, then `off`.
+- Bluetooth LE (emu#027, [ble.md](ble.md)): `rx` and `tx` only during
+  advertising and connection events and in scan windows, else `off` if Wi-Fi
+  is not started.
+- No modem sleep: the simulated driver accepts `esp_wifi_set_ps` without
+  effect, so the radio stays in `rx` between beacons. A chip with the
+  ESP-IDF default (`WIFI_PS_MIN_MODEM`) switches its receiver off there and
+  needs less current.
 
 ## Limits
 
@@ -45,4 +67,5 @@ not stop a run.
   calling `esp_light_sleep_start` or `esp_deep_sleep_start` hangs or does
   not sleep. Only core 0 (PRO CPU) is reported. The ESP32-S3 clock registers
   keep reading their reset values; the clock is taken from the writes.
-- Radio states (`domain` `radio`) are not reported yet.
+- Radio: Wi-Fi only, no Bluetooth LE (emu#027); transmit power is not
+  reported.

@@ -25,6 +25,12 @@ fail() {
     printf 'error %s\n' "$*" >&2
     exit 1
 }
+# End of a build log, then the error: CI does not keep the log file (emu#082).
+fail_log() {
+    tail -n 40 "$1" >&2
+    shift
+    fail "$@"
+}
 
 [ -d examples/esp32s3 ] || fail "FETCH003: run from the repository root"
 
@@ -81,7 +87,8 @@ build() {
             -DSDKCONFIG_DEFAULTS="$defaults" \
             -DPYTHON="$py/bin/python" -DPYTHON_DEPS_CHECKED=1 >"$build.log" 2>&1 \
             && ninja -C "$build" >>"$build.log" 2>&1 \
-            || fail "BUILD001: $name does not build, see downloads/examples/$chip/build-$name.log"
+            || fail_log "$build.log" \
+                "BUILD001: $name does not build, see downloads/examples/$chip/build-$name.log"
         (cd "$build" && "$py/bin/python" -m esptool --chip "$chip" merge-bin --pad-to-size 4MB \
             -o "$out/$name.bin" @flash_args) >>"$build.log" 2>&1 \
             || fail "BUILD001: $name: no flash image, see downloads/examples/$chip/build-$name.log"
@@ -100,3 +107,16 @@ build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog
 # gpio_in (emu#046): GPIO inputs and interrupts, both chips.
 build esp32s3 gpio_in
 build esp32 gpio_in
+# adc (emu#047): one-shot ADC, one source for both chips.
+build esp32s3 esp32-adc=adc
+build esp32 esp32-adc=adc
+# adc_dma, adc_wifi (emu#075): DMA conversions; ADC2 while Wi-Fi runs.
+build esp32s3 esp32-adc-dma=adc_dma
+build esp32 esp32-adc-dma=adc_dma esp32-adc-wifi=adc_wifi
+# ble_sensor (emu#027): Bluetooth LE with NimBLE, both chips.
+build esp32s3 esp32s3-ble-sensor=ble_sensor
+build esp32 esp32s3-ble-sensor=ble_sensor
+# espnow_sender, espnow_receiver, espnow_keys (emu#026): ESP-NOW, both chips.
+build esp32s3 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver \
+    espnow-pair/keys=espnow_keys
+build esp32 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver
