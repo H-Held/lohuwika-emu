@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-24. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-25. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -16,9 +16,8 @@ counts.
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 078 | [Chip matrix file: pins × functions, memory, non-volatile storage](078-chip-matrix-format/rd.md) | in-progress | medium | dennisclaude1 | dev | none|
-| 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | blocked | expert | none | dev | 078 
-| 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | blocked | hard | none | dev | 078 |
+| 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | ready | expert | none | dev | 078 (done) |
+| 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | ready | hard | none | dev | 078 (done) |
 
 ## Releases
 
@@ -34,7 +33,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
 - 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
-- **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** Chip matrix. Start of 079, 080. New chip supported only with green matrix.
+- **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 068: found by cleanup 065 (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
@@ -57,8 +56,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
-- 079: needs matrix files and loader of 078 on `dev`.
-- 080: needs memory and storage section of 078 on `dev`.
 - 009: merge free, golden traces per [decision](../decisions/closed/2026-12-19-009-trace-hello-golden.md)
   (Henry, 2026-12-21, A). 070: needs 009 (2026-12-19).
 - 052: merge free, golden times per [decision](../decisions/closed/2026-12-19-053-power-trace-golden.md)
@@ -131,3 +128,5 @@ Closed on 2026-12-09:
 - TC-053-1 (emu#053): ESP32-S3 cycle counter expected at 240 MHz.
 - TC-053-2 (emu#053): demo `BOOT` ends at 25 ms.
 - TC-053-3 (emu#053): golden ESP32-S3 power trace: five boot times, run end 45 ms.
+- TC-078-1 (emu#078): ESP32 has 34 GPIOs, GPIO20 refused with `P0002`.
+- TC-078-2 (emu#078): module pins per module datasheet (WROOM-32E `r2` GPIO17 and S3 GPIO26 without PSRAM free).

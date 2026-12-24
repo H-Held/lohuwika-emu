@@ -119,8 +119,11 @@ pub static ESP32S3: Chip = Chip {
     clock_hz: Some(80_000_000),
 };
 
-/// ESP32 (emu#021). Pins of ESP-IDF's `SOC_GPIO_VALID_GPIO_MASK`; GPIO34 to
-/// GPIO39 are inputs only; then the chip enable `EN` (CHIP_PU, emu#048).
+/// ESP32 (emu#021). The 34 GPIOs of the ESP32 Series Datasheet v5.3, Table
+/// 2-1 (chip matrix `bridge/data/matrix/esp32.toml`, emu#078); GPIO20 of
+/// ESP-IDF's `SOC_GPIO_VALID_GPIO_MASK` is a pad of the ESP32-PICO-V3 only.
+/// GPIO34 to GPIO39 are inputs only; then the chip enable `EN` (CHIP_PU,
+/// emu#048).
 pub static ESP32: Chip = Chip {
     id: "esp32",
     name: "ESP32",
@@ -129,8 +132,8 @@ pub static ESP32: Chip = Chip {
     pins: &[
         "GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9",
         "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18",
-        "GPIO19", "GPIO20", "GPIO21", "GPIO22", "GPIO23", "GPIO25", "GPIO26", "GPIO27", "GPIO32",
-        "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "EN",
+        "GPIO19", "GPIO21", "GPIO22", "GPIO23", "GPIO25", "GPIO26", "GPIO27", "GPIO32", "GPIO33",
+        "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "EN",
     ],
     uart_pins: &[
         ("GPIO1", "GPIO3"),
@@ -992,14 +995,15 @@ mod tests {
 
     #[test]
     fn esp32_pins_and_uart_names() {
-        // emu#021 R1: ESP-IDF's valid GPIOs, UART0 to UART2 default pins.
-        // TC-048-2: and `EN` (emu#048).
-        assert_eq!(ESP32.pins.len(), 36);
+        // emu#021 R1: the datasheet GPIOs, UART0 to UART2 default pins.
+        // TC-048-2: and `EN` (emu#048). TC-078-1: 35 pins, GPIO20 missing
+        // (ESP32 Series Datasheet v5.3, Table 2-1: 34 GPIOs, no GPIO20).
+        assert_eq!(ESP32.pins.len(), 35);
         assert_eq!(ESP32.pins.last(), Some(&"EN"));
-        for pin in ["GPIO0", "GPIO20", "GPIO33", "GPIO39"] {
+        for pin in ["GPIO0", "GPIO19", "GPIO21", "GPIO33", "GPIO39"] {
             assert!(ESP32.pins.contains(&pin), "{pin}");
         }
-        for pin in ["GPIO24", "GPIO28", "GPIO31", "GPIO40"] {
+        for pin in ["GPIO20", "GPIO24", "GPIO28", "GPIO31", "GPIO40"] {
             assert!(!ESP32.pins.contains(&pin), "{pin}");
         }
         assert_eq!(esp32_uart_tx_pin("0"), "GPIO1");

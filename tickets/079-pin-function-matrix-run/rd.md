@@ -1,6 +1,6 @@
 # 079 - Run every pin function of the matrix (esp32, esp32s3)
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (firmware + host side, GPIO matrix routing, timing, many cases)
 - Task: none
 - Requested by: Henry

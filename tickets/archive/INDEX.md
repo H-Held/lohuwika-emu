@@ -70,3 +70,4 @@
 | 082 | `gpio_in` example does not build, CI red on `dev` | done | 2026-12-22 | dev | [082](082-gpio-in-example-build/SUMMARY.md) |
 | 081 | Bug: Renode platform files found only in the working directory | done | 2026-12-24 | dev | [081](081-renode-scripts-lookup/SUMMARY.md) |
 | 053 | ESP32-S3 CCOUNT at the CPU clock (240 MHz) | done | 2026-12-25 | dev | [053](053-esp32s3-ccount-clock/SUMMARY.md) |
+| 078 | Chip matrix file: pins × functions, memory, non-volatile storage | done | 2026-12-25 | dev | [078](078-chip-matrix-format/SUMMARY.md) |
