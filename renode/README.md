@@ -14,6 +14,9 @@ own work (GPL-2.0-or-later). Renode's shipped platforms are used by name
 | `LoHuWiKaEndpoint.cs` (power, emu#028) | WFI, SCR.SLEEPDEEP, PWR and RCC writes as `power` lines; limits in `docs/power.md` |
 | `lohuwika.resc` | Start script used by `bridge/src/renode.rs` |
 
+Where lohuwika-emu looks for this folder: [cli/README.md](../cli/README.md), section
+"stm32f4, stm32g0" (emu#081).
+
 Renode compiles the `.cs` files at start (`include @file.cs`). Started by
 lohuwika-emu as:
 
