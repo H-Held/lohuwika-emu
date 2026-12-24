@@ -188,6 +188,11 @@ pub enum Error {
         code: &'static str,
         text: String,
     },
+    /// Chip matrix file (emu#078) invalid: `matrix <file>: <field>:
+    /// <reason>`. `text` is the full message after the code.
+    Matrix {
+        text: String,
+    },
 }
 
 impl From<crate::radio::RadioError> for Error {
@@ -238,6 +243,7 @@ impl Error {
             Self::FlashTooLarge { .. } => "EMU043",
             Self::BuildFile { .. } => "EMU044",
             Self::Radio { code, .. } => code,
+            Self::Matrix { .. } => "EMU090",
         }
     }
 }
@@ -305,7 +311,8 @@ impl fmt::Display for Error {
             Self::ArmFirmware { text }
             | Self::RtlOptions { text }
             | Self::Rtl { text, .. }
-            | Self::Radio { text, .. } => f.write_str(text),
+            | Self::Radio { text, .. }
+            | Self::Matrix { text } => f.write_str(text),
             Self::RenodeVersion { found, pinned } => write!(
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"

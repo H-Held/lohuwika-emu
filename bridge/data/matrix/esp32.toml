@@ -1,0 +1,494 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# Chip matrix of the ESP32 (emu#078): every GPIO with its functions, memory,
+# non-volatile storage, modules. Format: docs/chip-matrix.md. Own table from
+# the sources below, numbers and names only; no datasheet text copied.
+# Every entry names its source: "<source id> <section or symbol>", several
+# separated by "; ".
+
+schema = 1
+chip = "esp32"
+name = "ESP32"
+gpio_count = 34
+source = "ds 4.8.1; ds 2.2 Table 2-1"
+
+[sources.ds]
+title = "ESP32 Series Datasheet"
+version = "v5.3"
+
+[sources.wroom32e]
+title = "ESP32-WROOM-32E & ESP32-WROOM-32UE Datasheet"
+version = "v2.1"
+
+[sources.wrover]
+title = "ESP32-WROVER-E & ESP32-WROVER-IE Datasheet"
+version = "v2.4"
+
+[sources.caps]
+file = "components/soc/esp32/include/soc/soc_caps.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.soc]
+file = "components/soc/esp32/include/soc/soc.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.adc_ch]
+file = "components/soc/esp32/include/soc/adc_channel.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.dac_ch]
+file = "components/soc/esp32/include/soc/dac_channel.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.touch_ch]
+file = "components/esp_hal_touch_sens/esp32/include/hal/touch_sensor_channel.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.uart_pins]
+file = "components/soc/esp32/include/soc/uart_pins.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.spi_pins]
+file = "components/esp_hal_gpspi/esp32/include/soc/spi_pins.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.gpio_ll]
+file = "components/esp_hal_gpio/esp32/include/hal/gpio_ll.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.rtc_io]
+file = "components/esp_hal_gpio/esp32/rtc_io_periph.c"
+tag = "ESP-IDF v6.1.1"
+
+[sources.psram_kconfig]
+file = "components/esp_psram/esp32/Kconfig.spiram"
+tag = "ESP-IDF v6.1.1"
+
+[sources.flash_mmap]
+file = "components/spi_flash/include/spi_flash_mmap.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.nvs_const]
+file = "components/nvs_flash/private_include/nvs_constants.h"
+tag = "ESP-IDF v6.1.1"
+
+[sources.partitions]
+file = "components/partition_table/partitions_singleapp.csv"
+tag = "ESP-IDF v6.1.1"
+
+[function.input]
+source = "ds 4.8.1; caps SOC_GPIO_VALID_GPIO_MASK"
+
+[function.output]
+source = "ds 2.3.1; caps SOC_GPIO_VALID_OUTPUT_GPIO_MASK"
+
+[function.input-only]
+source = "ds 2.3.1; caps SOC_GPIO_VALID_OUTPUT_GPIO_MASK"
+
+[function.pull-up]
+source = "ds 2.3.1; ds 4.8.1; rtc_io rtc_io_desc"
+
+[function.pull-down]
+source = "ds 2.3.1; ds 4.8.1; rtc_io rtc_io_desc"
+
+[function.open-drain]
+source = "gpio_ll gpio_ll_od_enable; caps SOC_GPIO_VALID_OUTPUT_GPIO_MASK"
+
+[function.pwm]
+source = "ds 4.8.8; caps SOC_LEDC_CHANNEL_NUM"
+
+[function.uart-tx]
+source = "ds 4.8.3; caps SOC_UART_HP_NUM, SOC_GPIO_VALID_OUTPUT_GPIO_MASK"
+
+[function.uart-rx]
+source = "ds 4.8.3; caps SOC_UART_HP_NUM, SOC_GPIO_VALID_GPIO_MASK"
+
+[function.i2c]
+source = "ds 4.8.4; caps SOC_I2C_NUM, SOC_GPIO_VALID_OUTPUT_GPIO_MASK"
+
+[function.spi-out]
+source = "ds 4.8.2; caps SOC_SPI_PERIPH_NUM, SOC_GPIO_VALID_OUTPUT_GPIO_MASK"
+
+[function.spi-in]
+source = "ds 4.8.2; caps SOC_SPI_PERIPH_NUM, SOC_GPIO_VALID_GPIO_MASK"
+
+[function.adc]
+source = "ds 4.9.1; adc_ch ADC1_CHANNEL_*_GPIO_NUM, ADC2_CHANNEL_*_GPIO_NUM"
+
+[function.dac]
+source = "ds 4.9.2; dac_ch DAC_CHAN0_GPIO_NUM, DAC_CHAN1_GPIO_NUM"
+
+[function.touch]
+source = "ds 4.9.3; touch_ch TOUCH_PAD_NUM*_GPIO_NUM"
+
+[function.strapping]
+source = "ds 3 Table 3-1"
+
+[function.spi-mem]
+source = "ds 2.6 Table 2-6; spi_pins MSPI_IOMUX_PIN_NUM_*"
+
+[function.psram]
+source = "ds 2.6 Table 2-6; psram_kconfig D0WD_PSRAM_CS_IO, D0WD_PSRAM_CLK_IO"
+
+[memory]
+sram_kib = 520
+rom_kib = 448
+rtc_fast_kib = 8
+rtc_slow_kib = 8
+efuse_bits = 1024
+psram_map_mib = 4
+source = "ds 4.1.2; ds 4.1.3; soc SOC_EXTRAM_DATA_LOW, SOC_EXTRAM_DATA_HIGH"
+
+[storage]
+kind = "nvs-flash"
+sector_bytes = 4096
+entry_bytes = 32
+entries_per_page = 126
+default_partition_bytes = 24576
+eeprom = false
+source = "flash_mmap SPI_FLASH_SEC_SIZE; nvs_const NVS_CONST_PAGE_SIZE, NVS_CONST_ENTRY_SIZE, NVS_CONST_ENTRY_COUNT; partitions nvs"
+
+[adc]
+units = 2
+min_bits = 9
+max_bits = 12
+source = "ds 4.9.1 Table 4-3; caps SOC_ADC_PERIPH_NUM, SOC_ADC_RTC_MIN_BITWIDTH, SOC_ADC_RTC_MAX_BITWIDTH"
+
+[ledc]
+channels = 16
+timers = 8
+max_duty_bits = 20
+source = "ds 4.8.8; caps SOC_LEDC_CHANNEL_NUM, SOC_LEDC_TIMER_NUM, SOC_LEDC_SUPPORT_HS_MODE, SOC_LEDC_TIMER_BIT_WIDTH"
+
+[[adc.atten]]
+atten = 0
+min_mv = 100
+max_mv = 950
+source = "ds 4.9.1 Table 4-4"
+
+[[adc.atten]]
+atten = 1
+min_mv = 100
+max_mv = 1250
+source = "ds 4.9.1 Table 4-4"
+
+[[adc.atten]]
+atten = 2
+min_mv = 150
+max_mv = 1750
+source = "ds 4.9.1 Table 4-4"
+
+[[adc.atten]]
+atten = 3
+min_mv = 150
+max_mv = 2450
+source = "ds 4.9.1 Table 4-4"
+
+[[uart]]
+uart = 0
+tx = 1
+rx = 3
+source = "uart_pins U0TXD_GPIO_NUM, U0RXD_GPIO_NUM; ds 2.2 Table 2-1"
+
+[[uart]]
+uart = 1
+tx = 10
+rx = 9
+source = "uart_pins U1TXD_GPIO_NUM, U1RXD_GPIO_NUM; ds 2.2 Table 2-1"
+
+[[uart]]
+uart = 2
+tx = 17
+rx = 16
+source = "uart_pins U2TXD_GPIO_NUM, U2RXD_GPIO_NUM; ds 2.2 Table 2-1"
+
+[[module]]
+name = "esp32-wroom-32e-n4"
+flash_mib = 4
+psram_mib = 0
+psram_mode = "none"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = []
+not_led_out = [37, 38]
+source = "wroom32e 3 Table 3 notes 2, 3; wroom32e 1 Table 1"
+
+[[module]]
+name = "esp32-wroom-32e-n8"
+flash_mib = 8
+psram_mib = 0
+psram_mode = "none"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = []
+not_led_out = [37, 38]
+source = "wroom32e 3 Table 3 notes 2, 3; wroom32e 1 Table 1"
+
+[[module]]
+name = "esp32-wroom-32e-n16"
+flash_mib = 16
+psram_mib = 0
+psram_mode = "none"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = []
+not_led_out = [37, 38]
+source = "wroom32e 3 Table 3 notes 2, 3; wroom32e 1 Table 1"
+
+[[module]]
+name = "esp32-wroom-32e-n4r2"
+flash_mib = 4
+psram_mib = 2
+psram_mode = "quad"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = [16]
+not_led_out = [37, 38]
+source = "wroom32e 3 Table 3 notes 2, 3; wroom32e 1 Table 1"
+
+[[module]]
+name = "esp32-wroom-32e-n8r2"
+flash_mib = 8
+psram_mib = 2
+psram_mode = "quad"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = [16]
+not_led_out = [37, 38]
+source = "wroom32e 3 Table 3 notes 2, 3; wroom32e 1 Table 1"
+
+[[module]]
+name = "esp32-wroom-32e-n16r2"
+flash_mib = 16
+psram_mib = 2
+psram_mode = "quad"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = [16]
+not_led_out = [37, 38]
+source = "wroom32e 3 Table 3 notes 2, 3; wroom32e 1 Table 1"
+
+[[module]]
+name = "esp32-wrover-e-n4r8"
+flash_mib = 4
+psram_mib = 8
+psram_mode = "quad"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = [16, 17]
+not_led_out = [37, 38]
+source = "wrover 3 Table 3 note 2, pins 27 and 28 NC; wrover 1 Table 1"
+
+[[module]]
+name = "esp32-wrover-e-n8r8"
+flash_mib = 8
+psram_mib = 8
+psram_mode = "quad"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = [16, 17]
+not_led_out = [37, 38]
+source = "wrover 3 Table 3 note 2, pins 27 and 28 NC; wrover 1 Table 1"
+
+[[module]]
+name = "esp32-wrover-e-n16r8"
+flash_mib = 16
+psram_mib = 8
+psram_mode = "quad"
+flash_pins = [6, 7, 8, 9, 10, 11]
+psram_pins = [16, 17]
+not_led_out = [37, 38]
+source = "wrover 3 Table 3 note 2, pins 27 and 28 NC; wrover 1 Table 1"
+
+[[gpio]]
+gpio = 0
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch", "strapping"]
+adc = [2, 1]
+touch = 1
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 1
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 2
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch", "strapping"]
+adc = [2, 2]
+touch = 2
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 3
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 4
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch"]
+adc = [2, 0]
+touch = 0
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 5
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "strapping"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 6
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "spi-mem"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 7
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "spi-mem"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 8
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "spi-mem"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 9
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "spi-mem"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 10
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "spi-mem"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 11
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "spi-mem"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 12
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch", "strapping"]
+adc = [2, 5]
+touch = 5
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 13
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch"]
+adc = [2, 4]
+touch = 4
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 14
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch"]
+adc = [2, 6]
+touch = 6
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 15
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch", "strapping"]
+adc = [2, 3]
+touch = 3
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 16
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "psram"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 17
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "psram"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 18
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 19
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 21
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 22
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 23
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in"]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 25
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "dac"]
+adc = [2, 8]
+dac = 1
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 26
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "dac"]
+adc = [2, 9]
+dac = 2
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 27
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch"]
+adc = [2, 7]
+touch = 7
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 32
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch"]
+adc = [1, 4]
+touch = 9
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 33
+functions = ["input", "output", "pull-up", "pull-down", "open-drain", "pwm", "uart-tx", "uart-rx", "i2c", "spi-out", "spi-in", "adc", "touch"]
+adc = [1, 5]
+touch = 8
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 34
+functions = ["input", "input-only", "uart-rx", "spi-in", "adc"]
+adc = [1, 6]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 35
+functions = ["input", "input-only", "uart-rx", "spi-in", "adc"]
+adc = [1, 7]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 36
+functions = ["input", "input-only", "uart-rx", "spi-in", "adc"]
+adc = [1, 0]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 37
+functions = ["input", "input-only", "uart-rx", "spi-in", "adc"]
+adc = [1, 1]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 38
+functions = ["input", "input-only", "uart-rx", "spi-in", "adc"]
+adc = [1, 2]
+source = "ds 2.2 Table 2-1"
+
+[[gpio]]
+gpio = 39
+functions = ["input", "input-only", "uart-rx", "spi-in", "adc"]
+adc = [1, 3]
+source = "ds 2.2 Table 2-1"

@@ -337,6 +337,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |
 | `EMU054` | `upload`: image file cannot be read | 1 |
 | `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
+| `EMU090` | Chip matrix file invalid: `matrix <file>: <field>: <reason>` (library `lohuwika_emu_bridge::matrix`, [chip-matrix.md](../docs/chip-matrix.md); no command reads a file yet) | 1 |
 | `EMU091` | Renode platform files of the STM32 chip not found (searched folders in the text) | 1 |
 | `P0001` to `P0013` | Protocol error (texts: LoHuWiKa `docs/protocol/DRAFT.md`) | 1 |
 | `P0014` | Only on the wire: an `EMU...` error of this table ended the session | - |
