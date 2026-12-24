@@ -79,7 +79,7 @@ fn pin_set_is_the_datasheet_pin_set() {
 fn pins_the_chip_lacks_are_not_offered() {
     // Negative: numbers without a pad.
     let lacks: [(&Chip, &[u32]); 2] = [
-        (&ESP32, &[24, 28, 29, 30, 31, 40, 41, 48]),
+        (&ESP32, &[20, 24, 28, 29, 30, 31, 40, 41, 48]),
         (&ESP32S3, &[22, 23, 24, 25, 49, 50, 63]),
     ];
     for (chip, gpios) in lacks {

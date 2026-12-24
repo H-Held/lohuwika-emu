@@ -46,9 +46,11 @@ const fn range<const N: usize>(from: u32) -> [u32; N] {
     out
 }
 
-const ESP32_GPIOS: [u32; 35] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26,
-    27, 32, 33, 34, 35, 36, 37, 38, 39,
+// TC-078-1: without GPIO20 (ESP32 Series Datasheet v5.3, Table 2-1 and
+// section 4.8.1: 34 GPIOs; GPIO20 is a pad of the ESP32-PICO-V3 only).
+const ESP32_GPIOS: [u32; 34] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27,
+    32, 33, 34, 35, 36, 37, 38, 39,
 ];
 const ESP32S3_GPIOS: [u32; 45] = {
     let mut out = [0; 45];
@@ -71,8 +73,6 @@ const ESP32S3_FLASH: [u32; 7] = range::<7>(26);
 
 pub static ESP32_REF: Reference = Reference {
     chip: "esp32",
-    // GPIO20: pad only in the ESP32-PICO-V3 package; ESP-IDF's valid mask
-    // has it (assumed: keep it, as the target does).
     gpios: &ESP32_GPIOS,
     input_only: &ESP32_INPUT_ONLY,
     adc: &[

@@ -81,8 +81,9 @@ mod speed_medium {
     fn hello_lists_the_datasheet_pins_of_the_bare_chip() {
         // Same reference as qemu_reference.rs, here as the engine sees it.
         let esp32 = offered("esp32", None);
-        let mut want: Vec<u32> = (0..=23).collect();
-        want.extend([25, 26, 27]);
+        // TC-078-1: without GPIO20 (ESP32 Series Datasheet v5.3, Table 2-1).
+        let mut want: Vec<u32> = (0..=19).collect();
+        want.extend([21, 22, 23, 25, 26, 27]);
         want.extend(32..=39);
         assert_eq!(gpios(&esp32), want);
         for gpio in 34..=39 {
@@ -125,6 +126,12 @@ mod speed_medium {
         // Negative: P0002 for pads the chip lacks, P0010 for `out` on an
         // input-only pad. One session per case: the error ends it.
         for (chip, pin, code, text) in [
+            (
+                "esp32",
+                "GPIO20",
+                "P0002",
+                "unknown pin 'GPIO20' for target 'esp32'",
+            ),
             (
                 "esp32",
                 "GPIO24",
