@@ -200,18 +200,25 @@ fn serve_scripts(
     chip: &str,
     firmware: &str,
 ) -> (Option<i32>, String, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
+    let mut command = scripts_command(Path::new(env!("CARGO_BIN_EXE_lohuwika-emu")), dir, scripts);
+    command.args(["serve", "--target", chip, "--firmware", firmware]);
+    finish(command.spawn().unwrap())
+}
+
+/// `program` in `cwd` with piped output and `LOHUWIKA_EMU_RENODE_SCRIPTS` =
+/// `scripts` or unset.
+fn scripts_command(program: &Path, cwd: &Path, scripts: Option<&Path>) -> Command {
+    let mut command = Command::new(program);
     command
-        .current_dir(dir)
-        .args(["serve", "--target", chip, "--firmware", firmware])
-        .env_remove(SCRIPTS_ENV)
+        .current_dir(cwd)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    if let Some(scripts) = scripts {
-        command.env(SCRIPTS_ENV, scripts);
-    }
-    finish(command.spawn().unwrap())
+    match scripts {
+        Some(scripts) => command.env(SCRIPTS_ENV, scripts),
+        None => command.env_remove(SCRIPTS_ENV),
+    };
+    command
 }
 
 /// `renode/` next to the test binary of `lohuwika-emu`.
@@ -649,20 +656,12 @@ mod speed_medium {
             .join(firmware("stm32f4", "blink"))
             .canonicalize()
             .unwrap();
-        let mut command = Command::new(program);
-        command
-            .current_dir(cwd)
+        scripts_command(program, cwd, scripts)
             .arg("serve")
             .args(["--target", "stm32f4", "--encoding", "json", "--firmware"])
             .arg(firmware)
-            .env_remove(SCRIPTS_ENV)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
-        if let Some(scripts) = scripts {
-            command.env(SCRIPTS_ENV, scripts);
-        }
-        command.spawn().unwrap()
+            .spawn()
+            .unwrap()
     }
 
     #[test]
