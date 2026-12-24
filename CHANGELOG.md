@@ -190,7 +190,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `serve --module`: ESP32-WROOM-32E modules with PSRAM take only GPIO16 (GPIO17
   is free); ESP32-S3 modules without PSRAM leave GPIO26 free, with PSRAM
   GPIO26 is reported as used by the PSRAM instead of the flash (emu#078). (Z)
-
+- Targets `stm32f4`, `stm32g0`: the Renode platform files are found in
+  `LOHUWIKA_EMU_RENODE_SCRIPTS`, else in `renode/` next to the program, else
+  in `renode/` in the working directory; before, only the working directory
+  was searched. No hit: `EMU091` with the searched folders (emu#081). (Z)
 - Example `gpio_in` (`esp32`, `esp32s3`) builds without the Bluetooth component; a failed
   example build prints the end of its log (emu#082). (Z)
 - Targets `esp32`, `esp32s3` with `--radio`: `EN` low during a Bluetooth LE
