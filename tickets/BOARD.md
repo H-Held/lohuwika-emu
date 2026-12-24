@@ -131,3 +131,4 @@ Closed on 2026-12-09:
 - TC-047-3 (emu#047): `hello` offers `adc` on the ADC channels.
 - TC-075-1 (emu#075): ESP32-S3 ADC test expects calibrated readings.
 - TC-078-1 (emu#078): ESP32 has 34 GPIOs, GPIO20 refused with `P0002`.
+- TC-078-2 (emu#078): module pins per module datasheet (WROOM-32E `r2` GPIO17 and S3 GPIO26 without PSRAM free).

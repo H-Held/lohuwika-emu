@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 
 use super::{Chip, ESP32, ESP32S3, pin_caps, uart_receiver};
 use crate::PinCaps;
-use crate::module::{PsramMode, modules};
+use crate::module::{Module, PsramMode, modules};
 
 #[path = "../tests/reference/table_045.rs"]
 mod table_045;
@@ -335,33 +335,73 @@ fn esp32_has_en_and_strapping_pins() {
     assert_eq!(got, want);
 }
 
+/// ESP32-S3 SPICS1: chip select of the PSRAM on the SPI0/1 bus.
+const SPICS1: u32 = 26;
+
 /// Pins the module itself uses (flash, PSRAM): a board cannot use them.
-fn module_reserved(r: &Reference, psram: PsramMode) -> Vec<u32> {
-    let mut out = r.flash_bus.to_vec();
-    if psram != PsramMode::None {
-        out.extend(r.psram_quad);
+/// TC-078-2: per module datasheet, not per PSRAM mode alone. The flash
+/// alone does not use ESP32-S3 SPICS1 (ESP32-S3 Series Datasheet v2.2,
+/// section 2.3.4: 6 GPIOs for flash or PSRAM, 7 for both; ESP32-S3-MINI-1
+/// datasheet v1.7, Table 3-1 note b). ESP32-WROOM-32E with PSRAM uses only
+/// GPIO16 (ESP32-WROOM-32E datasheet v2.1, Table 3 note 3); the WROVER-E
+/// also GPIO17 (ESP32-WROVER-E datasheet v2.4, Table 3: pins 27, 28 NC).
+fn module_reserved(r: &Reference, m: &Module) -> Vec<u32> {
+    let psram = m.psram_mode != PsramMode::None;
+    let mut out: Vec<u32> = r
+        .flash_bus
+        .iter()
+        .copied()
+        .filter(|gpio| psram || r.chip.id != "esp32s3" || *gpio != SPICS1)
+        .collect();
+    if psram {
+        let wrover = m.name.starts_with("esp32-wrover");
+        out.extend(r.psram_quad.iter().filter(|gpio| **gpio != 17 || wrover));
     }
-    if psram == PsramMode::Octal {
+    if m.psram_mode == PsramMode::Octal {
         out.extend(r.psram_octal);
     }
+    out.sort_unstable();
     out
 }
 
 #[test]
 fn module_reserved_pins_per_variant() {
-    // What `serve --module` refuses (emu#049).
-    let s3 = |mode| module_reserved(&ESP32S3_REF, mode);
-    assert_eq!(s3(PsramMode::None), (26..=32).collect::<Vec<_>>());
-    assert_eq!(s3(PsramMode::Quad), (26..=32).collect::<Vec<_>>());
-    assert_eq!(s3(PsramMode::Octal), (26..=37).collect::<Vec<_>>());
-    assert_eq!(
-        module_reserved(&ESP32_REF, PsramMode::None),
-        (6..=11).collect::<Vec<_>>()
-    );
-    assert_eq!(
-        module_reserved(&ESP32_REF, PsramMode::Quad),
-        vec![6, 7, 8, 9, 10, 11, 16, 17]
-    );
+    // What `serve --module` refuses (emu#049). TC-078-2: per module.
+    let reserved = |name: &str| {
+        let m = crate::module::find_module(name).unwrap();
+        let r = if m.chip == "esp32" {
+            &ESP32_REF
+        } else {
+            &ESP32S3_REF
+        };
+        module_reserved(r, m)
+    };
+    let range = |from: u32, to: u32| (from..=to).collect::<Vec<_>>();
+    for flash in [4, 8, 16] {
+        assert_eq!(
+            reserved(&format!("esp32-s3-wroom-1-n{flash}")),
+            range(27, 32)
+        );
+        assert_eq!(
+            reserved(&format!("esp32-s3-wroom-1-n{flash}r2")),
+            range(26, 32)
+        );
+        assert_eq!(
+            reserved(&format!("esp32-s3-wroom-1-n{flash}r8")),
+            range(26, 37)
+        );
+        assert_eq!(reserved(&format!("esp32-wroom-32e-n{flash}")), range(6, 11));
+        assert_eq!(
+            reserved(&format!("esp32-wroom-32e-n{flash}r2")),
+            vec![6, 7, 8, 9, 10, 11, 16]
+        );
+        assert_eq!(
+            reserved(&format!("esp32-wrover-e-n{flash}r8")),
+            vec![6, 7, 8, 9, 10, 11, 16, 17]
+        );
+    }
+    assert_eq!(reserved("esp32-s3-mini-1-n8"), range(27, 32));
+    assert_eq!(reserved("esp32-s3-mini-1-n4r2"), range(26, 32));
 }
 
 #[test]
@@ -373,7 +413,7 @@ fn module_refuses_its_flash_and_psram_pins() {
         } else {
             &ESP32S3_REF
         };
-        let taken = module_reserved(r, m.psram_mode);
+        let taken = module_reserved(r, m);
         for gpio in r.gpios {
             let pin = name(*gpio);
             let caps = pin_caps(r.chip, Some(m), &pin);

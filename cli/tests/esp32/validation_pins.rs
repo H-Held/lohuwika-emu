@@ -197,11 +197,16 @@ mod speed_medium {
         }
     }
 
-    /// GPIOs of the flash and PSRAM bus (ESP32 and ESP32-S3 datasheets).
+    /// GPIOs the flash and PSRAM of the module use (module datasheets).
+    /// TC-078-2: per module: ESP32-WROOM-32E PSRAM only on GPIO16, WROVER-E
+    /// on GPIO16 and GPIO17; ESP32-S3 GPIO26 (SPICS1) only with PSRAM.
     fn taken(module: &Module) -> Vec<u32> {
+        let wrover = module.name.starts_with("esp32-wrover");
         match (module.chip, module.psram_mode) {
             ("esp32", PsramMode::None) => (6..=11).collect(),
-            ("esp32", _) => (6..=11).chain([16, 17]).collect(),
+            ("esp32", _) if wrover => (6..=11).chain([16, 17]).collect(),
+            ("esp32", _) => (6..=11).chain([16]).collect(),
+            (_, PsramMode::None) => (27..=32).collect(),
             (_, PsramMode::Octal) => (26..=37).collect(),
             _ => (26..=32).collect(),
         }
@@ -213,6 +218,9 @@ mod speed_medium {
         for (chip, module, pin, part) in [
             ("esp32", "esp32-wroom-32e-n4", "GPIO6", "flash"),
             ("esp32", "esp32-wrover-e-n4r8", "GPIO16", "PSRAM"),
+            ("esp32", "esp32-wrover-e-n4r8", "GPIO17", "PSRAM"),
+            ("esp32", "esp32-wroom-32e-n4r2", "GPIO16", "PSRAM"),
+            ("esp32s3", "esp32-s3-wroom-1-n8r2", "GPIO26", "PSRAM"),
             ("esp32s3", "esp32-s3-wroom-1-n8", "GPIO27", "flash"),
             ("esp32s3", "esp32-s3-wroom-1-n8r8", "GPIO35", "PSRAM"),
         ] {
@@ -236,6 +244,9 @@ mod speed_medium {
         for (chip, module, pin) in [
             ("esp32", None, "GPIO6"),
             ("esp32", Some("esp32-wroom-32e-n4"), "GPIO16"),
+            // TC-078-2: free on these modules (module datasheets).
+            ("esp32", Some("esp32-wroom-32e-n4r2"), "GPIO17"),
+            ("esp32s3", Some("esp32-s3-mini-1-n8"), "GPIO26"),
             ("esp32s3", Some("esp32-s3-wroom-1-n8r2"), "GPIO35"),
         ] {
             let (child, mut client) = serve(chip, module);
