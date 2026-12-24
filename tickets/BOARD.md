@@ -18,6 +18,7 @@ counts.
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | ready | expert | none | dev | 078 (done) |
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | ready | hard | none | dev | 078 (done) |
+| 083 | [Cleanup after 053 to 082 (5 tickets since 076)](083-cleanup/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -30,6 +31,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- **083: cleanup due** (5 merged tickets since 076: 077, 082, 081, 053, 078; 2026-12-25). Takes priority over new feature tickets.
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
 - 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
