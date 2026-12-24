@@ -1,6 +1,6 @@
 # 080 - Memory limits and NVS retention per matrix (esp32, esp32s3)
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (boundaries per module, reset handling, flash sectors)
 - Task: none
 - Requested by: Henry
