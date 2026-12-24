@@ -59,11 +59,15 @@ impl Module {
     }
 
     /// What the module uses `gpio` for, `flash` or `PSRAM`: the board cannot
-    /// use that pin (emu#049). `None`: free.
+    /// use that pin (emu#049). `None`: free. Per module datasheet, as in the
+    /// chip matrix (emu#078): ESP32-WROOM-32E PSRAM only on GPIO16, WROVER-E
+    /// on GPIO16 and GPIO17; ESP32-S3 SPICS1 (GPIO26) only with PSRAM.
     pub fn reserved(&self, gpio: u32) -> Option<&'static str> {
+        let psram = self.psram_mode != PsramMode::None;
         match (self.chip, gpio) {
-            ("esp32", 6..=11) | ("esp32s3", 26..=32) => Some("flash"),
-            ("esp32", 16 | 17) if self.psram_mode != PsramMode::None => Some("PSRAM"),
+            ("esp32", 6..=11) | ("esp32s3", 27..=32) => Some("flash"),
+            ("esp32", 16) | ("esp32s3", 26) if psram => Some("PSRAM"),
+            ("esp32", 17) if psram && self.name.starts_with("esp32-wrover") => Some("PSRAM"),
             ("esp32s3", 33..=37) if self.psram_mode == PsramMode::Octal => Some("PSRAM"),
             _ => None,
         }

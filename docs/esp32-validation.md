@@ -21,12 +21,20 @@ no voltages. The circuit engine (LoHuWiKa) has them.
 - Reference table: own table from the pin lists of the public Espressif
   datasheets (ESP32 Series, ESP32-S3 Series, ESP32-WROOM-32E, ESP32-WROVER-E,
   ESP32-S3-WROOM-1). Not copied; numbers only.
-- GPIO20 on ESP32: pad only in the ESP32-PICO-V3 package. ESP-IDF's valid
-  GPIO mask has it; the target offers it; the table keeps it (assumed).
-- ESP32 modules with PSRAM (WROVER-E, WROOM-32E `r2`): GPIO16 and GPIO17
-  taken by the PSRAM (assumed for both families).
-- ESP32-S3 modules: GPIO26 to GPIO32 = SPI flash and quad PSRAM bus, not on
-  the module pins. Octal PSRAM (`r8`) also takes GPIO33 to GPIO37.
+- GPIO20 on ESP32: pad only in the ESP32-PICO-V3 package. ESP32 Series
+  Datasheet v5.3 (Table 2-1, section 4.8.1) lists 34 GPIOs without it.
+  Since emu#078 the table, the chip matrix and the target leave it out
+  (`P0002`); ESP-IDF's valid GPIO mask still has it.
+- ESP32 modules with PSRAM: ESP32-WROVER-E uses GPIO16 and GPIO17
+  (datasheet v2.4, Table 3: pins 27, 28 NC); ESP32-WROOM-32E `r2` uses only
+  GPIO16 (datasheet v2.1, Table 3 note 3). Until emu#078 both were assumed
+  to use GPIO16 and GPIO17.
+- ESP32-S3 modules: GPIO27 to GPIO32 = SPI flash bus. GPIO26 (SPICS1) is
+  the PSRAM chip select: taken only with PSRAM; free on ESP32-S3-MINI-1-N8
+  (datasheet v1.7, Table 3-1 note b). Octal PSRAM (`r8`) also takes GPIO33
+  to GPIO37. Module pads that are not led out (ESP32 GPIO37, GPIO38 on
+  WROOM-32E and WROVER-E; ESP32-S3-WROOM-1 GPIO33, GPIO34) are listed in the
+  chip matrix (`not_led_out`); the target still offers them.
 - "Bare chip" = `serve` without `--module`: flash = image size, no PSRAM
   (docs/memory.md). The module table has no bare-chip lines (ESP32-S3,
   ESP32-S3FN8, ESP32-S3R8, ESP32-D0WD-V3); with QEMU they behave as "no
@@ -48,9 +56,9 @@ With `-- --ignored`: the 2 gap tests fail, as expected.
 
 | Check | Real chip | Target | Result |
 |---|---|---|---|
-| GPIO pad set ESP32 | 0-23, 25-27, 32-39 (20: PICO only) | same | pass |
+| GPIO pad set ESP32 | 0-19, 21-23, 25-27, 32-39 (20: PICO only, emu#078) | same | pass |
 | GPIO pad set ESP32-S3 | 0-21, 26-48 | same | pass |
-| Missing pads refused (ESP32 24, 28-31, 40+; S3 22-25, 49+) | do not exist | `P0002 unknown pin` | pass |
+| Missing pads refused (ESP32 20, 24, 28-31, 40+; S3 22-25, 49+) | do not exist | `P0002 unknown pin` | pass |
 | Output driver | all but ESP32 GPIO34-39 | same, `P0010 ... is input-only` | pass |
 | UART default pins | ESP32 1/3, 10/9, 17/16; S3 43/44, 17/18 | same | pass |
 | Strapping ESP32-S3 | 0, 3, 45, 46 | same, latched at `EN` | pass |
