@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#052): the UART TX FIFO of the ESP32 and the ESP32-S3
+# empties at the line rate. TXFIFO_CNT, the transmitter state and the
+# interrupts TXFIFO_EMPTY and TX_DONE follow the bytes that wait in the
+# bridge, so a printf waits for room as on the chip.
+# Number 0018 belongs to emu#053. Touches only hw/char/esp32_uart.c,
+# hw/char/esp32s3_uart.c and their header (scripts/build-qemu.sh).
+--- a/hw/char/esp32_uart.c
++++ b/hw/char/esp32_uart.c
+@@ -30,13 +30,28 @@
+ static void uart_receive(void *opaque, const uint8_t *buf, int size);
+ 
+ 
++/* lohuwika-emu (emu#052): the TX FIFO empties at the line rate. */
++static uint32_t tx_fifo_used(ESP32UARTState *s)
++{
++    ESP32UARTClass *class = ESP32_UART_GET_CLASS(s);
++
++    return class->lohuwika_tx_used ? class->lohuwika_tx_used(s) : fifo8_num_used(&s->tx_fifo);
++}
++
++static bool tx_line_busy(ESP32UARTState *s)
++{
++    ESP32UARTClass *class = ESP32_UART_GET_CLASS(s);
++
++    return class->lohuwika_tx_busy && class->lohuwika_tx_busy(s);
++}
++
+ void esp32_uart_update_irq(ESP32UARTState *s)
+ {
+     bool irq = false;
+ 
+-    uint32_t tx_empty_raw = (fifo8_num_used(&s->tx_fifo) <= s->tx_empty_threshold);
++    uint32_t tx_empty_raw = (tx_fifo_used(s) <= s->tx_empty_threshold);
+     uint32_t rx_full_raw = (s->rx_cnt >= s->rx_full_threshold);
+-    uint32_t tx_done_raw = (fifo8_num_used(&s->tx_fifo) == 0);
++    uint32_t tx_done_raw = (tx_fifo_used(s) == 0 && !tx_line_busy(s));
+     uint32_t rxfifo_tout_raw = (s->rxfifo_tout) ? 1 : 0;
+     uint32_t rxfifo_ovf_raw = (s->rxfifo_ovf) ? 1 : 0;
+ 
+@@ -113,7 +128,10 @@
+ 
+     case A_UART_STATUS:
+         r = FIELD_DP32(r, UART_STATUS, RXFIFO_CNT, s->rx_cnt);
+-        r = FIELD_DP32(r, UART_STATUS, TXFIFO_CNT, fifo8_num_used(&s->tx_fifo));
++        r = FIELD_DP32(r, UART_STATUS, TXFIFO_CNT, tx_fifo_used(s));
++        if (ESP32_UART_GET_CLASS(s)->lohuwika_status_has_fsm) {
++            r = FIELD_DP32(r, UART_STATUS, ST_UTX_OUT, tx_line_busy(s));
++        }
+         break;
+ 
+     case A_UART_LOWPULSE:
+--- a/hw/char/esp32s3_uart.c
++++ b/hw/char/esp32s3_uart.c
+@@ -29,6 +29,7 @@
+ #define S3_CLK_CONF         (0x78 / 4)
+ #define S3_CLK_CONF_RESET   0x03701000u   /* TRM / ESP-IDF uart_reg.h defaults */
+ #define S3_RX_SCLK_EN       (1u << 25)
++#define S3_FSM_STATUS       0x6c          /* UART_FSM_STATUS_REG */
+ 
+ static const struct lohuwika_emu_model uart_model = { LOHUWIKA_EMU_ABI, "esp32s3.uart" };
+ 
+@@ -70,6 +71,22 @@
+     lohuwika_emu_uart_tx(&uart_model, uart_index(s), byte, bit_ps(s), format);
+ }
+ 
++static uint32_t lohuwika_tx_used(ESP32UARTState *s)
++{
++    return MIN(lohuwika_emu_uart_tx_waiting(&uart_model, uart_index(s)), UART_FIFO_LENGTH);
++}
++
++static bool lohuwika_tx_busy(ESP32UARTState *s)
++{
++    return lohuwika_emu_uart_tx_busy(&uart_model, uart_index(s));
++}
++
++/* A waiting byte started or the line is idle (emu#052). */
++static void lohuwika_tx_moved(void *opaque)
++{
++    esp32_uart_update_irq(opaque);
++}
++
+ static void lohuwika_rx(void *opaque, uint8_t byte)
+ {
+     ESP32UARTState *s = opaque;
+@@ -102,6 +119,11 @@
+         r = s->parent.reg[S3_CLK_CONF];
+         break;
+ 
++    case S3_FSM_STATUS:
++        /* lohuwika-emu (emu#052): ST_UTX_OUT, 0: transmitter idle */
++        r = lohuwika_tx_busy(&s->parent) ? 1u << 4 : 0;
++        break;
++
+     default:
+         r = class->parent_uart_read(opaque, addr, size);
+         break;
+@@ -164,6 +186,7 @@
+         return;
+     }
+     lohuwika_emu_uart_rx_handler(&uart_model, uart_index(ESP32_UART(dev)), lohuwika_rx, dev);
++    lohuwika_emu_uart_tx_handler(&uart_model, uart_index(ESP32_UART(dev)), lohuwika_tx_moved, dev);
+ }
+ 
+ 
+@@ -192,6 +215,8 @@
+     esp32->uart_write = esp32s3_uart_write;
+     esp32->lohuwika_tx = lohuwika_tx;
+     esp32->lohuwika_reset = lohuwika_reset;
++    esp32->lohuwika_tx_used = lohuwika_tx_used;
++    esp32->lohuwika_tx_busy = lohuwika_tx_busy;
+     esp32->uart_read = esp32s3_uart_read;
+ }
+ 
+--- a/include/hw/char/esp32_uart.h
++++ b/include/hw/char/esp32_uart.h
+@@ -131,6 +131,12 @@
+     void (*lohuwika_tx)(ESP32UARTState *s, uint8_t byte);
+     /* lohuwika-emu (emu#006): chip specific register reset; NULL: none */
+     void (*lohuwika_reset)(ESP32UARTState *s);
++    /* lohuwika-emu (emu#052): bytes that wait for their start bit (at most
++     * UART_FIFO_LENGTH), and whether a frame is on the line; NULL: none */
++    uint32_t (*lohuwika_tx_used)(ESP32UARTState *s);
++    bool (*lohuwika_tx_busy)(ESP32UARTState *s);
++    /* UART_STATUS has ST_UTX_OUT (ESP32; the ESP32-S3 has UART_FSM_STATUS) */
++    bool lohuwika_status_has_fsm;
+ } ESP32UARTClass;
+ 
+ /* lohuwika-emu (emu#006): one byte arrives on RXD */

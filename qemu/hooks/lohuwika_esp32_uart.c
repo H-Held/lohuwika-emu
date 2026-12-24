@@ -66,6 +66,22 @@ static void lohuwika_tx(ESP32UARTState *s, uint8_t byte)
     lohuwika_emu_uart_tx(&uart_model, uart_index(s), byte, bit_ps(s), format);
 }
 
+static uint32_t lohuwika_tx_used(ESP32UARTState *s)
+{
+    return MIN(lohuwika_emu_uart_tx_waiting(&uart_model, uart_index(s)), UART_FIFO_LENGTH);
+}
+
+static bool lohuwika_tx_busy(ESP32UARTState *s)
+{
+    return lohuwika_emu_uart_tx_busy(&uart_model, uart_index(s));
+}
+
+/* A waiting byte started or the line is idle (emu#052). */
+static void lohuwika_tx_moved(void *opaque)
+{
+    esp32_uart_update_irq(opaque);
+}
+
 static void lohuwika_rx(void *opaque, uint8_t byte)
 {
     esp32_uart_receive_byte(opaque, byte);
@@ -85,6 +101,7 @@ static void uart_realize(DeviceState *dev, Error **errp)
         return;
     }
     lohuwika_emu_uart_rx_handler(&uart_model, uart_index(ESP32_UART(dev)), lohuwika_rx, dev);
+    lohuwika_emu_uart_tx_handler(&uart_model, uart_index(ESP32_UART(dev)), lohuwika_tx_moved, dev);
 }
 
 static void uart_class_init(ObjectClass *klass, void *data)
@@ -95,6 +112,9 @@ static void uart_class_init(ObjectClass *klass, void *data)
     device_class_set_parent_realize(dc, uart_realize, &own->parent_realize);
     esp32->lohuwika_tx = lohuwika_tx;
     esp32->lohuwika_reset = lohuwika_reset;
+    esp32->lohuwika_tx_used = lohuwika_tx_used;
+    esp32->lohuwika_tx_busy = lohuwika_tx_busy;
+    esp32->lohuwika_status_has_fsm = true;
 }
 
 static const TypeInfo uart_info = {

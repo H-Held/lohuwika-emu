@@ -1,5 +1,5 @@
 # emu#028: `power` messages of examples/esp32s3/power on esp32s3 (QEMU,
-# -icount shift=2) up to 45 ms. Boot: ROM and bootloader switch between
+# -icount shift=2) up to 65 ms. Boot: ROM and bootloader switch between
 # XTAL 40 MHz and PLL 80 MHz, ESP-IDF sets 160 MHz; app_main: WAITI (idle),
 # wake-up by the tick, 80 MHz, then the idle task. One line per message:
 # <t in ps> <domain> <state> [<clock_hz>] [detail=<text>].
@@ -8,12 +8,14 @@
 # time stamps instead (C3, C10).
 # Test-Change TC-053-3: five boot times and the run end follow the CPU clock of
 # CCOUNT (emu#053, decisions/closed/2026-12-19-053-power-trace-golden.md).
+# Test-Change TC-052-4: the same five times and the run end are about 19 ms
+# later: the ROM and bootloader log takes its line time (emu#052, same decision).
 0 cpu active 80000000
-11914396000 cpu active 40000000
-11914840000 cpu active 80000000
-12667300000 cpu active 40000000
-21738276000 cpu active 80000000
-29864280000 cpu active 160000000
+31106400000 cpu active 40000000
+31106844000 cpu active 80000000
+31859304000 cpu active 40000000
+40921472000 cpu active 80000000
+49048268000 cpu active 160000000
 * cpu idle
 * cpu active 160000000
 * cpu active 80000000
