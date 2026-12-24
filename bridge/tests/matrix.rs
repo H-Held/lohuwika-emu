@@ -9,6 +9,7 @@
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod links;
 #[path = "reference/table_045.rs"]
 mod table_045;
 
@@ -16,6 +17,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use links::broken_links;
 use lohuwika_emu_bridge::Error;
 use lohuwika_emu_bridge::matrix::{self, Function, Matrix};
 use lohuwika_emu_bridge::module::PsramMode;
@@ -720,66 +722,6 @@ fn docs_name_the_rule_and_the_format() {
     ] {
         assert!(format.contains(key), "{key}");
     }
-}
-
-/// GitHub heading anchor.
-fn slug(heading: &str) -> String {
-    heading
-        .trim()
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
-        .map(|c| if c == ' ' { '-' } else { c })
-        .collect()
-}
-
-/// Broken relative links and anchors in `markdown`, paths relative to
-/// `base`. Web links are not fetched.
-fn broken_links(markdown: &str, base: &Path) -> Vec<String> {
-    let anchors = |text: &str| -> Vec<String> {
-        text.lines()
-            .filter_map(|l| l.strip_prefix('#'))
-            .map(|l| slug(l.trim_start_matches('#')))
-            .collect()
-    };
-    let mut broken = Vec::new();
-    let mut in_code = false;
-    for line in markdown.lines() {
-        if line.starts_with("```") {
-            in_code = !in_code;
-        }
-        if in_code {
-            continue;
-        }
-        let mut rest = line;
-        while let Some(start) = rest.find("](") {
-            let after = &rest[start + 2..];
-            let Some(end) = after.find(')') else { break };
-            let target = &after[..end];
-            rest = &after[end..];
-            if target.starts_with("http://") || target.starts_with("https://") {
-                continue;
-            }
-            let (file, anchor) = target.split_once('#').unwrap_or((target, ""));
-            let text = if file.is_empty() {
-                markdown.to_string()
-            } else {
-                let path = base.join(file);
-                if !path.exists() {
-                    broken.push(target.to_string());
-                    continue;
-                }
-                if anchor.is_empty() {
-                    continue;
-                }
-                fs::read_to_string(path).unwrap_or_default()
-            };
-            if !anchors(&text).contains(&anchor.to_string()) {
-                broken.push(target.to_string());
-            }
-        }
-    }
-    broken
 }
 
 #[test]
