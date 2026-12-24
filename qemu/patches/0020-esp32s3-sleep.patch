@@ -8,11 +8,10 @@
 # (reset cause 5) with the RTC memory and the RTC time kept. RC_SLOW runs at
 # 136 kHz, as the calibration reports it (QEMU had 150 kHz). States go to
 # qemu/hooks/lohuwika_emu_cpu.c. EN low and high also reset RTC_CNTL.
-# Applies after 0001 to 0017 (scripts/build-qemu.sh); 0018 and 0019 belong to
-# emu#053 and emu#052.
+# Applies after 0001 to 0019 (scripts/build-qemu.sh).
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
-@@ -185,6 +185,30 @@
+@@ -185,6 +185,30 @@ static void esp32_gpio_update_irq(Esp32GpioState *s)
      qemu_set_irq(s->irq, esp32_gpio_cpu_int(s, s->pcpu_ena | s->acpu_ena) != 0);
  }
  
@@ -207,7 +206,7 @@
  static uint64_t esp32s3_rtc_cntl_read(void *opaque, hwaddr addr, unsigned int size)
  {
      Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(opaque);
-@@ -66,6 +221,47 @@
+@@ -66,6 +221,47 @@ static uint64_t esp32s3_rtc_cntl_read(void *opaque, hwaddr addr, unsigned int si
          r = s->sw_cpu_stall_reg;
          break;
  
@@ -255,7 +254,7 @@
      case A_RTC_CNTL_STORE4:
      case A_RTC_CNTL_STORE5:
      case A_RTC_CNTL_STORE6:
-@@ -136,6 +332,50 @@
+@@ -136,6 +332,50 @@ static void esp32s3_rtc_cntl_write(void *opaque, hwaddr addr, uint64_t value,
          esp32s3_rtc_update_cpu_stall(s);
          break;
  
@@ -306,7 +305,7 @@
      case A_RTC_CNTL_STORE4:
      case A_RTC_CNTL_STORE5:
      case A_RTC_CNTL_STORE6:
-@@ -164,7 +404,9 @@
+@@ -164,7 +404,9 @@ static void esp32s3_rtc_update_cpu_stall(Esp32s3RtcCntlState* s)
  
  static void esp32s3_rtc_update_clk(Esp32s3RtcCntlState* s)
  {
@@ -317,7 +316,7 @@
      const uint32_t fastclk_freq[] = {s->xtal_apb_freq / 4, 8000000};
      s->rtc_slowclk_freq = slowclk_freq[s->rtc_slowclk];
      s->rtc_fastclk_freq = fastclk_freq[s->rtc_fastclk];
-@@ -181,7 +423,11 @@
+@@ -181,7 +423,11 @@ static void esp32s3_rtc_cntl_reset_hold(Object *obj, ResetType type)
  {
      Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(obj);
  
@@ -330,7 +329,7 @@
  }
  
  static void esp32s3_rtc_cntl_realize(DeviceState *dev, Error **errp)
-@@ -201,6 +447,9 @@
+@@ -201,6 +447,9 @@ static void esp32s3_rtc_cntl_init(Object *obj)
      qdev_init_gpio_out_named(DEVICE(sbd), &s->cpu_reset_req[0], ESP32S3_RTC_CPU_RESET_GPIO, ESP32S3_CPU_COUNT);
      qdev_init_gpio_out_named(DEVICE(sbd), &s->cpu_stall_req[0], ESP32S3_RTC_CPU_STALL_GPIO, ESP32S3_CPU_COUNT);
      qdev_init_gpio_out_named(DEVICE(sbd), &s->clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);
@@ -342,7 +341,7 @@
          s->reset_cause[i] = ESP32_POWERON_RESET;
 --- a/hw/timer/esp_systimer.c
 +++ b/hw/timer/esp_systimer.c
-@@ -192,6 +192,32 @@
+@@ -192,6 +192,32 @@ static void esp_systimer_comparator_reprogram_all(ESPSysTimerState* s) {
  }
  
  
@@ -377,7 +376,7 @@
      uint32_t reg = comp->period & R_SYSTIMER_TARGET0_CONF_PERIOD_MASK;
 --- a/hw/timer/esp_timg.c
 +++ b/hw/timer/esp_timg.c
-@@ -89,6 +89,32 @@
+@@ -89,6 +89,32 @@ static void esp_virtual_counter_reset(ESPVirtualCounter* counter)
  }
  
  
@@ -412,7 +411,7 @@
   *        Perform the required calibration simulation here and update the register.
 --- a/hw/xtensa/esp32s3.c
 +++ b/hw/xtensa/esp32s3.c
-@@ -63,6 +63,7 @@
+@@ -64,6 +64,7 @@
  #include "hw/gpio/esp32s3_gpio.h"
  #include "hw/misc/esp32s3_ledc.h"
  #include "hw/misc/lohuwika_emu.h"
@@ -420,16 +419,16 @@
  #include "hw/misc/esp32s3_xts_aes.h"
  #include "hw/misc/esp32s3_pms.h"
  #include "hw/net/can/esp32s3_twai.h"
-@@ -170,6 +171,8 @@
-     bool lohuwika_held;
-     int lohuwika_en;
-     int lohuwika_level[ESP_GPIO_MAX_PINS];
+@@ -174,6 +175,8 @@ typedef struct Esp32s3SocState {
+ 
+     /* lohuwika-emu (emu#053): clk-in of both cores */
+     Clock *cpu_clk;
 +    /* lohuwika-emu (emu#063): both cores stop while the chip sleeps. */
 +    Esp32s3RtcSleep lohuwika_sleep;
  } Esp32s3SocState;
  
  
-@@ -211,7 +214,8 @@
+@@ -215,7 +218,8 @@ static void esp32s3_dig_reset(void *opaque, int n, int level)
  static void esp32s3_update_runstall(Esp32s3SocState *s, int n)
  {
      CPUXtensaState *env = &s->cpu[n].env;
@@ -439,7 +438,7 @@
  
      if (hold == env->runstall) {
          return;
-@@ -364,6 +368,116 @@
+@@ -368,6 +372,116 @@ static void esp32s3_lohuwika_efuses(Esp32s3SocState *s)
      efuse->efuses_internal.blocks.rd_repeat_data3 |= bits;
  }
  
@@ -556,7 +555,7 @@
  static void esp32s3_lohuwika_boot(Esp32s3SocState *s, bool reset)
  {
      int g0 = s->lohuwika_level[0], g3 = s->lohuwika_level[3];
-@@ -381,31 +495,10 @@
+@@ -385,31 +499,10 @@ static void esp32s3_lohuwika_boot(Esp32s3SocState *s, bool reset)
      esp32s3_lohuwika_efuses(s);
      s->lohuwika_held = false;
      if (reset) {
@@ -592,7 +591,7 @@
      } else {
          for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
              esp32s3_update_runstall(s, i);
-@@ -429,30 +522,22 @@
+@@ -433,30 +526,22 @@ static void esp32s3_lohuwika_input(void *opaque, unsigned pin, int level)
          if (level) {
              esp32s3_lohuwika_boot(s, true);
          } else {
@@ -632,7 +631,7 @@
      }
  }
  
-@@ -655,6 +740,10 @@
+@@ -659,6 +744,10 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
  
      qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_DIG_RESET_GPIO, 0,
                                  qdev_get_gpio_in_named(dev, ESP32S3_RTC_DIG_RESET_GPIO, 0));
@@ -643,7 +642,7 @@
      qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_CLK_UPDATE_GPIO, 0,
                                  qdev_get_gpio_in_named(dev, ESP32S3_RTC_CLK_UPDATE_GPIO, 0));
      for (int i = 0; i < ms->smp.cpus; ++i) {
-@@ -807,6 +896,7 @@
+@@ -816,6 +905,7 @@ static void esp32s3_soc_init(Object *obj)
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_cpu_reset,  ESP32S3_RTC_CPU_RESET_GPIO, ESP32S3_CPU_COUNT);
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_cpu_stall,  ESP32S3_RTC_CPU_STALL_GPIO, ESP32S3_CPU_COUNT);
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);
@@ -653,7 +652,7 @@
  
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
-@@ -133,5 +133,10 @@
+@@ -133,5 +133,10 @@ void esp32_gpio_refresh(Esp32GpioState *s);
  /* lohuwika-emu (emu#023): chip off, every driven pin reported low */
  void esp32_gpio_release(Esp32GpioState *s);
  
@@ -686,7 +685,7 @@
  
  typedef enum Esp32s3ResetCause {
      ESP32_POWERON_RESET = 1,
-@@ -84,8 +97,42 @@
+@@ -84,8 +97,42 @@ typedef struct Esp32s3RtcCntlState {
      uint32_t scratch_reg[ESP32S3_RTC_CNTL_SCRATCH_REG_COUNT];
      Esp32s3ResetCause reset_cause[ESP32S3_CPU_COUNT];
      bool stat_vector_sel[ESP32S3_CPU_COUNT];
@@ -729,7 +728,7 @@
  REG32(RTC_CNTL_OPTIONS0, 0x00)
      FIELD(RTC_CNTL_OPTIONS0, SW_SYS_RESET, 31, 1)
      FIELD(RTC_CNTL_OPTIONS0, SW_PROCPU_RESET, 5, 1)
-@@ -93,28 +140,57 @@
+@@ -93,28 +140,57 @@ REG32(RTC_CNTL_OPTIONS0, 0x00)
      FIELD(RTC_CNTL_OPTIONS0, SW_STALL_PROCPU_C0, 2, 2)
      FIELD(RTC_CNTL_OPTIONS0, SW_STALL_APPCPU_C0, 0, 2)
  
@@ -787,7 +786,7 @@
  REG32(RTC_CNTL_SW_CPU_STALL, 0xbc)
      FIELD(RTC_CNTL_SW_CPU_STALL, PROCPU_C1, 26, 6)
      FIELD(RTC_CNTL_SW_CPU_STALL, APPCPU_C1, 20, 6)
-@@ -123,6 +199,12 @@
+@@ -123,6 +199,12 @@ REG32(RTC_CNTL_STORE4, 0xc0)
  REG32(RTC_CNTL_STORE5, 0xc4)
  REG32(RTC_CNTL_STORE6, 0xc8)
  REG32(RTC_CNTL_STORE7, 0xcc)
@@ -802,7 +801,7 @@
  #define ESP32S3_RTC_CNTL_SIZE (A_RTC_CNTL_DATE + 4)
 --- a/include/hw/timer/esp_systimer.h
 +++ b/include/hw/timer/esp_systimer.h
-@@ -115,8 +115,15 @@
+@@ -115,8 +115,15 @@ struct ESPSysTimerState {
      uint32_t conf;
      ESPSysTimerCounter counter[ESP_SYSTIMER_COUNTER_COUNT];
      ESPSysTimerComp comparators[ESP_SYSTIMER_COMP_COUNT];
@@ -820,7 +819,7 @@
      SysBusDeviceClass parent_class;
 --- a/include/hw/timer/esp_timg.h
 +++ b/include/hw/timer/esp_timg.h
-@@ -173,8 +173,18 @@
+@@ -173,8 +173,18 @@ typedef struct ESPTimgState {
       * Non-zero entries override the default (C3-compatible) mapping.
       */
      uint32_t cali_osc_freq[8];
