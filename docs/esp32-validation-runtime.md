@@ -180,11 +180,11 @@ Tests: `esp_rom_printf_in_an_isr_works`, `printf_in_an_isr_aborts`,
 | `1.0f / 0.0f` | inf, no trap | same | same |
 | integer `1 / 0` | IntegerDivideByZero panic | "Guru Meditation Error: Core  0 panic'ed (IntegerDivideByZero). Exception was unhandled." | same |
 | CPU clock (`esp_rom_get_cpu_ticks_per_us`) | 240 | 240 | 240 |
-| CCOUNT over 10 ms | 2400000 | 2399989 (240.0 MHz) | 399988 (40.0 MHz): **gap G5** |
-| 20000 x float mul+add | FPU | 154772 cycles, 644 us | 25609 cycles (40 MHz), 640 us |
-| 20000 x double mul+add | software | 2045205 cycles, 8522 us | 353668 cycles, 8842 us |
+| CCOUNT over 10 ms | 2400000 | 2399989 (240.0 MHz) | 2399881 (240.0 MHz) |
+| 20000 x float mul+add | FPU | 154772 cycles, 644 us | 153649 cycles, 640 us |
+| 20000 x double mul+add | software | 2045205 cycles, 8522 us | 2122013 cycles, 8842 us |
 | double / float | several times | 13.2 | 13.8 |
-| 100000 x (addi + taken bnez) | >= 200000 cycles, >= 833 us | 808 us, 193983 cycles | 808 us, 32325 cycles |
+| 100000 x (addi + taken bnez) | >= 200000 cycles, >= 833 us | 808 us, 193983 cycles | 808 us, 193951 cycles |
 
 - Timing: QEMU runs with `-icount shift=2`: every instruction takes 4 ns of
   virtual time, whatever it is (taken branch, FPU, cache miss, flash wait
@@ -193,12 +193,15 @@ Tests: `esp_rom_printf_in_an_isr_works`, `printf_in_an_isr_aborts`,
   accurate: **gap G8** (`gap_instruction_timing_is_cycle_accurate`).
   Relative costs from instruction counts (double/float 13x) stay
   realistic.
-- G5: on the ESP32-S3 target CCOUNT counts at 40 MHz although ESP-IDF set
-  240 MHz; ESP32 target: 240 MHz.
+- CCOUNT counts at the CPU clock the firmware selects on both targets
+  (ESP32-S3: was gap G5, 40 MHz, fixed by emu#053; 40 MHz after a reset).
+  Waits counted in cycles have their real length after the firmware raises
+  the clock: the ESP32-S3 starts in about 32 ms instead of 41 ms.
 
 Tests: `integer_wrap_float_double_and_instruction_time`,
-`cycle_counter_rate`, `integer_division_by_zero_panics`; gaps
-`gap_esp32s3_cycle_counter_runs_at_240_mhz`,
+`cycle_counter_rate`, `gap_esp32s3_cycle_counter_runs_at_240_mhz` (name kept
+from the gap), `en_reset_sets_the_cpu_clock_back`,
+`integer_division_by_zero_panics`; gap
 `gap_instruction_timing_is_cycle_accurate`.
 
 ### 6. Start sequence
@@ -210,13 +213,13 @@ Tests: `integer_wrap_float_double_and_instruction_time`,
 | ROM banner | `ets Jul 29 2019 12:21:46` at 0.33 ms | `ESP-ROM:esp32s3-20210327` at 10.1 ms |
 | Reset cause in the ROM banner | `rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)` | `rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)` |
 | ROM text up to app_main | 435 bytes (banner, `load:`, `entry 0x400805e4`) | 361 bytes |
-| First app_main line on the wire | 28.9 ms | 53.5 ms |
-| `esp_timer_get_time()` at app_main | 756 us | 42088 us |
+| First app_main line on the wire | 28.9 ms | 43.2 ms |
+| `esp_timer_get_time()` at app_main | 756 us | 31574 us |
 | `esp_reset_reason()` | 1 (`ESP_RST_POWERON`) | 1 |
 
 Order checked: ROM banner, `rst:0x1 (POWERON`, `entry 0x`, `VAL chip`,
 `VAL ready 1`; one boot only, no panic. Real chip: same order (assumption:
-a QEMU start is a power-on). The ~41 ms of `esp32.rs` is the S3 time
+a QEMU start is a power-on). The ~32 ms of `esp32.rs` is the S3 time
 without PSRAM init; with the PSRAM driver app_main comes later.
 
 `validate/bootlog` (ESP-IDF default log level INFO):
@@ -256,7 +259,7 @@ Ignored tests; run with `--ignored`, they fail until fixed.
 | G2 (emu#051, closed) | was: flash sector erase 0.1 to 0.2 ms instead of about 45 ms | `gap_sector_erase_takes_real_time` |
 | G3 (emu#052) | UART TX FIFO drains at once: printf never waits, ISR output not interleaved | `gap_printf_flood_blocks_like_a_real_uart`, `gap_isr_output_interleaves_with_a_blocked_printf` |
 | G4 (emu#052) | over 1024 bytes waiting for the UART line: `EMU015`, session ends, bytes lost (also ESP-IDF INFO boot log) | `gap_printf_flood_of_3000_bytes_arrives`, `gap_boot_log_at_info_arrives_and_delays_app_main` |
-| G5 (emu#053) | ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |
+| G5 (emu#053, closed) | was: ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |
 | G6 (emu#054, closed) | was: panic with reboot: QEMU ended at the reset, the panic text still waiting for the line was lost. Now it goes out first | `panic_text_arrives_before_the_reboot_ends_the_session` (`speed_medium`, ESP32-S3) |
 | G7 (emu#055, closed) | was: `mem` took an ESP32 ELF with an ESP32-S3 module. Now: `EMU011` | `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` (`speed_medium`, not ignored) |
 | G8 (emu#056) | not cycle accurate (`-icount shift=2`, 4 ns per instruction) | `gap_instruction_timing_is_cycle_accurate` |

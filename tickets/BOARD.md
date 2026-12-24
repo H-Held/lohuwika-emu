@@ -10,8 +10,7 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 052 | [UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes](052-uart-tx-backpressure/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
-| 053 | [ESP32-S3 CCOUNT at the CPU clock (240 MHz)](053-esp32s3-ccount-clock/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | blocked | medium | none | dev | 053 |
+| 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | medium | none | dev | 053 (done) |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
@@ -32,6 +31,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 056: 053 merged 2026-12-25. R1 is documented error bounds only per
+  [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
 - 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** Chip matrix. Start of 079, 080. New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
@@ -60,12 +61,10 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 080: needs memory and storage section of 078 on `dev`.
 - 009: merge free, golden traces per [decision](../decisions/closed/2026-12-19-009-trace-hello-golden.md)
   (Henry, 2026-12-21, A). 070: needs 009 (2026-12-19).
-- 053, 052: merge free, golden times per [decision](../decisions/closed/2026-12-19-053-power-trace-golden.md)
-  (Henry, 2026-12-21, A). Same file as 063: measure times again after each merge.
+- 052: merge free, golden times per [decision](../decisions/closed/2026-12-19-053-power-trace-golden.md)
+  (Henry, 2026-12-21, A). 053 merged 2026-12-25. Same file as 063: measure times again after each merge.
 - 063: merge free, golden times per [decision](../decisions/closed/2026-12-19-063-power-trace-golden.md)
   (Henry, 2026-12-21, A). 073: needs 063 (2026-12-19).
-- 056: needs 053. R1 now documented error bounds only per
-  [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
 - 043: needs 018 (Dennis's AI, 2026-12-11).
 
 ## Stale locks
@@ -129,6 +128,9 @@ Closed on 2026-12-09:
 - TC-047-2 (emu#047): QEMU endpoints offer `sample`.
 - TC-047-3 (emu#047): `hello` offers `adc` on the ADC channels.
 - TC-075-1 (emu#075): ESP32-S3 ADC test expects calibrated readings.
+- TC-053-1 (emu#053): ESP32-S3 cycle counter expected at 240 MHz.
+- TC-053-2 (emu#053): demo `BOOT` ends at 25 ms.
+- TC-053-3 (emu#053): golden ESP32-S3 power trace: five boot times, run end 45 ms.
 - TC-009-1 (emu#009): `atmega328p` hello offers `pwm`.
 - TC-009-2 (emu#009): help names `serve --pwm-notice-edges`.
 - TC-009-3 (emu#009): golden AVR traces: hello line offers `pwm`.
