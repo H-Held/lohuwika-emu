@@ -1402,7 +1402,7 @@ mod speed_medium {
     /// ignored gap test loses its `#[ignore]` and this test goes).
     mod today {
         use super::super::run::{Bench, Kind, name};
-        use super::super::{Chip, ESP32, ESP32S3, builtin};
+        use super::super::{Chip, ESP32, builtin};
 
         fn open<'a>(chip: &'a Chip, kind: Kind, console: bool) -> Bench<'a> {
             let mut bench = Bench::open(chip, &builtin(chip.id), kind, console);
