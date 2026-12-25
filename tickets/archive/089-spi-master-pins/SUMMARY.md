@@ -58,3 +58,11 @@ and frees it; all pass in the every-cell tests.
 - At load 20, `printf_in_an_isr_aborts` and `nvs_rewrites_and_sector_erases_keep_working`
   timed out on wall clock in an affected run; both passed in the full run.
 - The shared QEMU must be rebuilt with patch 0028 (coordinator).
+
+## Note by the coordinator (2026-12-25)
+
+The test fix 7df839d came after this ticket's full run, and only the fast
+matrix tests ran on it before the merge. The full run that the rules ask for
+ran later, in cleanup 096 on 42c1ceb, which contains this merge (69232ac):
+`cargo test --workspace --release --locked --no-fail-fast` gave 760 passed,
+0 failed, 3 ignored.
