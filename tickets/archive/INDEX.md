@@ -93,3 +93,4 @@
 | 096 | Cleanup after 091 to 089 (5 tickets since 093) | done | 2026-12-25 | dev | [096](096-cleanup/SUMMARY.md) |
 | 090 | ESP32: UART pins through the GPIO matrix | done | 2026-12-25 | dev | [090](090-esp32-uart-matrix/SUMMARY.md) |
 | 098 | ESP32, ESP32-S3: 8 and 16 bit access to the SPI2 registers | done | 2026-12-25 | dev | [098](098-esp32-gpspi-sub-word-access/SUMMARY.md) |
+| 097 | ESP32, ESP32-S3: I2C write after an address NACK without ack check | done | 2026-12-25 | dev | [097](097-esp32-i2c-nack-without-ack-check/SUMMARY.md) |

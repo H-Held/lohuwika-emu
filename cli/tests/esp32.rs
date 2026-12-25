@@ -940,6 +940,11 @@ mod sleep;
 #[cfg(target_os = "linux")]
 #[path = "esp32/matrix.rs"]
 mod matrix;
+// emu#097: edge cases of the I2C master model (address NACK without ack
+// check, END, ESP32 stop hold).
+#[cfg(target_os = "linux")]
+#[path = "esp32/i2c_wire.rs"]
+mod i2c_wire;
 
 // emu#098: 8 and 16 bit access to the SPI2 registers (`speed_medium` tests,
 // CI job `emulators`).

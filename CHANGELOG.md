@@ -221,6 +221,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#097): I2C master edge cases. After an address NACK
+  with ack check off, the rest of the `WRITE` goes out as data bytes that
+  no device takes; before, a data byte such as 0x90 addressed the ESP32's
+  `tmp105`. A command that adds no line change after `END` keeps SCL and
+  SDA at their levels. The ESP32 stop hold time uses all 14 bits. QEMU
+  patch `0027`; run `sh scripts/build-qemu.sh` again. Test firmware
+  `examples/esp32/i2c_wire`, tests `cli/tests/esp32/i2c_wire.rs`. (Z)
 - ESP32, ESP32-S3 (emu#098): 8 and 16 bit writes to the SPI2 registers
   change only their bytes; reads of that size give their bytes. Before, a
   byte write to `W0 + 1` overwrote the whole word. QEMU patch `0028`; run

@@ -138,7 +138,12 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     commands, FSM reset, bus clear) and no device on the bus; the ESP32 bus
     keeps its `tmp105` at 0x48. Devices on the host side cannot answer
     (no ACK, no data from the pins). Numbers 0023 to 0026 belong to
-    emu#091, emu#086, emu#087 and emu#094 (its branch).
+    emu#091, emu#086, emu#087 and emu#094 (its branch). emu#097: after an
+    address NACK with ack check off, the rest of the `WRITE` goes out as
+    data bytes that no device takes (before: the next byte started a new
+    transfer as an address); a command that adds no line change (after
+    `END`) keeps the levels of SCL and SDA; the ESP32 stop hold time has
+    14 bits (the other ESP32 fields 10 bits, the ESP32-S3 fields 9 bits).
   - `0028`: GPSPI2 master of both chips (emu#089), new model
     `hw/misc/lohuwika_esp32_gpspi.c` above the machine's SPI2 region
     (ESP32 HSPI, ESP32-S3 FSPI). A user transaction (`SPI_CMD.USR`) plays
