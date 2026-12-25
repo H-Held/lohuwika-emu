@@ -18,7 +18,7 @@
 mod host {
     use std::collections::BTreeMap;
 
-    use crate::validation_runtime::run::{CHIPS, Chip, End, MS, Run, vals};
+    use crate::validation_runtime::run::{Chip, End, MS, Run, vals};
     use lohuwika_emu_bridge::matrix::{self, Matrix, ModuleEntry};
     use lohuwika_emu_bridge::module::PsramMode;
 
@@ -40,10 +40,6 @@ mod host {
     /// emu#079) overrides it.
     pub const SEED: u32 = 80;
     pub const RAND_OPS: u32 = 200;
-
-    pub fn chips() -> [Chip; 2] {
-        CHIPS
-    }
 
     pub fn matrix(chip: Chip) -> Matrix {
         matrix::builtin(chip.target).unwrap().unwrap()
@@ -113,6 +109,12 @@ mod host {
                 .get(key)
                 .copied()
                 .ok_or_else(|| format!("{}: no 'VAL {key}'", self.module))
+        }
+
+        /// Addresses of the `MEM` lines of `region`, in their order.
+        fn addrs(&self, region: &str) -> Vec<i64> {
+            let lines = self.mem.iter().filter(|m| m.0 == region);
+            lines.map(|m| i64::from(m.1)).collect()
         }
     }
 
@@ -225,7 +227,7 @@ mod host {
                 ));
             }
         }
-        let count = |region: &str| limits.mem.iter().filter(|m| m.0 == region).count();
+        let count = |region: &str| limits.addrs(region).len();
         // Internal: all of the heap taken in pieces, first and last byte of
         // each written. The heap gives at least 80 % of free in blocks
         // (headers, small rests below 16 bytes stay).
@@ -275,33 +277,24 @@ mod host {
         let offset = limits.val("flash_partition_offset")?;
         let size = limits.val("flash_partition_size")?;
         let header = limits.val("flash_size")?;
-        let flash: Vec<i64> = limits
-            .mem
-            .iter()
-            .filter(|m| m.0 == "flash")
-            .map(|m| i64::from(m.1))
-            .collect();
+        let flash = limits.addrs("flash");
         if flash != [offset, offset + size - 1] || offset + size != header {
             return Err(format!(
                 "{name}: flash: bytes at {flash:x?}, partition 0x{offset:x} + 0x{size:x}, image flash 0x{header:x}"
             ));
         }
         for key in ["flash_first_err", "flash_last_err", "flash_end_err"] {
-            if limits.val(key)? != 0 {
-                return Err(format!("{name}: {key} {}", limits.val(key)?));
+            let err = limits.val(key)?;
+            if err != 0 {
+                return Err(format!("{name}: {key} {err}"));
             }
         }
         let physical = i64::from(module.flash_mib) * MIB;
-        let end: Vec<i64> = limits
-            .mem
-            .iter()
-            .filter(|m| m.0 == "flash_end")
-            .map(|m| i64::from(m.1))
-            .collect();
-        if limits.val("flash_physical")? != physical || end != [physical - 1] {
+        let chip = limits.val("flash_physical")?;
+        let end = limits.addrs("flash_end");
+        if chip != physical || end != [physical - 1] {
             return Err(format!(
-                "{name}: flash_end: chip {} bytes, byte at {end:x?}, matrix {} MiB",
-                limits.val("flash_physical")?,
+                "{name}: flash_end: chip {chip} bytes, byte at {end:x?}, matrix {} MiB",
                 module.flash_mib
             ));
         }
@@ -508,8 +501,9 @@ mod host {
         );
     }
 
-    pub fn module_names(matrix: &Matrix) -> Vec<&ModuleEntry> {
-        matrix.modules.iter().collect()
+    /// Modules without PSRAM in the matrix.
+    pub fn without_psram(matrix: &Matrix) -> usize {
+        matrix.modules.iter().filter(|m| m.psram_mib == 0).count()
     }
 }
 
@@ -536,7 +530,7 @@ mod model {
 #[cfg(target_os = "linux")]
 mod speed_medium {
     use super::host::*;
-    use crate::validation_runtime::run::{ESP32, ESP32S3, MS, Run, vals};
+    use crate::validation_runtime::run::{CHIPS, ESP32, ESP32S3, MS, Run, vals};
 
     // ------------------------------------------------- R3 NVS and reset
 
@@ -545,7 +539,7 @@ mod speed_medium {
         // Real chip: NVS lives in flash; an EN reset (or power cycle) keeps
         // it. A 6000 byte blob is longer than one 4 KiB page, so NVS writes
         // it in chunks over two pages: the write crosses a sector.
-        for chip in chips() {
+        for chip in CHIPS {
             let matrix = matrix(chip);
             assert!(BIG_BYTES > matrix.storage.sector_bytes as usize);
             let big = i64::from(fnv(FNV_START, &blob(1, BIG_BYTES)) as i32);
@@ -578,7 +572,7 @@ mod speed_medium {
         // Negative. The partition erased between the runs: after the reset
         // both keys are gone, nvs_get reports ESP_ERR_NVS_NOT_FOUND
         // (0x1102), exactly that.
-        for chip in chips() {
+        for chip in CHIPS {
             let mut run = Run::boot(chip, firmware(chip, None), &[]);
             command(&mut run, "nvs_erase", 500 * MS);
             let put = vals(&command(&mut run, "nvs_put", 2_000 * MS));
@@ -602,7 +596,7 @@ mod speed_medium {
     fn nvs_random_sequence_repeats_with_its_seed() {
         // Same seed twice: same sequence, every result as the host model.
         let seed = seed();
-        for chip in chips() {
+        for chip in CHIPS {
             let a = rand_run(chip, seed);
             let b = rand_run(chip, seed);
             assert_eq!(a, b, "{}: seed {seed}", chip.target);
@@ -614,7 +608,7 @@ mod speed_medium {
         // Negative: another seed gives another sequence; it passes too.
         let seed = seed();
         let other = if seed == i32::MAX as u32 { 1 } else { seed + 1 };
-        for chip in chips() {
+        for chip in CHIPS {
             let a = rand_model(seed, RAND_OPS).0;
             let b = rand_run(chip, other);
             assert_ne!(a, b, "{}: seeds {seed}, {other}", chip.target);
@@ -742,7 +736,7 @@ mod speed_medium {
 #[cfg(target_os = "linux")]
 mod speed_slow {
     use super::host::*;
-    use crate::validation_runtime::run::{MS, Run, vals};
+    use crate::validation_runtime::run::{CHIPS, MS, Run, vals};
 
     // -------------------------------------------------------- R4 NVS full
 
@@ -752,7 +746,7 @@ mod speed_slow {
         // write that does not fit returns ESP_ERR_NVS_NOT_ENOUGH_SPACE
         // (0x1105). The keys written before read back equal, the failed key
         // does not exist (not half written), also after a reset.
-        for chip in chips() {
+        for chip in CHIPS {
             let matrix = matrix(chip);
             let storage = &matrix.storage;
             let mut run = Run::boot(chip, firmware(chip, None), &[]);
@@ -809,10 +803,10 @@ mod speed_slow {
     fn boundaries() {
         // R1: first and last byte of the internal heap, the PSRAM, the
         // data partition "memtest" and the module flash hold the pattern.
-        for chip in chips() {
+        for chip in CHIPS {
             let matrix = matrix(chip);
             let mut results = Vec::new();
-            for module in module_names(&matrix) {
+            for module in &matrix.modules {
                 let limits = limits(chip, module);
                 match check_boundaries(&matrix, module, &limits) {
                     Ok(psram) => results.push((module.name.clone(), psram)),
@@ -820,8 +814,7 @@ mod speed_slow {
                 }
             }
             let (pass, absent) = summary(chip.target, &results);
-            let without = matrix.modules.iter().filter(|m| m.psram_mib == 0).count();
-            assert_eq!(absent, without, "{}", chip.target);
+            assert_eq!(absent, without_psram(&matrix), "{}", chip.target);
             assert_eq!(pass + absent, matrix.modules.len());
         }
     }
@@ -829,10 +822,10 @@ mod speed_slow {
     #[test]
     fn heap_limit() {
         // R2: totals inside the bounds of the matrix on every module.
-        for chip in chips() {
+        for chip in CHIPS {
             let matrix = matrix(chip);
             let mut results = Vec::new();
-            for module in module_names(&matrix) {
+            for module in &matrix.modules {
                 let limits = limits(chip, module);
                 println!("{}: {:?}", module.name, limits.vals);
                 match check_heap(&matrix, module, &limits) {
@@ -841,8 +834,7 @@ mod speed_slow {
                 }
             }
             let (_, absent) = summary(chip.target, &results);
-            let without = matrix.modules.iter().filter(|m| m.psram_mib == 0).count();
-            assert_eq!(absent, without, "{}", chip.target);
+            assert_eq!(absent, without_psram(&matrix), "{}", chip.target);
         }
     }
 }
