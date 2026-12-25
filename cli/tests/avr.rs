@@ -226,6 +226,93 @@ fn list_targets_status_follows_the_build() {
     );
 }
 
+/// Copy of the program in `<dir>/pkg`, as in an unpacked package (emu#018).
+fn package_copy(dir: &Path) -> PathBuf {
+    let exe = Path::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
+    let pkg = dir.join("pkg");
+    std::fs::create_dir_all(&pkg).unwrap();
+    let copy = pkg.join(exe.file_name().unwrap());
+    std::fs::copy(exe, &copy).unwrap();
+    copy
+}
+
+#[test]
+fn package_layout_is_found_from_any_directory() {
+    // emu#018 R7: `<exe dir>/emulators/...` is found whatever the working
+    // directory is; without it the target is `not built` as before.
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-pkg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let exe = package_copy(&dir);
+    let work = dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let status = || {
+        let output = Command::new(&exe)
+            .current_dir(&work)
+            .arg("list-targets")
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .find(|line| line.starts_with("atmega328p"))
+            .unwrap()
+            .to_string()
+    };
+    let before = status();
+    let bridge = dir.join("pkg/emulators/simavr/lohuwika-emu-simavr");
+    std::fs::create_dir_all(bridge.parent().unwrap()).unwrap();
+    std::fs::write(&bridge, b"").unwrap();
+    let after = status();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(before.ends_with(" not built"), "{before}");
+    assert!(after.ends_with(" available"), "{after}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn list_targets_names_missing_rtl_programs() {
+    // emu#018 R9: with Verilator in the package but no perl, make or g++ in
+    // PATH, rtl_verilator is not available and the line names them; other
+    // targets keep their status.
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-rtltools-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let exe = package_copy(&dir);
+    let verilator = dir.join("pkg/emulators/verilator/install/bin/verilator");
+    std::fs::create_dir_all(verilator.parent().unwrap()).unwrap();
+    std::fs::write(&verilator, b"").unwrap();
+    let tools = dir.join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let line = |id: &str| {
+        let output = Command::new(&exe)
+            .current_dir(&dir)
+            .env("PATH", &tools)
+            .arg("list-targets")
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .find(|line| line.starts_with(id))
+            .unwrap()
+            .to_string()
+    };
+    assert!(
+        line("rtl_verilator").ends_with(" needs perl, make, g++"),
+        "{}",
+        line("rtl_verilator")
+    );
+    assert!(line("scripted").ends_with(" available"));
+    for tool in ["perl", "make", "g++"] {
+        std::fs::write(tools.join(tool), b"").unwrap();
+    }
+    assert!(
+        line("rtl_verilator").ends_with(" available"),
+        "{}",
+        line("rtl_verilator")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 // ---------------------------------------------------------------- simavr
 
 // TC-005-2: tests that need simavr compile only on Linux (decision
@@ -804,6 +891,53 @@ mod speed_medium {
             event_list(&firmware("blink.hex"), &[("PB1", "out")], 1_100 * MS)
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn package_runs_blink_from_another_directory() {
+        // emu#018 R7: the bridge next to the copied program, started from a
+        // folder without `downloads/`, gives the same edges as the repository.
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-pkgrun-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let exe = package_copy(&dir);
+        let bridge = dir.join("pkg/emulators/simavr/lohuwika-emu-simavr");
+        std::fs::create_dir_all(bridge.parent().unwrap()).unwrap();
+        std::fs::copy(root().join("downloads/simavr/lohuwika-emu-simavr"), &bridge).unwrap();
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let blink = root().join(firmware("blink.hex"));
+        let mut child = std::process::Command::new(&exe)
+            .current_dir(&work)
+            .args([
+                "serve",
+                "--target",
+                "atmega328p",
+                "--encoding",
+                "json",
+                "--firmware",
+            ])
+            .arg(&blink)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let Ok(spec) = common::read_listening(&mut child) else {
+            let (code, _, stderr) = finish(child);
+            panic!("package serve did not start (exit {code:?}): {stderr}");
+        };
+        let mut client = Client::connect(&spec, Encoding::Json);
+        client.hello_with(&["sample", "uart"]);
+        let pins = [("PB1", "out")];
+        client.pinmap_modes("atmega328p", &pins);
+        let events = run_to(&mut client, 1_100 * MS, &|_| 0.0);
+        close(client, child);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!edges(&events).is_empty());
+        assert_eq!(
+            edges(&events),
+            edges(&event_list(&firmware("blink.hex"), &pins, 1_100 * MS))
+        );
     }
 
     #[test]

@@ -19,10 +19,12 @@ mod line_child;
 pub mod matrix;
 pub mod mem;
 pub mod module;
+pub mod paths;
 pub mod protocol;
 mod qemu;
 pub mod radio;
 mod renode;
+pub mod rom;
 #[cfg(target_os = "linux")]
 mod rtl;
 mod script;

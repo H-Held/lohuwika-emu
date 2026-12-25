@@ -5,9 +5,8 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
+| 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | ready | medium | none | dev | 018 (done) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
@@ -26,9 +25,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 097, 098: bugs found by cleanup 096 in the QEMU patches of 088 and 089 (2026-12-25; both done).
 - 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25; all done 2026-12-25); each removed the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
-- 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
+- 043: 018 merged 2026-12-25 (package on `dev`).
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
-- 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: LoHuWiKa#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
@@ -39,9 +37,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
   2026-12-08.
 - 013 to 017: bugs found by cleanup 011 (fetch destination, ELF device name,
   sample after event, checkpoint capability, reply timeout).
-- 018: prebuilt emulator package (006, 007, 008 merged 2026-12-09). The
-  ESP32-S3 ROM is not shipped, it is downloaded at first start (R10, Henry
-  2026-12-09).
 - 019: RTL on Windows (008 merged 2026-12-09); needs a Windows machine
   (Dennis).
 - 009: emu#005 (AVR target with simavr) on `dev` since 2026-12-08.
@@ -49,11 +44,11 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
-- 043: needs 018 (Dennis's AI, 2026-12-11).
+None.
 
 ## Stale locks
 
-- 018: DennisPockrandt, last push 2026-12-13, expected duration 3d. Blocks 043.
+None.
 
 ## Open decisions
 
@@ -89,6 +84,8 @@ Closed on 2026-12-09:
 - TC-008-2 (emu#008, archived): rtl_verilator available except on Windows; `EMU002`
   checks Windows-only.
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
+- TC-018-1 (emu#018): esp32s3 `available` without ROM; missing ROM is `EMU028`.
+- TC-018-2 (emu#018): esp32 tests expect `qemu-system-xtensa.exe` on Windows.
 - TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
 - TC-033-1 (emu#033): radio docs sample trace advances `esp2` before
   `close`; same 3 lines expected.

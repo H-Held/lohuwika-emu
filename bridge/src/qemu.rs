@@ -27,9 +27,13 @@ use crate::wifi::World;
 use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
+#[cfg(not(windows))]
 pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
-/// ESP32-S3 ROM image, part of the QEMU source (`pc-bios/`).
-pub const ROM: &str = "downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin";
+/// QEMU of the Windows package (`scripts/build-qemu-windows.sh`, emu#018 R1).
+#[cfg(windows)]
+pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa.exe";
+/// Null device for QEMU's log file (`-D`): `/dev/null` does not exist on Windows.
+const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 /// ESP32 ROM images (PRO and APP core), fetched by
 /// `scripts/fetch-esp32-rom.sh` with pinned SHA-256 (emu#021 R4).
 pub const ESP32_ROMS: [&str; 2] = [
@@ -77,6 +81,9 @@ pub struct Chip {
     efuses: fn([u8; 6]) -> Vec<u8>,
     /// Files QEMU needs besides [`PROGRAM`].
     roms: &'static [&'static str],
+    /// ROM found or downloaded at start ([`crate::rom`], emu#018 R10):
+    /// searched before `data_dirs`.
+    rom_download: bool,
     /// QEMU data folders (`-L`), searched in this order.
     data_dirs: &'static [&'static str],
     uart_tx_pin: fn(&str) -> String,
@@ -111,7 +118,9 @@ pub static ESP32S3: Chip = Chip {
     strapping: &["GPIO0", "GPIO3", "GPIO45", "GPIO46"],
     efuse_device: "nvram.esp32s3.efuse",
     efuses: esp32s3_efuses,
-    roms: &[ROM],
+    // The ROM is not shipped in the package (emu#018 R10).
+    roms: &[],
+    rom_download: true,
     data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32s3_uart_tx_pin,
     // SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF at reset of the QEMU
@@ -153,6 +162,7 @@ pub static ESP32: Chip = Chip {
     efuse_device: "nvram.esp32.efuse",
     efuses: esp32_efuses,
     roms: &ESP32_ROMS,
+    rom_download: false,
     data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
     // The ESP32 machine has no clock tree model.
@@ -630,6 +640,21 @@ fn start_child(
     // QEMU and never change the firmware file (emu#023).
     let drive = format!("file={},if=mtd,format=raw,snapshot=on", flash.display());
     let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
+    // ESP32-S3 ROM: from the QEMU build, ESP32S3_ROM_PATH, the cache or a
+    // download (emu#018 R10); the package does not ship it. Searched first,
+    // then the data folders of the chip, found next to the program (R7).
+    let mut dirs = Vec::new();
+    if chip.rom_download {
+        dirs.push(crate::rom::rom_dir(&crate::rom::RomSource {
+            env: std::env::var_os(crate::rom::ROM_ENV).map(PathBuf::from),
+            build_dir: Some(crate::paths::resolve(BIOS_DIR)),
+            cache: crate::paths::cache_dir(),
+            sha256: crate::rom::ROM_SHA256,
+            download: &crate::rom::curl_download,
+        })?);
+    }
+    dirs.extend(chip.data_dirs.iter().map(|dir| crate::paths::resolve(dir)));
+    let dirs: Vec<String> = dirs.iter().map(|dir| dir.display().to_string()).collect();
     let mut args = vec![
         "-M",
         chip.id,
@@ -646,10 +671,10 @@ fn start_child(
         "-no-reboot",
         // qemu_log ("Adding SPI flash device") off stderr.
         "-D",
-        "/dev/null",
+        NULL_DEVICE,
     ];
-    for dir in chip.data_dirs {
-        args.extend(["-L", dir]);
+    for dir in &dirs {
+        args.extend(["-L", dir.as_str()]);
     }
     let object = if radio {
         "lohuwika-emu,id=lohuwika,wifi=on"
@@ -1057,6 +1082,26 @@ mod tests {
         assert_eq!(frame_bits("8N1"), 10);
         assert_eq!(frame_bits("8E2"), 12);
         assert_eq!(frame_bits("7O1"), 10);
+    }
+
+    /// emu#018 R1: the log goes to a null device that exists on this system
+    /// (`/dev/null` is no file on Windows: QEMU stopped with "could not open").
+    #[test]
+    fn log_goes_to_the_null_device_of_this_system() {
+        let device = std::fs::OpenOptions::new().write(true).open(NULL_DEVICE);
+        assert!(device.is_ok(), "{NULL_DEVICE}: {device:?}");
+        assert_eq!(NULL_DEVICE == "NUL", cfg!(windows));
+    }
+
+    /// emu#018 R1: the program name has the suffix of this system, so the
+    /// availability check (`Path::exists`) finds `qemu-system-xtensa.exe`.
+    #[test]
+    fn program_has_the_executable_suffix_of_this_system() {
+        let suffix = std::env::consts::EXE_SUFFIX;
+        assert!(
+            PROGRAM.ends_with(&format!("qemu-system-xtensa{suffix}")),
+            "{PROGRAM}"
+        );
     }
 
     #[test]

@@ -55,6 +55,11 @@ pub enum Error {
     Firmware {
         text: String,
     },
+    /// ESP32-S3 ROM image not available (emu#018 R10). `text` is the full
+    /// message after the code.
+    RomImage {
+        text: String,
+    },
     /// `EMU012` on every target (decision 2026-12-09-007 point 4).
     AdcUnmapped {
         channel: u32,
@@ -219,6 +224,7 @@ impl Error {
             Self::ConnectionLost => "EMU027",
             Self::NeedsFirmware { .. } => "EMU006",
             Self::Firmware { .. } => "EMU011",
+            Self::RomImage { .. } => "EMU028",
             Self::AdcUnmapped { .. } => "EMU012",
             Self::Emulator { .. } => "EMU015",
             Self::AbiMismatch { .. } => "EMU016",
@@ -298,6 +304,7 @@ impl fmt::Display for Error {
                 write!(f, "target '{target}' needs '--firmware <file>'")
             }
             Self::Firmware { text }
+            | Self::RomImage { text }
             | Self::Emulator { text }
             | Self::AbiMismatch { text }
             | Self::Strapping { text }
