@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# memory (emu#080), added to ../sdkconfig.defaults: 240 MHz, PSRAM (boots
+# on without it), own partition table (partitions.csv), panic prints and
+# halts.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# CONFIG_SPIRAM_MEMTEST is not set
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT=y

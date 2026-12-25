@@ -12,6 +12,7 @@ Parts:
 | A: pin functions, module vs bare chip, module sizes | `bridge/src/qemu_reference.rs` (fast), `cli/tests/esp32/validation_pins.rs` (medium, QEMU) | this file |
 | B: firmware at run time: heap, memory fill, NVS wear, ISR + serial, compute limits, start-up, Wi-Fi | `examples/esp32*/validate`, `cli/tests/esp32/validation_runtime.rs` | [esp32-validation-runtime.md](esp32-validation-runtime.md) |
 | A2: every function of the chip matrix on every pin, measured from outside (emu#079) | `examples/<chip>/matrix`, `cli/tests/esp32/matrix.rs` | [esp32-matrix-run.md](esp32-matrix-run.md) |
+| Memory limits and NVS retention per module of the chip matrix (emu#080) | `examples/esp32*/memory`, `cli/tests/esp32/memory_matrix.rs` | [esp32-memory-matrix.md](esp32-memory-matrix.md) |
 | C: power-on and electrical faults (hot plug, back-powering, ADC overvoltage, brown-out, Wi-Fi current peak) | LoHuWiKa repo, ticket LoHuWiKa#135 | LoHuWiKa `docs/esp32-power-faults.md` |
 
 Electrical faults are part C on purpose: the emulator runs firmware, it has
@@ -103,7 +104,7 @@ modes on the flash and PSRAM pins.
 | emu#053 (closed) | was: ESP32-S3 CCOUNT 40 MHz instead of 240 MHz | B |
 | emu#054 (closed) | was: panic text lost at reboot | B |
 | emu#055 | `mem` takes ESP32 ELF with S3 module | B |
-| emu#056 | 4 ns per instruction, not cycle accurate | B |
+| emu#056 (closed) | 4 ns per instruction, not cycle accurate. Not fixed (decision A); error bounds in `docs/esp32-validation-runtime.md` | B |
 | emu#025 | Wi-Fi: `esp_wifi_start` fails on `dev` (in progress) | B |
 | emu#086 | internal pull-up of the pads (every ESP32-S3 pad, ESP32 RTC IO pads) | A2 |
 | emu#087 | open-drain output high does not release the line | A2 |

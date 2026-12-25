@@ -167,6 +167,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   source; loader `lohuwika_emu_bridge::matrix` with schema check, `EMU090`
   `matrix <file>: <field>: <reason>`; format in `docs/chip-matrix.md`, rule for
   new chips in `docs/TESTING.md`. (Y)
+- Memory limits and NVS retention per chip matrix (emu#080): firmware
+  `examples/<chip>/memory` (`sh scripts/build-examples-esp32.sh` builds
+  `memory.bin`, `esp32s3/memory/octal.bin`) and tests
+  `cli/tests/esp32/memory_matrix.rs` on every module of the matrix: RAM,
+  PSRAM and flash boundaries, heap totals against the matrix, NVS after an EN
+  reset, NVS full, random NVS sequence with seed; doc
+  `docs/esp32-memory-matrix.md`. No emulator change. (Z)
 - Target `esp32s3`: the cycle counter (CCOUNT) runs at the CPU clock the
   firmware selects (240 MHz) instead of 40 MHz. Waits counted in cycles have
   their real length; the firmware starts after about 32 ms instead of 41 ms.
@@ -207,6 +214,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   code unchanged. (Y)
 - `serve --module` (esp32, esp32s3): pins the module uses for flash and PSRAM
   offer no mode; mapping one is `P0010` with the module name (emu#049). (Y)
+- ESP32 and ESP32-S3 instruction timing (emu#056): error bounds documented
+  in `docs/esp32-validation-runtime.md`, section "Instruction timing: error
+  bounds". The timing stays at 4 ns per instruction (`-icount shift=2`); gap
+  G8 stays open. (Z)
 
 ### Fixed
 
