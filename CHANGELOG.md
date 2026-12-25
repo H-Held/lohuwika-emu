@@ -221,6 +221,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Target `esp32s3` (emu#094): after a light sleep the firmware runs at the
+  clock it had before (160 MHz by default), not at 80 MHz. QEMU patch `0026`:
+  `SYSTEM_SYSCLK_CONF` and `SYSTEM_CPU_PER_CONF` read the fields the firmware
+  wrote. The boot is about 56 us longer: ESP-IDF now calibrates the BBPLL
+  when it leaves the crystal. Needs a new QEMU build
+  (`sh scripts/build-qemu.sh`). (Z)
 - ESP32, ESP32-S3 (emu#086): an input pad that the engine has not driven
   reads 1 with the internal pull-up on, on every pad with a pull resistor.
   QEMU patch `0024`: ESP32-S3 IO_MUX in the GPIO model, ESP32 RTC IO pull
