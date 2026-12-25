@@ -1,10 +1,10 @@
 # 086 - ESP32, ESP32-S3: internal pull-up of the pads
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (QEMU GPIO and RTC IO patches, both chips)
 - Task: none
 - Requested by: matrix run emu#079 (gap, rule of emu#045 R5)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/086-esp32-pad-pulls
 - Merge into: dev
