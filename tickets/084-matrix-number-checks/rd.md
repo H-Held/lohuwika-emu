@@ -1,10 +1,10 @@
 # 084 - Chip matrix loader: wrong checks for large numbers
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (three checks in one loader, unit tests only)
 - Task: none
 - Requested by: cleanup 083 (F3, F4, F5)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/084-matrix-number-checks
 - Merge into: dev
