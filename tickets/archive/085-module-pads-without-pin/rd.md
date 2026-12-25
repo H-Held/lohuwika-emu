@@ -1,10 +1,10 @@
 # 085 - `serve --module` offers pads that have no module pin
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (target pin list, module data, CLI tests with QEMU)
 - Task: none
 - Requested by: cleanup 083 (F11), open point of 078
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/085-module-pads-without-pin
 - Merge into: dev
