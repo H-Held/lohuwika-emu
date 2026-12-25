@@ -188,6 +188,65 @@ fn every_cell_is_counted() {
     }
 }
 
+/// emu#088: SDA at each rising SCL edge between the start and the stop
+/// condition (the rise of the stop itself left out), and the times of the rising SCL edges. Levels start at
+/// 0 (fresh session).
+pub fn i2c_wire(scl: &[(u64, u8)], sda: &[(u64, u8)]) -> Result<(Vec<u8>, Vec<u64>), String> {
+    let mut events: Vec<(u64, bool, u8)> = scl.iter().map(|&(t, l)| (t, true, l)).collect();
+    events.extend(sda.iter().map(|&(t, l)| (t, false, l)));
+    events.sort_by_key(|e| e.0);
+    let (mut c, mut d) = (0u8, 0u8);
+    let (mut started, mut stopped) = (false, false);
+    let (mut bits, mut rises) = (Vec::new(), Vec::new());
+    for (t, is_scl, level) in events {
+        if is_scl {
+            if started && c == 0 && level == 1 {
+                bits.push(d);
+                rises.push(t);
+            }
+            c = level;
+        } else {
+            if c == 1 && d == 1 && level == 0 && !started {
+                started = true;
+            } else if c == 1 && d == 0 && level == 1 && started {
+                // The SCL rise of the stop condition carries no bit.
+                bits.pop();
+                rises.pop();
+                stopped = true;
+                break;
+            }
+            d = level;
+        }
+    }
+    if !started {
+        return Err("no start condition (SDA falls while SCL is high)".to_string());
+    }
+    if !stopped {
+        return Err(format!("no stop condition after the bits {bits:?}"));
+    }
+    Ok((bits, rises))
+}
+
+#[test]
+fn an_i2c_wire_without_start_or_stop_is_refused() {
+    // emu#088, the decoder of the I2C tests (negative): SCL clocks without a
+    // start, and a start without a stop, are found.
+    let scl = [(0, 1), (10, 0), (20, 1), (30, 0)];
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1)]),
+        Err("no start condition (SDA falls while SCL is high)".to_string())
+    );
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1), (5, 0)]),
+        Err("no stop condition after the bits [0]".to_string())
+    );
+    let scl = [(0, 1), (10, 0), (20, 1), (30, 0), (40, 1)];
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1), (5, 0), (15, 1), (35, 0), (45, 1)]),
+        Ok((vec![1], vec![20]))
+    );
+}
+
 #[test]
 fn an_extra_cell_is_not_skipped() {
     // C6 (R3, negative): one more function in a copy of the matrix gives one
@@ -1221,6 +1280,53 @@ mod speed_medium {
             let bench = open(&ESP32, Kind::Out, true);
             assert!(bench.ready.starts_with("no ready line"), "{}", bench.ready);
             bench.close();
+        }
+    }
+
+    /// emu#088 R1: the wire of an address probe of 0x3c (no device) with SCL
+    /// on GPIO4 and SDA on the partner pin, both chips.
+    mod i2c {
+        use super::super::run::{Bench, Kind};
+        use super::super::{Chip, ESP32, ESP32S3, builtin, i2c_wire};
+
+        fn probe(chip: &Chip) {
+            let mut bench = Bench::open(chip, &builtin(chip.id), Kind::Out, false);
+            bench.start_cell();
+            // Negative (no device answers): NACK, ESP_ERR_NOT_FOUND (261),
+            // no hang (cell limit).
+            let reply = match bench.expect("4 i2c", "ok 261") {
+                Ok(reply) => reply,
+                Err(e) => panic!("{}: {e}", chip.id),
+            };
+            let sda = chip.partners.0;
+            let (bits, rises) = match i2c_wire(&reply.edges(4), &reply.edges(sda)) {
+                Ok(wire) => wire,
+                Err(e) => panic!("{}: SCL GPIO4, SDA GPIO{sda}: {e}", chip.id),
+            };
+            // Address 0x3c and write bit (0x78), then the released ACK bit
+            // (NACK): 9 clocks.
+            assert_eq!(bits, [0, 1, 1, 1, 1, 0, 0, 0, 1], "{}", chip.id);
+            // 100 kHz within 1 %: 8 periods between the first and the ninth
+            // rising edge.
+            let period = (rises[8] - rises[0]) / 8;
+            assert!(
+                (9_900_000..=10_100_000).contains(&period),
+                "{}: SCL period {period} ps, expected 10 us",
+                chip.id
+            );
+            // Negative: a pin without the I2C signals shows no edge.
+            assert_eq!(reply.edges(5), [], "{}", chip.id);
+            bench.close();
+        }
+
+        #[test]
+        fn esp32_address_probe_on_the_pins() {
+            probe(&ESP32);
+        }
+
+        #[test]
+        fn esp32s3_address_probe_on_the_pins() {
+            probe(&ESP32S3);
         }
     }
 }
