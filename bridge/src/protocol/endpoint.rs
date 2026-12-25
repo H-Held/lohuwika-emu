@@ -350,7 +350,7 @@ impl Endpoint {
             return Err(ProtocolError::unexpected(name, self.state.as_str()).into());
         }
         if let Some(capability) = message.capability()
-            && !self.agreed.iter().any(|cap| cap == capability)
+            && !self.is_agreed(capability)
         {
             return Err(ProtocolError::capability(name, capability).into());
         }
@@ -457,10 +457,10 @@ impl Endpoint {
             .filter(|cap| engine.capabilities.contains(cap))
             .cloned()
             .collect();
-        if self.agreed.iter().any(|cap| cap == "power") {
+        if self.is_agreed("power") {
             self.adapter.enable_power()?;
         }
-        if self.agreed.iter().any(|cap| cap == "pwm") {
+        if self.is_agreed("pwm") {
             self.adapter.enable_pwm()?;
         }
         self.timeout_ms = engine.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
@@ -475,6 +475,11 @@ impl Endpoint {
             targets: Some(vec![self.target.clone()]),
         };
         Ok((vec![Message::Hello(reply)], Outcome::Continue))
+    }
+
+    /// The engine and this endpoint agreed `capability`.
+    fn is_agreed(&self, capability: &str) -> bool {
+        self.agreed.iter().any(|cap| cap == capability)
     }
 
     fn mode_of(&self, pin: &str) -> Option<Mode> {
@@ -672,7 +677,7 @@ impl Endpoint {
     /// agree `power` (dropped, no early stop) or when it lies after the
     /// granted horizon (held for a later horizon, `t` unchanged).
     fn power_output(&mut self, event: PowerEvent) -> Option<(SimTime, Message)> {
-        if !self.agreed.iter().any(|cap| cap == "power") {
+        if !self.is_agreed("power") {
             return None;
         }
         if self.until.is_some_and(|until| event.time.as_ps() > until) {
@@ -718,16 +723,20 @@ impl Endpoint {
         if matches!(stop, Stop::Event(_) | Stop::Pwm(_)) {
             self.pwm_edges.retain(|pwm| pwm.pin != pin);
         }
-        if self.mode_of(pin).is_none() && !self.ignored.iter().any(|name| name == pin) {
+        let mode = self.mode_of(pin);
+        if mode.is_none() && !self.ignored.iter().any(|name| name == pin) {
             eprintln!("warning EMU014: pin {pin} is not mapped, change ignored");
             self.ignored.push(pin.to_string());
         }
+        if mode != Some(Mode::Out) {
+            return None;
+        }
         match stop {
-            Stop::Event(event) if self.mode_of(&event.pin) == Some(Mode::Out) => {
+            Stop::Event(event) => {
                 Some((event.time, edge(event.time.as_ps(), event.pin, event.level)))
             }
-            Stop::Pwm(pwm) if self.mode_of(&pwm.pin) == Some(Mode::Out) => {
-                if self.agreed.iter().any(|cap| cap == "pwm") {
+            Stop::Pwm(pwm) => {
+                if self.is_agreed("pwm") {
                     let message = Message::Pwm(Pwm {
                         t: pwm.time.as_ps(),
                         channel: pwm.channel,
@@ -752,7 +761,7 @@ impl Endpoint {
                     Some((pwm.time, message))
                 }
             }
-            Stop::Uart(uart) if self.mode_of(&uart.pin) == Some(Mode::Out) => Some((
+            Stop::Uart(uart) => Some((
                 uart.time,
                 Message::Uart(Uart {
                     t: uart.time.as_ps(),

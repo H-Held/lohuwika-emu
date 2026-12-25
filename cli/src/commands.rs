@@ -219,12 +219,10 @@ impl<'a> TargetArgs<'a> {
     /// Start options without the serial port.
     fn start_options(&self) -> Result<StartOptions, CliError> {
         let target = self.target()?;
-        let clock_hz = match self.clock_hz {
-            None => None,
-            Some(text) => Some(text.parse::<u64>().map_err(|_| {
-                CliError::Arguments(format!("invalid value '{text}' for '--clock-hz'"))
-            })?),
-        };
+        let clock_hz = self
+            .clock_hz
+            .map(|text| number::<u64>("--clock-hz", text))
+            .transpose()?;
         let module = self.module.map(find_module).transpose()?;
         let flash_endurance = flash_endurance(target, self.endurance, self.endurance_action)?;
         if (self.radio.is_some() || self.radio_node.is_some())
@@ -241,9 +239,7 @@ impl<'a> TargetArgs<'a> {
                     "'--pwm-notice-edges' is for target atmega328p, not '{target}'"
                 )));
             }
-            Some(text) => Some(text.parse::<u64>().map_err(|_| {
-                CliError::Arguments(format!("invalid value '{text}' for '--pwm-notice-edges'"))
-            })?),
+            Some(text) => Some(number::<u64>("--pwm-notice-edges", text)?),
         };
         Ok(StartOptions {
             module,
@@ -258,6 +254,12 @@ impl<'a> TargetArgs<'a> {
             pwm_notice_edges,
         })
     }
+}
+
+/// `text` of `option` as a number.
+fn number<T: std::str::FromStr>(option: &str, text: &str) -> Result<T, CliError> {
+    text.parse()
+        .map_err(|_| CliError::Arguments(format!("invalid value '{text}' for '{option}'")))
 }
 
 /// Puts the value after `option` into `slot`; an option given twice is an
@@ -366,11 +368,7 @@ fn trace_options(
     }
     let max_msg_bytes = match max {
         None => 0,
-        Some(text) => text.parse().map_err(|_| {
-            CliError::Arguments(format!(
-                "invalid value '{text}' for '--trace-max-msg-bytes'"
-            ))
-        })?,
+        Some(text) => number("--trace-max-msg-bytes", text)?,
     };
     Ok(TraceOptions {
         wall,
