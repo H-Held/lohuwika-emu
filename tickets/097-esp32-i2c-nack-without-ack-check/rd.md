@@ -1,10 +1,10 @@
 # 097 - ESP32, ESP32-S3: I2C write after an address NACK without ack check, and two more I2C model edge cases
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (QEMU I2C model, test firmware)
 - Task: none
 - Requested by: cleanup emu#096 (review of emu#088, 2026-12-25)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/097-esp32-i2c-nack-without-ack-check
 - Merge into: dev
