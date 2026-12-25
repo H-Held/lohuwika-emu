@@ -49,6 +49,11 @@ ADC2; UART0 lines `<unit> <attenuation> <code> <mV>`. See
 both chips, built as `adc_dma.bin`. `esp32-adc-wifi/` (emu#075): ADC1 and ADC2
 before, during and after Wi-Fi, ESP32 only, built as `adc_wifi.bin`.
 
+`esp32-spi-bytes/` (emu#098): byte and half-word writes and reads of the
+SPI2 registers `W0`, `W1` and `SPI_CMD`, both chips, built as
+`spi_bytes.bin`. UART0 lines `bytes <W0> <byte> <byte> <W1> <half word> <half word>` and
+`sent <W0>`.
+
 `esp32s3-wifi-http/` (emu#025): ESP-IDF project that joins the simulated
 access point of its `cosim.toml` (WPA2-PSK), gets an address by DHCP,
 fetches `http://192.168.4.1:18080/hello` (port 18080 of the host through

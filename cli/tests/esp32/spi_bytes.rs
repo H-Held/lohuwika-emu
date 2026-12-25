@@ -6,7 +6,8 @@
 //! Firmware `examples/esp32-spi-bytes` (image `spi_bytes`): the driver sends
 //! 0x0f, then the firmware writes a byte into `W0` and a half word into `W1`,
 //! prints both registers and their parts, and sends one byte with byte
-//! writes to `SPI_CMD`. Lines on UART0: `bytes <W0> <byte> <W1> <half>`,
+//! writes to `SPI_CMD`. Lines on UART0:
+//! `bytes <W0> <byte +1> <byte +3> <W1> <half +0> <half +2>`,
 //! `sent <W0>`.
 
 mod speed_medium {
@@ -40,6 +41,9 @@ mod speed_medium {
         mosi: "GPIO38",
     };
 
+    /// Edges (t, level) of one pin.
+    type Edges = Vec<(u64, u8)>;
+
     fn serve(chip: &Chip) -> (Child, Client) {
         let firmware = format!("downloads/examples/{}/spi_bytes.bin", chip.id);
         let mut child = spawn_in(
@@ -68,13 +72,16 @@ mod speed_medium {
     /// Runs until the last line of the firmware (`sent`, `timeout`, `err`)
     /// or 400 ms. Returns the UART0 lines and the edges (t, level) of SCLK
     /// and MOSI.
-    fn session(chip: &Chip) -> (Vec<String>, Vec<(u64, u8)>, Vec<(u64, u8)>) {
+    fn session(chip: &Chip) -> (Vec<String>, Edges, Edges) {
         let (child, mut client) = serve(chip);
         let (mut text, mut sclk, mut mosi) = (Vec::new(), Vec::new(), Vec::new());
+        // Only whole lines: UART bytes come in parts.
         let last = |text: &[u8]| {
-            String::from_utf8_lossy(text).lines().any(|l| {
-                l.starts_with("sent") || l.starts_with("timeout") || l.starts_with("err")
-            })
+            let text = String::from_utf8_lossy(text);
+            let whole = text.rsplit_once('\n').map_or("", |(whole, _)| whole);
+            whole
+                .lines()
+                .any(|l| l.starts_with("sent") || l.starts_with("timeout") || l.starts_with("err"))
         };
         while !last(&text) && client.accepted_time() < 400 * MS {
             let until = client.accepted_time() + 5 * MS;
@@ -93,7 +100,11 @@ mod speed_medium {
         let lines = String::from_utf8_lossy(&text)
             .lines()
             .map(|l| l.trim_end_matches('\r').to_string())
-            .filter(|l| ["bytes", "sent", "timeout", "err"].iter().any(|w| l.starts_with(w)))
+            .filter(|l| {
+                ["bytes", "sent", "timeout", "err"]
+                    .iter()
+                    .any(|w| l.starts_with(w))
+            })
             .collect();
         (lines, sclk, mosi)
     }
@@ -106,12 +117,13 @@ mod speed_medium {
     fn sub_word(chip: &Chip) {
         let (lines, sclk, mosi) = session(chip);
         // C1 (R1, positive): the byte at W0 + 1 and the half word at W1 + 2
-        // change only their bytes; reads of that size give them back.
+        // change only their bytes; reads of that size give their bytes.
         // Negative (C3): the QEMU before emu#098 stored the unshifted value
-        // as the whole word ("bytes 000000a5 a5 0000beef ...").
+        // as the whole word ("bytes 000000a5 a5 a5 0000beef beef beef") and
+        // read the low bytes at every offset.
         assert_eq!(
             lines,
-            ["bytes 1122a544 a5 beef3344 1122", "sent 1122a544"],
+            ["bytes 1122a544 a5 11 beef3344 3344 beef", "sent 1122a544"],
             "{}",
             chip.id
         );

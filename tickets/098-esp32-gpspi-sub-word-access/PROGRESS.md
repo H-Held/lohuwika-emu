@@ -1,6 +1,6 @@
 # 098 - Progress
 
-Updated: 2026-12-25 11:45 UTC
+Updated: 2026-12-25 11:05 UTC
 
 ## State
 
@@ -12,7 +12,7 @@ bytes with `deposit32`, reads use `extract32`. Test firmware
 
 ## Next step
 
-Build firmware and QEMU, run the new tests with the old and the new QEMU.
+Merge dev, full run under the machine lock, merge into dev.
 
 ## Decisions and assumptions
 
@@ -33,6 +33,9 @@ Build firmware and QEMU, run the new tests with the old and the new QEMU.
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release --locked -p lohuwika-emu --test esp32 spi`, QEMU with the fix | `ok. 6 passed; 0 failed` |
+| `... --test esp32 spi_bytes`, shared QEMU of `dev` (before the fix, C3) | 2 failed: `left: ["bytes 000000a5 a5 a5 0000beef beef beef", "sent 000000a5"]` |
+| fmt, clippy `-D warnings`, `cargo deny check`, hygiene | clean; `advisories ok, bans ok, licenses ok, sources ok`; hygiene 24 passed |
 
 ## Test changes
 

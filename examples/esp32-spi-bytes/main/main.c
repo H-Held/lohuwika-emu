@@ -8,7 +8,8 @@
 //   W0 = 0x11223344, byte 0xa5 written at W0 + 1;
 //   W1 = 0x11223344, half word 0xbeef written at W1 + 2.
 // UART0 lines:
-//   "bytes <W0> <byte at W0 + 1> <W1> <half word at W1 + 2>"   (hex)
+//   "bytes <W0> <byte at W0 + 1> <byte at W0 + 3> <W1> <half word at W1>
+//    <half word at W1 + 2>"   (hex)
 //   "sent <W0>"     after one byte (the LSB of W0) went out; the transfer is
 //                   started by byte writes to SPI_CMD (UPDATE, then USR on
 //                   the ESP32-S3; USR on the ESP32)
@@ -87,8 +88,9 @@ void app_main(void)
 	*byte(SPI_W0_REG(HOST) + 1) = 0xa5;
 	*word(SPI_W1_REG(HOST)) = 0x11223344;
 	*half(SPI_W1_REG(HOST) + 2) = 0xbeef;
-	printf("bytes %08lx %02x %08lx %04x\n", (unsigned long)*word(SPI_W0_REG(HOST)),
-	       *byte(SPI_W0_REG(HOST) + 1), (unsigned long)*word(SPI_W1_REG(HOST)),
+	printf("bytes %08lx %02x %02x %08lx %04x %04x\n", (unsigned long)*word(SPI_W0_REG(HOST)),
+	       *byte(SPI_W0_REG(HOST) + 1), *byte(SPI_W0_REG(HOST) + 3),
+	       (unsigned long)*word(SPI_W1_REG(HOST)), *half(SPI_W1_REG(HOST)),
 	       *half(SPI_W1_REG(HOST) + 2));
 	// USR is bit 18 (byte 2) on the ESP32, bit 24 (byte 3) on the ESP32-S3.
 #if CONFIG_IDF_TARGET_ESP32
