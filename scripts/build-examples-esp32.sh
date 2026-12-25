@@ -106,6 +106,8 @@ cp downloads/examples/esp32s3/build-demo/esp32s3-demo.elf downloads/examples/esp
 build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog esp32s3-wifi-http=wifi_http
 # gpio_in (emu#046): GPIO inputs and interrupts, both chips.
 build esp32s3 gpio_in
+# sleep (emu#063): light and deep sleep.
+build esp32s3 sleep
 build esp32 gpio_in
 # adc (emu#047): one-shot ADC, one source for both chips.
 build esp32s3 esp32-adc=adc

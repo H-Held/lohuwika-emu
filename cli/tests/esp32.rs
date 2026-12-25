@@ -928,3 +928,9 @@ mod validation_pins;
 // serial output, compute limits, start-up).
 #[path = "esp32/validation_runtime.rs"]
 mod validation_runtime;
+
+// emu#063: light and deep sleep of the ESP32-S3 (`speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/sleep.rs"]
+mod sleep;

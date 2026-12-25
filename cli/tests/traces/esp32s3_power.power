@@ -10,12 +10,15 @@
 # CCOUNT (emu#053, decisions/closed/2026-12-19-053-power-trace-golden.md).
 # Test-Change TC-052-4: the same five times and the run end are about 19 ms
 # later: the ROM and bootloader log takes its line time (emu#052, same decision).
+# Test-Change TC-063-1: messages 4 and 5 about 0.94 ms later: the 10 ms boot wait
+# in slow clock cycles now takes 10 ms (emu#063,
+# decisions/closed/2026-12-19-063-power-trace-golden.md).
 0 cpu active 80000000
 31106400000 cpu active 40000000
 31106844000 cpu active 80000000
 31859304000 cpu active 40000000
-40921472000 cpu active 80000000
-49048268000 cpu active 160000000
+41858252000 cpu active 80000000
+49984280000 cpu active 160000000
 * cpu idle
 * cpu active 160000000
 * cpu active 80000000

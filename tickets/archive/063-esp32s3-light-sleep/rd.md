@@ -1,10 +1,10 @@
 # 063 - ESP32-S3: light sleep and deep sleep run and are reported as `power`
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (RTC_CNTL sleep and wake-up in Espressif QEMU, timer and GPIO wake-up sources)
 - Task: none
 - Requested by: Henry (answer to LoHuWiKa#106, 2026-12-17)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/063-esp32s3-light-sleep
 - Merge into: dev

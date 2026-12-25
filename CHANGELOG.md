@@ -178,6 +178,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   instead of every edge; option `serve --pwm-notice-edges`, notice `EMU035`
   for long runs without `pwm`. Run `sh scripts/fetch-avr.sh` again: the new
   version needs the new bridge program (emu#009). (Y)
+- Target `esp32s3`: light sleep and deep sleep (`esp_light_sleep_start`,
+  `esp_deep_sleep_start`) with wake-up by timer, GPIO level or EXT1, reported
+  as `power` states `light_sleep` and `deep_sleep`; before, the firmware hung.
+  Example `examples/esp32s3/sleep`. Needs a new QEMU build
+  (`sh scripts/build-qemu.sh`) (emu#063). (Y)
 
 ### Changed
 
