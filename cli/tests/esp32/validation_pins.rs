@@ -260,6 +260,66 @@ mod speed_medium {
     }
 
     #[test]
+    fn pads_without_module_pin_offer_no_mode() {
+        // emu#085 C1: `not_led_out` of the chip matrix offers no mode; the
+        // input-only pads next to them keep `in` (and `adc`).
+        let pins = offered("esp32", Some("esp32-wroom-32e-n4"));
+        for pin in ["GPIO37", "GPIO38"] {
+            assert_eq!(pins[pin], Vec::<&str>::new(), "{pin}");
+        }
+        for pin in ["GPIO36", "GPIO39"] {
+            assert!(pins[pin].contains(&"in"), "{pin}: {:?}", pins[pin]);
+        }
+    }
+
+    #[test]
+    fn pads_without_module_pin_are_refused() {
+        // emu#085 C2: every mode; P0010 with the module name, exit code 1.
+        for (chip, module, pin, mode) in [
+            ("esp32", "esp32-wroom-32e-n4", "GPIO37", "in"),
+            ("esp32", "esp32-wrover-e-n4r8", "GPIO38", "in"),
+            ("esp32s3", "esp32-s3-wroom-1-n8", "GPIO33", "out"),
+            ("esp32s3", "esp32-s3-wroom-1-n8r2", "GPIO34", "in"),
+            ("esp32s3", "esp32-s3-wroom-1-n4", "GPIO26", "out"),
+        ] {
+            let (child, mut client) = serve(chip, Some(module));
+            client.hello_with(&[]);
+            client.pinmap_modes(chip, &[("GPIO2", "out"), (pin, mode)]);
+            let (code, text) = client.expect_error(STEP);
+            assert_eq!(code, "P0010", "{module} {pin} {mode}");
+            assert_eq!(
+                text,
+                format!(
+                    "invalid value for 'pin' in 'pinmap': {pin} has no pin on module '{module}'"
+                )
+            );
+            let (exit, _, _) = finish(child);
+            assert_eq!(exit, Some(1), "{module} {pin} {mode}");
+        }
+    }
+
+    #[test]
+    fn pads_with_a_pin_on_the_module_still_work() {
+        // emu#085 C3: without `--module`, and on modules that bring the pad
+        // out (ESP32-S3-MINI-1 datasheet v1.7, Table 3-1).
+        for (chip, module, pin, mode) in [
+            ("esp32", None, "GPIO37", "in"),
+            ("esp32s3", None, "GPIO33", "out"),
+            ("esp32s3", Some("esp32-s3-mini-1-n8"), "GPIO26", "out"),
+            ("esp32s3", Some("esp32-s3-mini-1-n8"), "GPIO33", "out"),
+            ("esp32s3", Some("esp32-s3-mini-1-n4r2"), "GPIO34", "in"),
+        ] {
+            let (child, mut client) = serve(chip, module);
+            client.hello_with(&[]);
+            client.pinmap_modes(chip, &[(pin, mode)]);
+            client.advance(1_000_000).unwrap();
+            client.bye();
+            let (exit, _, stderr) = finish(child);
+            assert_eq!(exit, Some(0), "{module:?} {pin}: {stderr}");
+        }
+    }
+
+    #[test]
     fn module_of_the_other_chip_is_emu042() {
         // Negative: ESP32-S3 module on the esp32 target.
         let firmware = firmware("esp32");

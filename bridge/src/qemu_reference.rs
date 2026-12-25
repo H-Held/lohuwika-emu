@@ -509,6 +509,9 @@ fn target_differences(chip: &Chip, matrix: &crate::matrix::Matrix) -> Vec<String
             if m.reserved(*gpio) != entry.reserved(*gpio) {
                 out.push(format!("{} GPIO{gpio}: reserved differs", m.name));
             }
+            if m.has_no_pin(*gpio) != entry.not_led_out.contains(gpio) {
+                out.push(format!("{} GPIO{gpio}: not_led_out differs", m.name));
+            }
         }
     }
     out
@@ -546,5 +549,31 @@ fn target_check_finds_a_changed_matrix() {
             "esp32 GPIO4: adc: target true, matrix false",
             "esp32-wrover-e-n4r8 GPIO17: reserved differs",
         ]
+    );
+}
+
+#[test]
+fn target_check_finds_a_changed_not_led_out() {
+    // emu#085 C5: a module where GPIO37 has a pin, an S3 module without
+    // GPIO33.
+    let text = crate::matrix::builtin_text("esp32").unwrap().replacen(
+        "not_led_out = [37, 38]",
+        "not_led_out = [38]",
+        1,
+    );
+    let matrix = crate::matrix::parse("esp32.toml", &text).unwrap();
+    assert_eq!(
+        target_differences(&ESP32, &matrix),
+        ["esp32-wroom-32e-n4 GPIO37: not_led_out differs"]
+    );
+    let text = crate::matrix::builtin_text("esp32s3").unwrap().replacen(
+        "psram_mode = \"none\"\nflash_pins = [27, 28, 29, 30, 31, 32]\npsram_pins = []\nnot_led_out = []",
+        "psram_mode = \"none\"\nflash_pins = [27, 28, 29, 30, 31, 32]\npsram_pins = []\nnot_led_out = [33]",
+        1,
+    );
+    let matrix = crate::matrix::parse("esp32s3.toml", &text).unwrap();
+    assert_eq!(
+        target_differences(&ESP32S3, &matrix),
+        ["esp32-s3-mini-1-n8 GPIO33: not_led_out differs"]
     );
 }
