@@ -174,6 +174,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `upload`: 50 ms pause after a failed `SYNC` attempt, as esptool. Without it
   every attempt could miss the 2 ms in which the ROM listens to UART0
   (`EMU051`, emu#052). (Z)
+- Target `atmega328p`: capability `pwm`, one message per change of a timer PWM
+  instead of every edge; option `serve --pwm-notice-edges`, notice `EMU035`
+  for long runs without `pwm`. Run `sh scripts/fetch-avr.sh` again: the new
+  version needs the new bridge program (emu#009). (Y)
 
 ### Changed
 

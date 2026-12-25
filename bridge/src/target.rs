@@ -37,6 +37,10 @@ pub struct StartOptions {
     /// `esp32`, `esp32s3`: erase endurance per 4 KiB flash sector
     /// (emu#050). `None`: erases are not limited.
     pub flash_endurance: Option<FlashEndurance>,
+    /// `atmega328p`: PWM edges of one pin in one horizon that give the
+    /// notice `EMU035` (emu#009); 0: never, `None`:
+    /// [`crate::simavr::PWM_NOTICE_EDGES`].
+    pub pwm_notice_edges: Option<u64>,
 }
 
 /// Erase limit per flash sector (emu#050): the first erase past `cycles`
@@ -200,7 +204,12 @@ fn start_atmega328p(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
         .ok_or_else(|| Error::NeedsFirmware {
             target: "atmega328p".to_string(),
         })?;
-    Ok(Box::new(Simavr::start(firmware)?))
+    Ok(Box::new(Simavr::start(
+        firmware,
+        options
+            .pwm_notice_edges
+            .unwrap_or(crate::simavr::PWM_NOTICE_EDGES),
+    )?))
 }
 
 fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {

@@ -73,3 +73,4 @@
 | 078 | Chip matrix file: pins × functions, memory, non-volatile storage | done | 2026-12-25 | dev | [078](078-chip-matrix-format/SUMMARY.md) |
 | 052 | UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes | done | 2026-12-25 | dev | [052](052-uart-tx-backpressure/SUMMARY.md) |
 | 083 | Cleanup after 053 to 082 (5 tickets since 076) | done | 2026-12-25 | dev | [083](083-cleanup/SUMMARY.md) |
+| 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | done | 2026-12-25 | dev | [009](009-avr-pwm-message/SUMMARY.md) |

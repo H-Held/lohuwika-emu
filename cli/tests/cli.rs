@@ -114,6 +114,7 @@ fn help_shows_every_command() {
     // (emu#025 R2).
     // TC-012-1: and `--trace`, `--trace-wall`, `--trace-max-msg-bytes` plus the
     // commands `replay` and `trace stats` (emu#012 R1 to R5).
+    // TC-009-2: and `--pwm-notice-edges` for atmega328p (emu#009 R4).
     let help = "Usage: lohuwika-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -135,6 +136,8 @@ fn help_shows_every_command() {
                 \x20                        esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]\n\
                 \x20                        reports the first erase past <cycles> of a 4 KiB flash sector:\n\
                 \x20                        warning EMU045 (warn, default) or error EMU046 (error, ends the session)\n\
+                \x20                        atmega328p: --pwm-notice-edges <n> notice EMU035 when timer PWM gives more\n\
+                \x20                        edges of a pin in one horizon (default 100000, 0: never)\n\
                 \x20                        --trace <file> records every message as a JSON line; --trace-wall adds\n\
                 \x20                        the real time, --trace-max-msg-bytes <n> cuts longer messages\n\
                 \x20 replay <trace> --target <id> [--firmware <file>]\n\

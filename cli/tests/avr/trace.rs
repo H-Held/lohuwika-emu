@@ -4,6 +4,9 @@
 //! Protocol trace of the AVR examples (emu#012). `traces/atmega328p_*.jsonl`
 //! are recorded sessions. To record them again after a wanted change: run
 //! these tests and copy `target/tmp/avr-<name>.jsonl`.
+//!
+//! Test-Change TC-009-3: line 2 (endpoint `hello`) offers `pwm`, `bytes`
+//! 1010 to 1016 (emu#009 R1, decisions/closed/2026-12-19-009-trace-hello-golden.md).
 
 mod speed_medium {
     use super::super::*;
