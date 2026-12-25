@@ -92,11 +92,13 @@ cargo run --release --locked -p lohuwika-emu -- serve --target atmega328p \
   `AS2`: `edge` events.
 - Limits of `pwm`: a new `ICR1` counts from the next BOTTOM (chip: at once); a
   mode or clock change restarts the counter at 0 (as simavr, not the chip).
-- Without agreed `pwm`: every edge of simavr, at the end of the instruction
-  that is running (up to 3 cycles late while the CPU is awake). simavr 1.7 has
-  no edges in phase correct modes with fixed TOP and holds the pin low at
-  `OCRnx` = TOP. More than `--pwm-notice-edges <n>` edges of one pin in one
-  `advance` (default 100000, 0: never): notice `EMU035`, once per pin.
+- Without agreed `pwm` (emu#070): a timer PWM gives the edges of the same
+  timer model, at their exact cycle, also while the CPU is awake. They equal
+  the edges of the `pwm` messages; only edges that change the level are sent.
+  A write of `PORTx` does not reach a pin that the timer drives. Other pins
+  and CTC toggling: every edge of simavr, at the end of the instruction that
+  is running (up to 3 cycles late while the CPU is awake). More than
+  `--pwm-notice-edges <n>` edges of one pin in one `advance` (default 100000, 0: never): notice `EMU035`, once per pin.
 - UART frame time: simavr 1.7 counts a parity bit in every frame; the bridge
   program sets the real frame length (start, data, parity, stop bits of
   `UCSR0C`) before each RX and TX byte (emu#042). RXC is set 1 frame after

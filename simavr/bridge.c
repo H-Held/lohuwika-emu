@@ -212,17 +212,18 @@ struct pin {
 	char port;
 	int bit;
 	int ddr;
-	int level;
+	int level;    // last edge, sent or queued
+	int reported; // last edge sent
 };
 
 static struct pin pins[] = {
-	{"PB0", 'B', 0, DDRB, 0}, {"PB1", 'B', 1, DDRB, 0}, {"PB2", 'B', 2, DDRB, 0},
-	{"PB3", 'B', 3, DDRB, 0}, {"PB4", 'B', 4, DDRB, 0}, {"PB5", 'B', 5, DDRB, 0},
-	{"PC0", 'C', 0, DDRC, 0}, {"PC1", 'C', 1, DDRC, 0}, {"PC2", 'C', 2, DDRC, 0},
-	{"PC3", 'C', 3, DDRC, 0}, {"PC4", 'C', 4, DDRC, 0}, {"PC5", 'C', 5, DDRC, 0},
-	{"PD0", 'D', 0, DDRD, 0}, {"PD1", 'D', 1, DDRD, 0}, {"PD2", 'D', 2, DDRD, 0},
-	{"PD3", 'D', 3, DDRD, 0}, {"PD4", 'D', 4, DDRD, 0}, {"PD5", 'D', 5, DDRD, 0},
-	{"PD6", 'D', 6, DDRD, 0}, {"PD7", 'D', 7, DDRD, 0},
+	{"PB0", 'B', 0, DDRB, 0, 0}, {"PB1", 'B', 1, DDRB, 0, 0}, {"PB2", 'B', 2, DDRB, 0, 0},
+	{"PB3", 'B', 3, DDRB, 0, 0}, {"PB4", 'B', 4, DDRB, 0, 0}, {"PB5", 'B', 5, DDRB, 0, 0},
+	{"PC0", 'C', 0, DDRC, 0, 0}, {"PC1", 'C', 1, DDRC, 0, 0}, {"PC2", 'C', 2, DDRC, 0, 0},
+	{"PC3", 'C', 3, DDRC, 0, 0}, {"PC4", 'C', 4, DDRC, 0, 0}, {"PC5", 'C', 5, DDRC, 0, 0},
+	{"PD0", 'D', 0, DDRD, 0, 0}, {"PD1", 'D', 1, DDRD, 0, 0}, {"PD2", 'D', 2, DDRD, 0, 0},
+	{"PD3", 'D', 3, DDRD, 0, 0}, {"PD4", 'D', 4, DDRD, 0, 0}, {"PD5", 'D', 5, DDRD, 0, 0},
+	{"PD6", 'D', 6, DDRD, 0, 0}, {"PD7", 'D', 7, DDRD, 0, 0},
 };
 #define N_PINS (int)(sizeof pins / sizeof pins[0])
 
@@ -233,9 +234,10 @@ static struct pin pins[] = {
 // simavr's edges: simavr 1.7 counts phase correct modes like fast PWM, holds
 // the pin low at OCR = TOP and ignores OCR1x writes with ICR1 as TOP.
 //
-// With the command `pwm` a running PWM is reported as `pwm` lines and the
-// edges of its pin are dropped. Without it the edges stay as simavr gives
-// them; the model then only serves the notice EMU035.
+// The edges of simavr on a pin with a PWM are dropped. With the command
+// `pwm` a running PWM is reported as `pwm` lines. Without it the bridge sends
+// the edges of the model (emu#070), at their exact cycle, and only the edges
+// that change the level.
 
 enum slope { SLOPE_NONE, SLOPE_FAST, SLOPE_PHASE, SLOPE_PHASE_FREQ };
 
@@ -267,6 +269,7 @@ struct pwm_channel {
 	int has_target;
 	struct step steps[3];
 	int n_steps;
+	int64_t next_edge; // edge mode: next edge of `cur`, 0: none
 	int noticed; // EMU035 was written
 };
 
@@ -426,13 +429,19 @@ static void notice_all(void)
 		notice(&pwm_timers[i / 2].ch[i % 2]);
 }
 
-static void drop_edges_from(const struct pin *p, int64_t cycle)
+// Also takes `level` back to the last edge that stays.
+static void drop_edges_from(struct pin *p, int64_t cycle)
 {
 	int kept = 0;
-	for (int i = 0; i < n_events; i++)
-		if (events[i].kind != EV_EDGE || strcmp(events[i].pin, p->name) ||
-		    (int64_t)events[i].cycle < cycle)
-			events[kept++] = events[i];
+	p->level = p->reported;
+	for (int i = 0; i < n_events; i++) {
+		int own = events[i].kind == EV_EDGE && !strcmp(events[i].pin, p->name);
+		if (own && (int64_t)events[i].cycle >= cycle)
+			continue;
+		if (own)
+			p->level = events[i].level;
+		events[kept++] = events[i];
+	}
 	n_events = kept;
 }
 
@@ -444,6 +453,30 @@ static void push_edge(struct pin *p, int64_t cycle, int level)
 	push_event(e);
 }
 
+// First change of `w` after `at` (at >= w->start), 0: none.
+static int64_t wave_next(const struct wave *w, int64_t at)
+{
+	if (wave_constant(w))
+		return 0;
+	int64_t phase = (at - w->start) % w->period;
+	return at - phase + (phase < w->high ? w->high : w->period);
+}
+
+// Edge mode: an edge only if the level changes.
+static void push_change(struct pin *p, int64_t cycle, int level)
+{
+	if (level != p->level)
+		push_edge(p, cycle, level);
+}
+
+// Edge mode: the next edge of the running PWM.
+static void take_wave_edge(struct pwm_channel *c)
+{
+	int64_t at = c->next_edge;
+	push_change(&pins[c->pin], at, wave_level(&c->cur, at));
+	c->next_edge = wave_next(&c->cur, at);
+}
+
 static void take_step(struct pwm_channel *c)
 {
 	struct pin *p = &pins[c->pin];
@@ -452,13 +485,23 @@ static void take_step(struct pwm_channel *c)
 	c->n_steps--;
 	if (!s.is_pwm) {
 		c->on = 0;
-		push_edge(p, s.cycle, s.level);
+		c->next_edge = 0;
+		if (pwm_reported)
+			push_edge(p, s.cycle, s.level);
+		else
+			push_change(p, s.cycle, s.level);
 		return;
 	}
 	// simavr may have set the pin at the same cycle already.
 	drop_edges_from(p, s.cycle);
 	c->cur = c->target;
 	c->on = c->owned = 1;
+	if (!pwm_reported) {
+		push_change(p, s.cycle, wave_level(&c->cur, s.cycle));
+		c->next_edge = wave_next(&c->cur, s.cycle);
+		notice(c);
+		return;
+	}
 	struct event e = {.cycle = (uint64_t)s.cycle, .kind = EV_PWM, .channel = c->name,
 			  .period = (uint64_t)c->cur.period, .high = (uint64_t)c->cur.high,
 			  .level = c->cur.active};
@@ -472,10 +515,21 @@ static int64_t take_due(void)
 	int64_t next = 0;
 	for (int i = 0; i < 2 * N_TIMERS; i++) {
 		struct pwm_channel *c = &pwm_timers[i / 2].ch[i % 2];
-		while (c->n_steps && c->steps[0].cycle <= now_cycle())
-			take_step(c);
-		if (c->n_steps && (!next || c->steps[0].cycle < next))
-			next = c->steps[0].cycle;
+		// In cycle order; a step wins over an edge of the same cycle.
+		for (;;) {
+			int64_t step = c->n_steps ? c->steps[0].cycle : 0;
+			int64_t edge = c->on ? c->next_edge : 0;
+			if (step && step <= now_cycle() && (!edge || step <= edge))
+				take_step(c);
+			else if (edge && edge <= now_cycle())
+				take_wave_edge(c);
+			else
+				break;
+		}
+		int64_t due[2] = {c->n_steps ? c->steps[0].cycle : 0, c->on ? c->next_edge : 0};
+		for (int k = 0; k < 2; k++)
+			if (due[k] && (!next || due[k] < next))
+				next = due[k];
 	}
 	return next;
 }
@@ -503,15 +557,16 @@ static void end_wave(struct pwm_channel *c, int connected, int stopped)
 	int was_on = c->on;
 	int was_owned = c->owned;
 	c->n_steps = c->has_target = c->on = 0;
+	c->next_edge = 0;
 	c->owned = was_owned && stopped;
-	if (!pwm_reported || !was_owned)
+	if (!was_owned)
 		return;
 	int level;
 	if (!connected)
 		level = (avr->data[p->ddr + 1] >> p->bit) & 1; // PORTx
 	else
 		level = was_on ? wave_level(&c->cur, now) : p->level;
-	if (was_on || level != p->level)
+	if ((pwm_reported && was_on) || level != p->level)
 		push_edge(p, now, level);
 }
 
@@ -555,21 +610,18 @@ static void plan(struct pwm_timer *t, struct pwm_channel *c, int64_t from, int r
 	c->target = w;
 	c->has_target = 1;
 	c->n_steps = 0;
-	if (!pwm_reported) {
-		c->cur = w;
-		c->on = 1;
-		notice(c);
-		return;
-	}
 	if (c->on && same_shape(&w, &c->cur) && (start - c->cur.start) % w.period == 0)
 		return; // a planned change was taken back
+	if ((c->on || dual) && !c->owned) {
+		// simavr set the pin on this write already.
+		drop_edges_from(p, now_cycle());
+		c->owned = 1;
+	}
 	int level = c->on ? wave_level(&c->cur, from) : p->level;
 	if (c->on && wave_toggles(&c->cur, from, start))
 		add_step(c, from, 0, level);
 	if ((c->on || c->owned || dual) && level == w.active && end > from && end < start)
 		add_step(c, end, 0, !w.active);
-	if (c->on || dual)
-		c->owned = 1;
 	add_step(c, start, 1, 0);
 }
 
@@ -631,7 +683,7 @@ static void update_timer(struct pwm_timer *t, int addr)
 static void arm_pwm(void)
 {
 	avr_cycle_timer_cancel(avr, pwm_due, NULL);
-	int64_t next = pwm_reported ? take_due() : 0;
+	int64_t next = take_due();
 	if (next)
 		avr_cycle_timer_register(avr, (avr_cycle_count_t)(next - now_cycle()), pwm_due,
 					 NULL);
@@ -647,8 +699,7 @@ static void timer_written(struct avr_irq_t *irq, uint32_t value, void *param)
 	(void)irq;
 	(void)value;
 	struct pwm_hook *h = param;
-	if (pwm_reported)
-		take_due();
+	take_due();
 	for (int i = 0; i < N_TIMERS; i++)
 		if (!h->timer || h->timer == &pwm_timers[i])
 			update_timer(&pwm_timers[i], h->addr);
@@ -1119,8 +1170,12 @@ static int report_first(uint64_t until)
 	int n = 0;
 	while (n < n_events && events[n].cycle == at) {
 		struct event *e = &events[n];
-		if (e->kind == EV_EDGE)
+		if (e->kind == EV_EDGE) {
 			say("edge %" PRIu64 " %s %d", e->cycle, e->pin, e->level);
+			for (int i = 0; i < N_PINS; i++)
+				if (!strcmp(pins[i].name, e->pin))
+					pins[i].reported = e->level;
+		}
 		else if (e->kind == EV_PWM)
 			say("pwm %" PRIu64 " %s %s %" PRIu64 " %" PRIu64 " %d", e->cycle,
 			    e->channel, e->pin, e->period * CYCLE_PS, e->high * CYCLE_PS,
