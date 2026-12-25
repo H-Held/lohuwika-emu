@@ -23,6 +23,10 @@ merge `dev`, build QEMU, measure the times again. Full run, `SUMMARY.md`, merge.
 - TC-063-1 (2026-12-25): messages 4 and 5 of the golden power trace, per
   Henry's answer A (2026-12-21). Measured after the merges of 053 and 052:
   `41858252000`, `49984280000` (+0.94 ms each). See `docs/TEST_CHANGES.md`.
+- TC-063-2 (2026-12-25): after 053 the first light sleep is 49495 us (1.01 %
+  short). ESP-IDF subtracts the wake-up time of a real chip there. The check
+  moved unchanged into the ignored `gap_first_light_sleep_lasts_the_set_time`,
+  ticket 091. The second sleep keeps its 1 % check.
 
 ## Golden times: cause
 

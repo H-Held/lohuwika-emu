@@ -138,3 +138,4 @@ Closed on 2026-12-09:
 - TC-052-4 (emu#052): golden ESP32-S3 power trace: five boot times, run end 65 ms.
 - TC-052-5 (emu#052): ESP32-S3 ADC test reads only complete lines.
 - TC-063-1 (emu#063): golden ESP32-S3 power trace: boot wait 10 ms, messages 4 and 5.
+- TC-063-2 (emu#063): first light sleep check moved to a gap test (emu#091).
