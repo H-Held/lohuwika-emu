@@ -27,8 +27,8 @@ binary, then the machine lock (`hold.sh 089`), merge `dev`, full run, merge.
   held at now during a report). At the end the done interrupt comes before
   the report of the last edge: the other order delayed the firmware's
   answer on the ESP32 by one FreeRTOS tick (1 ms).
-- 2026-12-25: patch number 0028. 0025 belongs to emu#087, 0026 to emu#088
-  and emu#094 (both use it), 0027 stays free for their renumbering. Checked:
+- 2026-12-25: patch number 0028. 0025 belongs to emu#087, 0026 to emu#094,
+  0027 to emu#088 (coordinator, 2026-12-25). Checked:
   0028 applies after 0001 to 0024, also with 0025 and both 0026 patches.
 - 2026-12-25: GPIO model: a pad that the matrix gives the signal of a
   peripheral without a model, with the peripheral's output enable (OEN_SEL

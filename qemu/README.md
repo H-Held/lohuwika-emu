@@ -133,8 +133,7 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     peripheral without a model, with the peripheral's output enable
     (`OEN_SEL` 0), is not driven; the boot leaves the SPI0 flash signals
     on ESP32 GPIO7 to GPIO11 with `GPIO_ENABLE` set, which drove those pads
-    low. Numbers 0025 to 0027 belong to emu#087, emu#088, emu#094 or stay
-    free for them.
+    low. Numbers 0025 to 0027 belong to emu#087, emu#094 and emu#088.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`

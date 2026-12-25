@@ -10,8 +10,8 @@
 # routed. GPIO model: a pad that the matrix gives the signal of a peripheral
 # without a model, with the peripheral's output enable, is not driven (the
 # SPI0 flash lines on ESP32 GPIO7 to GPIO11 drove the pads low). Numbers
-# 0025 and 0026 belong to emu#087, emu#088 and emu#094; 0027 is left free
-# for their renumbering. Applies after 0001 to 0024, with or without those.
+# 0025 to 0027 belong to emu#087, emu#094 and emu#088. Applies after 0001 to
+# 0024, with or without those.
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -140,6 +140,30 @@ static uint64_t esp32_gpio_pad_levels(Esp32GpioState *s)
