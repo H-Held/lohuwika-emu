@@ -109,6 +109,6 @@ modes on the flash and PSRAM pins.
 | emu#086 (closed) | was: open input with the internal pull-up read 0 (every ESP32-S3 pad, ESP32 RTC IO pads) | A2 |
 | emu#087 | open-drain output high does not release the line | A2 |
 | emu#088 | no I2C signals on the pins | A2 |
-| emu#089 | SPI2 master transfers never end, no signals on the pins | A2 |
+| emu#089 (closed) | was: SPI2 master transfers never ended, no signals on the pins | A2 |
 | emu#090 | ESP32: UART pins not through the GPIO matrix | A2 |
 | LoHuWiKa#070 | no part ratings: abs-max limits are `.check` lines in the netlist; no damage model | C |

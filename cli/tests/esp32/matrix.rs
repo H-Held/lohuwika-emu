@@ -76,9 +76,6 @@ pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
             "emu#087: open-drain output 1 reads its own 1, not the level of the line"
         }
         Function::I2c => "emu#088: no I2C edges on SCL",
-        Function::SpiOut | Function::SpiIn => {
-            "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
-        }
         Function::UartTx if esp32 && gpio != 10 => {
             "emu#090: UART1 TX stays on GPIO10 (IO_MUX), not on the routed pad"
         }
@@ -99,6 +96,9 @@ pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> 
         _ if esp32 && (gpio == 1 || gpio == 3) => None,
         Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
             Some("emu#086: an open input with the internal pull-up reads 0")
+        }
+        Function::SpiOut | Function::SpiIn => {
+            Some("emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read")
         }
         _ => None,
     }
@@ -223,6 +223,80 @@ fn the_pull_up_cells_of_086_run() {
     assert_eq!(fixed("esp32", 4, Function::PullDown), None);
     assert_eq!(fixed("esp32", 1, Function::PullUp), None);
     assert!(gap("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
+}
+
+#[test]
+fn the_spi_cells_of_089_run() {
+    // emu#089 R3: no `spi-out` or `spi-in` cell is a gap; the cells of its
+    // gap test run in the every-cell tests. Negative: ESP32 GPIO1 stays gap
+    // emu#090, `i2c` is not among the cells of emu#089.
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let spi: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| matches!(c.function, Function::SpiOut | Function::SpiIn))
+            .collect();
+        assert!(!spi.is_empty(), "{chip}");
+        for cell in &spi {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(
+                cell.status == Status::Run,
+                !console,
+                "{chip}: GPIO{}",
+                cell.gpio
+            );
+            let of_089 = fixed(chip, cell.gpio, cell.function).is_some();
+            assert_eq!(of_089, !console, "{chip}: GPIO{}", cell.gpio);
+        }
+    }
+    assert_eq!(fixed("esp32s3", 4, Function::I2c), None);
+    assert!(gap("esp32", 1, Function::SpiOut).is_some_and(|t| t.starts_with("emu#090")));
+}
+
+/// emu#089: MOSI at each rising SCLK edge (mode 0) and the times of the
+/// rising edges. Levels start at 0 (fresh session); SCLK must end low.
+pub fn spi_wire(sclk: &[(u64, u8)], mosi: &[(u64, u8)]) -> Result<(Vec<u8>, Vec<u64>), String> {
+    let level_at = |t: u64| {
+        mosi.iter()
+            .take_while(|&&(at, _)| at <= t)
+            .last()
+            .map_or(0, |&(_, level)| level)
+    };
+    let mut c = 0u8;
+    let (mut bits, mut rises) = (Vec::new(), Vec::new());
+    for &(t, level) in sclk {
+        if c == 0 && level == 1 {
+            bits.push(level_at(t));
+            rises.push(t);
+        }
+        c = level;
+    }
+    if rises.is_empty() {
+        return Err("no rising SCLK edge".to_string());
+    }
+    if c != 0 {
+        return Err(format!("SCLK ends high after {} rising edges", rises.len()));
+    }
+    Ok((bits, rises))
+}
+
+#[test]
+fn an_spi_wire_that_ends_high_is_refused() {
+    // emu#089, the decoder of the SPI tests (negative): no clock, and a clock
+    // that stays high, are found; MOSI is read at the rising edge.
+    assert_eq!(
+        spi_wire(&[], &[(0, 1)]),
+        Err("no rising SCLK edge".to_string())
+    );
+    assert_eq!(
+        spi_wire(&[(10, 1), (20, 0), (30, 1)], &[]),
+        Err("SCLK ends high after 2 rising edges".to_string())
+    );
+    let mosi = [(5, 1), (25, 0)];
+    assert_eq!(
+        spi_wire(&[(10, 1), (20, 0), (30, 1), (40, 0)], &mosi),
+        Ok((vec![1, 0], vec![10, 30]))
+    );
 }
 
 #[test]
@@ -1161,15 +1235,15 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Gap("emu#088"));
     }
 
+    // TC-089-1: emu#089 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"]
     fn esp32_gap_089() {
         // R5: the cells of emu#089; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#089"));
     }
 
+    // TC-089-1: emu#089 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"]
     fn esp32s3_gap_089() {
         // R5: the cells of emu#089; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#089"));
@@ -1220,16 +1294,8 @@ mod speed_medium {
             }
         }
 
-        #[test]
-        fn spi_today() {
-            // emu#089: the transfer times out (ESP_ERR_TIMEOUT 263), no edge.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::Out, false);
-                let reply = bench.expect("4 spi-out", "err timeout 263").unwrap();
-                assert_eq!(reply.edges(4), [], "{}", chip.id);
-                bench.close();
-            }
-        }
+        // TC-089-1: `spi_today` (the transfer timed out, no edge) removed
+        // with emu#089 (rd.md R3); the gap tests above check it.
 
         #[test]
         fn esp32_uart_today() {
@@ -1260,6 +1326,67 @@ mod speed_medium {
             let bench = open(&ESP32, Kind::Out, true);
             assert!(bench.ready.starts_with("no ready line"), "{}", bench.ready);
             bench.close();
+        }
+    }
+
+    /// emu#089 R1: one byte 0xa5 at 1 MHz, mode 0, SCLK on GPIO4, MOSI on
+    /// the partner pin, both chips.
+    mod spi {
+        use super::super::run::{Bench, Kind};
+        use super::super::{Chip, ESP32, ESP32S3, builtin, spi_wire};
+
+        /// 1 ms in ps.
+        const MS: u64 = 1_000_000_000;
+
+        fn byte_out(chip: &Chip) {
+            let mut bench = Bench::open(chip, &builtin(chip.id), Kind::Out, false);
+            bench.start_cell();
+            let reply = match bench.expect("4 spi-out", "ok") {
+                Ok(reply) => reply,
+                Err(e) => panic!("{}: {e}", chip.id),
+            };
+            let mosi = chip.partners.0;
+            let sclk = reply.edges(4);
+            let (bits, rises) = match spi_wire(&sclk, &reply.edges(mosi)) {
+                Ok(wire) => wire,
+                Err(e) => panic!("{}: SCLK GPIO4, MOSI GPIO{mosi}: {e}", chip.id),
+            };
+            // 8 clock pulses, 0xa5 MSB first.
+            assert_eq!(sclk.len(), 16, "{}: SCLK edges {sclk:?}", chip.id);
+            assert_eq!(bits, [1, 0, 1, 0, 0, 1, 0, 1], "{}", chip.id);
+            // 1 MHz within 1 %: 7 periods between the first and the eighth
+            // rising edge.
+            let period = (rises[7] - rises[0]) / 7;
+            assert!(
+                (990_000..=1_010_000).contains(&period),
+                "{}: SCLK period {period} ps, expected 1 us",
+                chip.id
+            );
+            // The transfer ends within 1 ms, and the firmware has its end
+            // (the answer) within 1 ms after the last edge. The bus and device
+            // setup before the first edge is not part of the transfer.
+            let (first, last) = (sclk[0].0, sclk[sclk.len() - 1].0);
+            assert!(
+                last - first < MS && reply.answered - last < MS,
+                "{}: SCLK from {} ps to {} ps, answer at {} ps after the command",
+                chip.id,
+                first - reply.sent,
+                last - reply.sent,
+                reply.answered - reply.sent
+            );
+            // Negative: a pin without the SPI signals shows no edge.
+            assert_eq!(reply.edges(5), [], "{}", chip.id);
+            bench.close();
+        }
+
+        #[test]
+        fn esp32_byte_on_the_pins() {
+            byte_out(&ESP32);
+        }
+
+        #[test]
+        fn esp32s3_byte_on_the_pins() {
+            byte_out(&ESP32S3);
         }
     }
 }
