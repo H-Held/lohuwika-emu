@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Matrix run (emu#079): firmware `examples/<chip>/matrix` (`esp32`,
+  `esp32s3`) runs every function of the chip matrix on every pin it lists;
+  `cli/tests/esp32/matrix.rs` drives and measures the pins and prints
+  `matrix: <chip>: <n> cells, <m> pass, <i> ignored, <k> not run`. Gaps:
+  emu#086 to emu#090. See `docs/esp32-matrix-run.md`. (Z)
 - Shared agent workflow, product plan, ticket and decision system. (Z)
 - Rust workspace: target list, adapter interface, scripted test
   microcontroller, `lohuwika-emu list-targets` and `demo`. (Y)

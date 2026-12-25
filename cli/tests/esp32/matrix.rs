@@ -66,8 +66,32 @@ pub const ESP32S3: Chip = Chip {
 /// Gap of the emulator for a cell (rule of emu#045 R5): ticket and reason.
 /// The cell runs in an ignored test until the ticket is done.
 pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
-    let _ = (chip, gpio, function);
-    None
+    let esp32 = chip == "esp32";
+    // ESP32 pads whose pull resistors the RTC IO block sets.
+    const RTC_PULLS: [u32; 12] = [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33];
+    Some(match function {
+        _ if esp32 && (gpio == 1 || gpio == 3) => {
+            "emu#090: UART0 cannot move off GPIO1 and GPIO3 (no UART routes in the ESP32 \
+             GPIO matrix), so the console pins cannot be tested"
+        }
+        Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
+            "emu#086: an open input with the internal pull-up reads 0"
+        }
+        Function::OpenDrain => {
+            "emu#087: open-drain output 1 reads its own 1, not the level of the line"
+        }
+        Function::I2c => "emu#088: no I2C edges on SCL",
+        Function::SpiOut | Function::SpiIn => {
+            "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
+        }
+        Function::UartTx if esp32 && gpio != 10 => {
+            "emu#090: UART1 TX stays on GPIO10 (IO_MUX), not on the routed pad"
+        }
+        Function::UartRx if esp32 && gpio != 9 => {
+            "emu#090: uart input on a routed pad is refused (P0010 ... has no UART receiver)"
+        }
+        _ => return None,
+    })
 }
 
 /// Every cell of `matrix` with its status (R3).
@@ -170,10 +194,10 @@ fn an_extra_cell_is_not_skipped() {
     // more cell, counted as run.
     let mut matrix = builtin("esp32");
     let before = counts(&plan(&matrix));
-    let gpio = matrix.gpios.iter_mut().find(|g| g.gpio == 1).unwrap();
+    let gpio = matrix.gpios.iter_mut().find(|g| g.gpio == 5).unwrap();
     gpio.functions.retain(|f| *f != Function::Pwm);
     let without = counts(&plan(&matrix));
-    let gpio = matrix.gpios.iter_mut().find(|g| g.gpio == 1).unwrap();
+    let gpio = matrix.gpios.iter_mut().find(|g| g.gpio == 5).unwrap();
     gpio.functions.push(Function::Pwm);
     let after = counts(&plan(&matrix));
     assert_eq!(without.0 + 1, before.0);
@@ -218,6 +242,8 @@ pub mod run {
     const CELL_LIMIT: Duration = Duration::from_secs(2);
     /// Boot up to the ready line, wall time.
     const BOOT_LIMIT: Duration = Duration::from_secs(60);
+    /// Boot up to the ready line, virtual time (the boot takes about 50 ms).
+    const BOOT_VIRTUAL: u64 = 1_000 * MS;
 
     /// Which cells a run takes.
     pub enum Mode {
@@ -306,6 +332,8 @@ pub mod run {
         /// Voltages for the next `sample` requests.
         volts: RefCell<VecDeque<f64>>,
         deadline: Instant,
+        /// Virtual time limit up to the ready line.
+        boot_until: Option<u64>,
         /// Why the session cannot go on.
         broken: Option<String>,
         pub ready: String,
@@ -379,6 +407,7 @@ pub mod run {
                 driven: HashSet::new(),
                 volts: RefCell::new(VecDeque::new()),
                 deadline: Instant::now() + BOOT_LIMIT,
+                boot_until: Some(BOOT_VIRTUAL),
                 broken: None,
                 ready: String::new(),
             };
@@ -394,6 +423,7 @@ pub mod run {
                 bench.broken = Some(format!("{kind:?} session: {ready}"));
             }
             bench.ready = ready;
+            bench.boot_until = None;
             bench.events.clear();
             bench
         }
@@ -406,6 +436,11 @@ pub mod run {
         fn advance(&mut self) -> Result<(), String> {
             if Instant::now() > self.deadline {
                 return Err("no answer within the time limit".to_string());
+            }
+            if let Some(limit) = self.boot_until
+                && self.client.accepted_time() >= limit
+            {
+                return Err(format!("nothing within {limit} ps"));
             }
             let until = self.client.accepted_time() + STEP;
             let volts = &self.volts;
@@ -1005,7 +1040,9 @@ pub mod run {
     }
 }
 
-mod speed_slow {
+/// Times (release, median of 3, 2026-12-25): every cell 15 s (`esp32`) and
+/// 20 s (`esp32s3`), random sequence 5 s, today's behaviour 3 to 5 s.
+mod speed_medium {
     use super::run::{Mode, run_chip};
     use super::{ESP32, ESP32S3, seed};
 
@@ -1034,5 +1071,156 @@ mod speed_slow {
     fn esp32s3_random_sequence_passes() {
         // C7, C8 (R4).
         run_chip(&ESP32S3, Mode::Random(seed(), RANDOM));
+    }
+
+    #[test]
+    #[ignore = "gap emu#086: an open input with the internal pull-up reads 0"]
+    fn esp32_gap_086() {
+        // R5: the cells of emu#086; fail until it is done.
+        run_chip(&ESP32, Mode::Gap("emu#086"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#086: an open input with the internal pull-up reads 0"]
+    fn esp32s3_gap_086() {
+        // R5: the cells of emu#086; fail until it is done.
+        run_chip(&ESP32S3, Mode::Gap("emu#086"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
+    fn esp32_gap_087() {
+        // R5: the cells of emu#087; fail until it is done.
+        run_chip(&ESP32, Mode::Gap("emu#087"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
+    fn esp32s3_gap_087() {
+        // R5: the cells of emu#087; fail until it is done.
+        run_chip(&ESP32S3, Mode::Gap("emu#087"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#088: no I2C edges on SCL"]
+    fn esp32_gap_088() {
+        // R5: the cells of emu#088; fail until it is done.
+        run_chip(&ESP32, Mode::Gap("emu#088"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#088: no I2C edges on SCL"]
+    fn esp32s3_gap_088() {
+        // R5: the cells of emu#088; fail until it is done.
+        run_chip(&ESP32S3, Mode::Gap("emu#088"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"]
+    fn esp32_gap_089() {
+        // R5: the cells of emu#089; fail until it is done.
+        run_chip(&ESP32, Mode::Gap("emu#089"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"]
+    fn esp32s3_gap_089() {
+        // R5: the cells of emu#089; fail until it is done.
+        run_chip(&ESP32S3, Mode::Gap("emu#089"));
+    }
+
+    #[test]
+    #[ignore = "gap emu#090: UART pins do not go through the ESP32 GPIO matrix; console pins untestable"]
+    fn esp32_gap_090() {
+        // R5: the cells of emu#090; fail until it is done.
+        run_chip(&ESP32, Mode::Gap("emu#090"));
+    }
+
+    /// R5: today's behaviour of each gap (fails once the gap is fixed; then the
+    /// ignored gap test loses its `#[ignore]` and this test goes).
+    mod today {
+        use super::super::run::{Bench, Kind, name};
+        use super::super::{Chip, ESP32, ESP32S3, builtin};
+
+        fn open<'a>(chip: &'a Chip, kind: Kind, console: bool) -> Bench<'a> {
+            let mut bench = Bench::open(chip, &builtin(chip.id), kind, console);
+            bench.start_cell();
+            bench
+        }
+
+        #[test]
+        fn pull_up_today() {
+            // emu#086: GPIO4 open with the pull-up reads 0 on both chips.
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = open(chip, Kind::In, false);
+                bench.expect("4 pull-up", "ok 0").unwrap();
+                bench.close();
+            }
+        }
+
+        #[test]
+        fn open_drain_today() {
+            // emu#087: host drives 0, open-drain 1 still reads 1.
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = open(chip, Kind::In, false);
+                bench.drive(4, 0);
+                bench.expect("4 open-drain 1", "ok 1").unwrap();
+                bench.close();
+            }
+        }
+
+        #[test]
+        fn i2c_today() {
+            // emu#088: an address probe gives no edge on SCL.
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = open(chip, Kind::Out, false);
+                let reply = bench.command("4 i2c").unwrap();
+                assert!(reply.text.starts_with("ok"), "{}: {}", chip.id, reply.text);
+                assert_eq!(reply.edges(4), [], "{}", chip.id);
+                bench.close();
+            }
+        }
+
+        #[test]
+        fn spi_today() {
+            // emu#089: the transfer times out (ESP_ERR_TIMEOUT 263), no edge.
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = open(chip, Kind::Out, false);
+                let reply = bench.expect("4 spi-out", "err timeout 263").unwrap();
+                assert_eq!(reply.edges(4), [], "{}", chip.id);
+                bench.close();
+            }
+        }
+
+        #[test]
+        fn esp32_uart_today() {
+            // emu#090: UART1 TX routed to GPIO4 comes out on GPIO10.
+            let mut bench = open(&ESP32, Kind::Out, false);
+            let reply = bench.expect("4 uart-tx 55", "ok").unwrap();
+            let pins: Vec<String> = reply
+                .events
+                .iter()
+                .filter_map(|m| match m {
+                    lohuwika_emu_bridge::protocol::Message::Uart(u) => Some(u.pin.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(pins, [name(10)]);
+            bench.close();
+            // Input on a routed pad ends the session with P0010.
+            let mut bench = open(&ESP32, Kind::In, false);
+            bench.expect("4 uart-rx 1", "ok").unwrap();
+            bench.send_bytes(4, b"x");
+            assert!(bench.next_line().is_err());
+            let stderr = bench.close();
+            assert_eq!(
+                stderr,
+                "error P0010: invalid value for 'pin' in 'uart': pin 'GPIO4' has no UART receiver\n"
+            );
+            // UART0 does not move: no ready line on GPIO22.
+            let bench = open(&ESP32, Kind::Out, true);
+            assert!(bench.ready.starts_with("no ready line"), "{}", bench.ready);
+            bench.close();
+        }
     }
 }
