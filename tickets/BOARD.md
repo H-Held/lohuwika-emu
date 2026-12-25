@@ -10,7 +10,6 @@ counts.
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | medium | none | dev | 053 (done) |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | ready | medium | none | dev | 009 (done) |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
@@ -45,7 +44,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
 - 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
-- 068: found by cleanup 065 (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: LoHuWiKa#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).

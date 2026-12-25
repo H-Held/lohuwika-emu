@@ -200,6 +200,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
+  Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
+  does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
 - `esp32` target: GPIO20 is no longer offered; the ESP32 has 34 GPIOs
   (ESP32 Series Datasheet v5.3), so `pinmap` with GPIO20 is `P0002`
   (emu#078). (Y)
