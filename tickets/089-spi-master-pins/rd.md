@@ -1,10 +1,10 @@
 # 089 - ESP32, ESP32-S3: SPI2 master transfers and signals on the pins
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (GPSPI models, GPIO matrix signals)
 - Task: none
 - Requested by: matrix run emu#079 (gap, rule of emu#045 R5)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/089-spi-master-pins
 - Merge into: dev
