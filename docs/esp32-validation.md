@@ -74,6 +74,7 @@ With `-- --ignored`: the 2 gap tests fail, as expected.
 | DAC (ESP32 GPIO25, 26), touch | yes | none | **gap emu#074** |
 | ESP32 `EN`, strapping 0, 2, 5, 12, 15 | yes | same, latched at `EN` | pass (emu#048 closed) |
 | Module flash/PSRAM pins not usable | taken by module | no mode offered, `P0010 ... is used by the flash of module ...` | pass (emu#049 closed) |
+| Pads without module pin not usable | no module pin | no mode offered, `P0010 ... has no pin on module ...` | pass (emu#085 closed) |
 
 "Pins with functions they must not have": checked negative for every pin:
 no `out` on input-only pads, no `adc` outside ADC channels, no pin outside
@@ -103,7 +104,7 @@ modes on the flash and PSRAM pins.
 | emu#053 (closed) | was: ESP32-S3 CCOUNT 40 MHz instead of 240 MHz | B |
 | emu#054 (closed) | was: panic text lost at reboot | B |
 | emu#055 | `mem` takes ESP32 ELF with S3 module | B |
-| emu#056 | 4 ns per instruction, not cycle accurate | B |
+| emu#056 (closed) | 4 ns per instruction, not cycle accurate. Not fixed (decision A); error bounds in `docs/esp32-validation-runtime.md` | B |
 | emu#025 | Wi-Fi: `esp_wifi_start` fails on `dev` (in progress) | B |
 | emu#086 | internal pull-up of the pads (every ESP32-S3 pad, ESP32 RTC IO pads) | A2 |
 | emu#087 | open-drain output high does not release the line | A2 |

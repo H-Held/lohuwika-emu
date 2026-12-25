@@ -1660,3 +1660,165 @@ fn power_off_before_the_start_changes_nothing() {
     let error = sim.world.power_off("nobody", 6 * MS).unwrap_err();
     assert_eq!(error.to_string(), "unknown radio node 'nobody'");
 }
+
+// ----------------------------------------------- light sleep (emu#073)
+
+#[test]
+fn light_sleep_silences_a_connected_station_until_the_wake_up() {
+    // C4: off at the start, nothing sent or heard during the sleep, no
+    // event. After the wake-up the queued frames go out and the link is
+    // still there.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0)]),
+        vec![ap("ap1", "home", "secret123", 6, 5.0)],
+        &["esp"],
+    );
+    sim.start_sta("esp");
+    connected(&sim.connect("esp", "home", "secret123"));
+    let ip = dhcp_lease(&mut sim, "esp");
+    for k in 0..5u8 {
+        let packet = udp(ip, 5000, [192, 168, 4, 1], 9, &[k; 1000]);
+        sim.tx("esp", Iface::Sta, eth(BSSID1, STA_MAC, 0x0800, &packet));
+    }
+    sim.world.take_radio_states();
+    let (events, t) = (sim.events.len(), sim.world.now() + MS / 2);
+    sim.world.light_sleep("esp", t).unwrap();
+    let states = sim.world.take_radio_states();
+    assert_eq!(
+        states.last().map(|s| (s.time_ps, s.state)),
+        Some((t, "off"))
+    );
+    let queued = data_frames(&sim.trace.lines(), "esp").len();
+    assert!(queued < 5, "all five sent before the sleep");
+    sim.run(2_000 * MS);
+    let wake = sim.world.now();
+    assert_eq!(sim.world.take_radio_states(), []);
+    let lines = sim.trace.lines();
+    assert!(
+        sent_frames(&lines, "esp")
+            .iter()
+            .all(|(start, _)| *start < t)
+    );
+    // The access point goes on with its frames; the station takes none:
+    // no ACK (above), no event.
+    assert!(sent_frames(&lines, "ap1").iter().any(|(s, _)| *s > t + MS));
+    assert!(sim.events[events..].iter().all(|e| e.time_ps <= t));
+    sim.world.wake("esp", wake).unwrap();
+    assert_eq!(
+        sim.world
+            .take_radio_states()
+            .first()
+            .map(|s| (s.time_ps, s.state)),
+        Some((wake, "rx"))
+    );
+    sim.run(500 * MS);
+    let lines = sim.trace.lines();
+    // Every data frame at least once; the one on the air at the sleep again,
+    // because the station did not take its ACK.
+    let sent = data_frames(&lines, "esp").len();
+    assert!(
+        sent > queued && sent >= 5,
+        "{sent} attempts, {queued} before"
+    );
+    assert!(sent_frames(&lines, "esp").iter().any(|(s, _)| *s >= wake));
+    // Still connected: no event of a lost link.
+    sim.run(7_000 * MS);
+    assert!(
+        !sim.events[events..]
+            .iter()
+            .any(|e| matches!(e.event, Event::StaDisconnected { .. })),
+        "{:?}",
+        &sim.events[events..]
+    );
+}
+
+#[test]
+fn light_sleep_over_the_beacon_timeout_ends_the_link_without_goodbye() {
+    // R2: 7 s without a beacon: reason 200 during the sleep, as on the chip
+    // (ESP-IDF: connections are not kept in light sleep). No frame of the
+    // station, so no deauthentication.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0)]),
+        vec![ap("ap1", "home", "secret123", 6, 5.0)],
+        &["esp"],
+    );
+    sim.start_sta("esp");
+    connected(&sim.connect("esp", "home", "secret123"));
+    let t = sim.world.now();
+    sim.world.light_sleep("esp", t).unwrap();
+    let lost = sim.wait("esp", 7_000 * MS, |e| {
+        matches!(e, Event::StaDisconnected { .. })
+    });
+    assert_eq!(disconnect_reason(&lost), reason::BEACON_TIMEOUT);
+    let at = lost.unwrap().time_ps;
+    assert!((t + 6_000 * MS..t + 6_200 * MS).contains(&at), "{at}");
+    sim.run(t + 7_000 * MS - sim.world.now());
+    let wake = sim.world.now();
+    assert!(
+        sent_frames(&sim.trace.lines(), "esp")
+            .iter()
+            .all(|(s, _)| *s < t)
+    );
+    sim.world.wake("esp", wake).unwrap();
+    connected(&sim.connect("esp", "home", "secret123"));
+}
+
+#[test]
+fn light_sleep_of_the_own_access_point_stops_its_beacons() {
+    // R2 for an access point on the chip: no beacon in the sleep, its
+    // station loses the link (reason 200); beacons again after the wake-up.
+    let mut sim = Sim::new(
+        config(&[("ap", 0.0), ("sta", 4.0)]),
+        Vec::new(),
+        &["ap", "sta"],
+    );
+    start_both(&mut sim, "ap", 3);
+    sim.start_sta("sta");
+    connected(&sim.connect("sta", "own", ""));
+    let t = sim.world.now();
+    sim.world.light_sleep("ap", t).unwrap();
+    let lost = sim.wait("sta", 10_000 * MS, |e| {
+        matches!(e, Event::StaDisconnected { .. })
+    });
+    assert_eq!(disconnect_reason(&lost), reason::BEACON_TIMEOUT);
+    let wake = sim.world.now();
+    assert!(
+        sent_frames(&sim.trace.lines(), "ap")
+            .iter()
+            .all(|(s, _)| *s <= t)
+    );
+    sim.world.wake("ap", wake).unwrap();
+    sim.run(500 * MS);
+    // Every 102.4 ms, after a frame queued before the sleep.
+    let frames = sent_frames(&sim.trace.lines(), "ap");
+    let after: Vec<_> = frames.iter().filter(|(s, _)| *s >= wake).collect();
+    assert!(after.len() >= 5, "{frames:?}");
+}
+
+#[test]
+fn wake_without_sleep_and_sleep_before_the_start_change_nothing() {
+    // Negative: no state change without a sleep; a second sleep or wake-up
+    // is ignored; only emulator nodes have a chip.
+    let mut sim = Sim::new(
+        config(&[("esp", 0.0)]),
+        vec![ap("ap1", "home", "secret123", 6, 5.0)],
+        &["esp"],
+    );
+    sim.world.light_sleep("esp", 5 * MS).unwrap();
+    sim.world.light_sleep("esp", 6 * MS).unwrap();
+    assert_eq!(sim.world.now(), 6 * MS);
+    assert_eq!(sim.world.take_radio_states(), []);
+    sim.world.wake("esp", 7 * MS).unwrap();
+    sim.world.wake("esp", 8 * MS).unwrap();
+    assert_eq!(sim.world.take_radio_states(), []);
+    sim.start_sta("esp");
+    connected(&sim.connect("esp", "home", "secret123"));
+    let states = sim.world.take_radio_states();
+    sim.world.wake("esp", sim.world.now()).unwrap();
+    assert_eq!(sim.world.take_radio_states(), []);
+    assert!(!states.is_empty());
+    for call in [World::light_sleep, World::wake] {
+        let error = call(&mut sim.world, "ap1", 9_000 * MS).unwrap_err();
+        assert_eq!(error.to_string(), "unknown radio node 'ap1'");
+    }
+}

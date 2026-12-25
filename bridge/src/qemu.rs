@@ -446,6 +446,43 @@ impl RadioBoard {
     }
 }
 
+/// What a QEMU run gave the Wi-Fi world: a firmware message (hex) or a
+/// sleep change of the chip (emu#073).
+enum Change {
+    Message(String),
+    Sleep(String),
+}
+
+impl Change {
+    /// Order at the same time.
+    fn rank(&self) -> u8 {
+        match self {
+            Self::Sleep(state) if state == "active" => 0,
+            Self::Message(_) => 1,
+            Self::Sleep(_) => 2,
+        }
+    }
+}
+
+/// A line with its time in ps.
+type Timed = (u64, String);
+
+/// Adds the `wifi` lines `messages` and the `sleep` lines `sleeps` of `node`.
+fn add_changes(
+    changes: &mut Vec<(String, u64, Change)>,
+    node: &str,
+    messages: Vec<Timed>,
+    sleeps: Vec<Timed>,
+) {
+    let messages = messages.into_iter().map(|(t, m)| (t, Change::Message(m)));
+    let sleeps = sleeps.into_iter().map(|(t, s)| (t, Change::Sleep(s)));
+    changes.extend(
+        messages
+            .chain(sleeps)
+            .map(|(t, c)| (node.to_string(), t, c)),
+    );
+}
+
 fn board_error(id: &str, error: &Error) -> Error {
     Error::Radio {
         code: "EMU073",
@@ -717,17 +754,29 @@ impl Qemu {
                 self.child.advance(target)?
             };
             let reached = self.child.now().as_ps();
-            let own = self.child.take_wifi().into_iter();
-            let mut messages: Vec<_> = own.map(|m| (wifi.node.clone(), m)).collect();
+            let mut messages = Vec::new();
+            let (own, sleeps) = (self.child.take_wifi(), self.child.take_sleeps());
+            add_changes(&mut messages, &wifi.node, own, sleeps);
             for board in &mut wifi.boards {
                 let sent = board.run(SimTime::from_ps(reached))?;
-                messages.extend(sent.into_iter().map(|m| (board.id.clone(), m)));
+                add_changes(&mut messages, &board.id, sent, board.child.take_sleeps());
             }
-            messages.sort_by_key(|(_, (time, _))| *time);
-            for (node, (time, text)) in messages {
-                match unhex(&text) {
-                    Some(bytes) => wifi.world.command(&node, time, &bytes)?,
-                    None => eprintln!("warning EMU071: wifi line from QEMU is no hex: '{text}'"),
+            // Same time: a wake-up first, a sleep after the messages.
+            messages.sort_by_key(|(_, time, change)| (*time, change.rank()));
+            for (node, time, change) in messages {
+                match change {
+                    Change::Message(text) => match unhex(&text) {
+                        Some(bytes) => wifi.world.command(&node, time, &bytes)?,
+                        None => {
+                            eprintln!("warning EMU071: wifi line from QEMU is no hex: '{text}'");
+                        }
+                    },
+                    // emu#073: deep sleep is as `EN` low.
+                    Change::Sleep(state) => match state.as_str() {
+                        "light_sleep" => wifi.world.light_sleep(&node, time)?,
+                        "deep_sleep" => wifi.world.power_off(&node, time)?,
+                        _ => wifi.world.wake(&node, time)?,
+                    },
                 }
             }
             wifi.world.run_until(reached.max(wifi.world.now()))?;
@@ -792,7 +841,15 @@ impl Adapter for Qemu {
         let stop = if self.wifi.is_some() {
             self.advance_wifi(until)?
         } else {
-            self.child.advance(until)?
+            // emu#073: a `sleep` line stops the run; only the Wi-Fi world
+            // needs it.
+            loop {
+                let stop = self.child.advance(until)?;
+                let slept = !self.child.take_sleeps().is_empty();
+                if !(slept && matches!(stop, Stop::Reached(_)) && self.child.now() < until) {
+                    break stop;
+                }
+            }
         };
         // UART0 TX: `lohuwika_mem` report lines (emu#022 R4).
         if let Stop::Uart(uart) = &stop
@@ -836,11 +893,13 @@ impl Adapter for Qemu {
 
     fn pin_refused(&self, pin: &str) -> Option<String> {
         let module = self.module?;
-        let part = module_use(module, pin)?;
-        Some(format!(
-            "{pin} is used by the {part} of module '{}'",
-            module.name
-        ))
+        if let Some(part) = module_use(module, pin) {
+            return Some(format!(
+                "{pin} is used by the {part} of module '{}'",
+                module.name
+            ));
+        }
+        module_lacks(module, pin).then(|| format!("{pin} has no pin on module '{}'", module.name))
     }
 
     fn output_refused(&self, pin: &str) -> Option<String> {
@@ -962,10 +1021,16 @@ fn module_use(module: &Module, pin: &str) -> Option<&'static str> {
     module.reserved(gpio_number(pin)?)
 }
 
+/// [`Module::has_no_pin`] for a pin name.
+fn module_lacks(module: &Module, pin: &str) -> bool {
+    gpio_number(pin).is_some_and(|gpio| module.has_no_pin(gpio))
+}
+
 /// `EN` and input-only pins have no output; `EN` and every GPIO pad are
-/// inputs (emu#046). Pins that `module` uses itself offer nothing (emu#049).
+/// inputs (emu#046). Pins that `module` uses itself (emu#049) or has no pin
+/// for (emu#085) offer nothing.
 fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
-    if module.is_some_and(|module| module_use(module, pin).is_some()) {
+    if module.is_some_and(|module| module_use(module, pin).is_some() || module_lacks(module, pin)) {
         return PinCaps::default();
     }
     let en = pin == "EN" && has_en(chip);

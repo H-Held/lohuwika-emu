@@ -38,6 +38,12 @@ lohuwika-emu serve --target esp32s3 --firmware downloads/examples/esp32s3/mem.bi
   matrix, [chip-matrix.md](chip-matrix.md)): listed in `hello` without a mode. In `pinmap`: `P0010`
   `invalid value for 'pin' in 'pinmap': GPIO6 is used by the flash of module '<name>'`
   (or `by the PSRAM`).
+- Pads the module has no pin for (`not_led_out` of the chip matrix, emu#085:
+  ESP32 GPIO37 and GPIO38 on every module; ESP32-S3-WROOM-1 GPIO33 and
+  GPIO34, without PSRAM also GPIO26): listed in `hello` without a mode. In
+  `pinmap`: `P0010`
+  `invalid value for 'pin' in 'pinmap': GPIO37 has no pin on module '<name>'`.
+  Flash and PSRAM come first: a pad the module uses gets that text.
 - Module for another chip or target:
   `error EMU042: module '<name>' is for <chip>, not for target '<target>'`.
 - Without `--module`: as before (flash = image size, no PSRAM).
