@@ -81,3 +81,5 @@
 | 080 | Memory limits and NVS retention per matrix (esp32, esp32s3) | done | 2026-12-25 | dev | [080](080-memory-nvs-matrix/SUMMARY.md) |
 | 092 | Test: NVS rewrite test times out under machine load | done | 2026-12-25 | dev | [092](092-nvs-test-wall-timeout/SUMMARY.md) |
 | 056 | Instruction timing: documented error bounds of 4 ns per instruction (esp32, esp32s3) | done | 2026-12-25 | dev | [056](056-instruction-timing/SUMMARY.md) |
+| 085 | `serve --module` offers pads that have no module pin | done | 2026-12-25 | dev | [085](085-module-pads-without-pin/SUMMARY.md) |
+| 070 | AVR without `pwm`: wrong or missing PWM edges of simavr | done | 2026-12-25 | dev | [070](070-avr-edge-mode-pwm-faults/SUMMARY.md) |

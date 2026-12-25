@@ -836,11 +836,13 @@ impl Adapter for Qemu {
 
     fn pin_refused(&self, pin: &str) -> Option<String> {
         let module = self.module?;
-        let part = module_use(module, pin)?;
-        Some(format!(
-            "{pin} is used by the {part} of module '{}'",
-            module.name
-        ))
+        if let Some(part) = module_use(module, pin) {
+            return Some(format!(
+                "{pin} is used by the {part} of module '{}'",
+                module.name
+            ));
+        }
+        module_lacks(module, pin).then(|| format!("{pin} has no pin on module '{}'", module.name))
     }
 
     fn output_refused(&self, pin: &str) -> Option<String> {
@@ -962,10 +964,16 @@ fn module_use(module: &Module, pin: &str) -> Option<&'static str> {
     module.reserved(gpio_number(pin)?)
 }
 
+/// [`Module::has_no_pin`] for a pin name.
+fn module_lacks(module: &Module, pin: &str) -> bool {
+    gpio_number(pin).is_some_and(|gpio| module.has_no_pin(gpio))
+}
+
 /// `EN` and input-only pins have no output; `EN` and every GPIO pad are
-/// inputs (emu#046). Pins that `module` uses itself offer nothing (emu#049).
+/// inputs (emu#046). Pins that `module` uses itself (emu#049) or has no pin
+/// for (emu#085) offer nothing.
 fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
-    if module.is_some_and(|module| module_use(module, pin).is_some()) {
+    if module.is_some_and(|module| module_use(module, pin).is_some() || module_lacks(module, pin)) {
         return PinCaps::default();
     }
     let en = pin == "EN" && has_en(chip);
