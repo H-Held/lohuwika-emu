@@ -10,7 +10,7 @@ counts.
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | in-progress | medium | dennisclaude1 | dev | 053 (done) |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | in-progress | medium | dennisclaude1 | dev | 009 (done) |
-| 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | ready | medium | none | dev | 063 (done) |
+| 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | in-progress | medium | dennisclaude1 | dev | 063 (done) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | in-progress | hard | dennisclaude1 | dev | 078 (done) |
 | 084 | [Chip matrix loader: wrong checks for large numbers](084-matrix-number-checks/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
