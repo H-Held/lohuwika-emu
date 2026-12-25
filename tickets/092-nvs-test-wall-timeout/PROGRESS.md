@@ -22,3 +22,7 @@ Fix and negative test done. C1 (load) runs.
 ## Tests
 
 - `step_over_the_wall_limit_fails_with_timeout` (C3, R2): passes (2.86 s).
+- C1 (R1): the NVS test with 8 busy loops (`nice -n 19`, so other agents were
+  not slowed) on 69db914: `ok. 1 passed` in 780.16 s, load 5.7 at the start,
+  13.95 at the end.
+- C2: counts 2000 and 300 and all `assert_eq!` unchanged (`git diff`).
