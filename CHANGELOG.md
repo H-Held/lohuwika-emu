@@ -221,6 +221,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#086): an input pad that the engine has not driven
+  reads 1 with the internal pull-up on, on every pad with a pull resistor.
+  QEMU patch `0024`: ESP32-S3 IO_MUX in the GPIO model, ESP32 RTC IO pull
+  bits for the RTC pads. The `pull-up` cells of the matrix run pass. (Z)
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
