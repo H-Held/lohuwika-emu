@@ -12,6 +12,8 @@ counts.
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | in-progress | hard | dennisclaude1 | dev | 079 (done) |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
+| 097 | [ESP32, ESP32-S3: I2C write after an address NACK without ack check](097-esp32-i2c-nack-without-ack-check/rd.md) | ready | medium | none | dev | none |
+| 098 | [ESP32, ESP32-S3: 8 and 16 bit access to the SPI2 registers](098-esp32-gpspi-sub-word-access/rd.md) | ready | easy | none | dev | none |
 
 ## Releases
 
@@ -24,7 +26,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
-- Next cleanup: also review 080, 092, 056, 085, 070, 073. They merged while cleanup 093 ran, so their INDEX rows come before 093 (2026-12-25).
+- 097, 098: bugs found by cleanup 096 in the QEMU patches of 088 and 089 (2026-12-25).
 - 087 to 090: gaps found by the matrix run 079 (merged 2026-12-25; 086, 087 done); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
