@@ -1,6 +1,6 @@
 # 089 - ESP32, ESP32-S3: SPI2 master transfers and signals on the pins
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (GPSPI models, GPIO matrix signals)
 - Task: none
 - Requested by: matrix run emu#079 (gap, rule of emu#045 R5)
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/089-spi-master-pins
 - Merge into: dev
-- Needs: 079 (gap tests on `dev`)
+- Needs: 079 (done)
 - Related: 045, 079
 - Decision: none
 - Version impact: Z
