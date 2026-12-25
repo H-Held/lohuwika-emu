@@ -145,8 +145,9 @@ memory comes from `[memory]`.
 | `source` | Module datasheet |
 
 A GPIO is in at most one of the three lists. `serve --module` refuses
-`flash_pins` and `psram_pins` (emu#049). `not_led_out` is data only: the
-target still offers these pads (open point of emu#078).
+`flash_pins` and `psram_pins` (emu#049) and `not_led_out` (emu#085). The
+target keeps its own copy (`Module::reserved`, `Module::has_no_pin`);
+`target_agrees_with_the_matrix` compares it with the file.
 
 ## Add a chip
 
