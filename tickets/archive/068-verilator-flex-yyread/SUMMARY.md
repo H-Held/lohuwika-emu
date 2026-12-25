@@ -35,6 +35,7 @@
 | `cargo test --release --locked -p lohuwika-emu --test rtl` (new Verilator, empty cache) | 14 passed, 0 failed |
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo deny check`, `cargo test --release --locked --manifest-path tools/hygiene/Cargo.toml` | pass |
 | `cargo test --workspace --release --locked --no-fail-fast` on `6fb329a` (all time classes) | 649 passed, 0 failed, 7 ignored |
+| same on `d116588` (`dev` merged in: 081, 053, 078, 052, 083, 009; shared QEMU with 0018, 0019) | 694 passed, 0 failed, 2 ignored |
 
 ## Test changes
 
