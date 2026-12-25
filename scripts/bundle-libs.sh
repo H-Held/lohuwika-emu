@@ -53,7 +53,8 @@ for program in "$@"; do
   out=$(ldd "$program") || fail "ldd $program failed"
   while read -r name arrow path _; do
     [ "$arrow" = "=>" ] || continue
-    system "$name" && continue
+    # The loader can be listed by path ("/lib64/ld-linux-x86-64.so.2 => ...").
+    system "${name##*/}" && continue
     [ "$path" != "not" ] || fail "$program needs $name, not found on the build host"
     [ -e "$libdir/$name" ] && continue
     cp -L "$path" "$libdir/$name"

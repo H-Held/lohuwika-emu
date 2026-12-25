@@ -165,7 +165,8 @@ fn stubs(dir: &Path) {
         format!(
             r#"base="	linux-vdso.so.1 (0x1)
 	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x2)
-	/lib64/ld-linux-x86-64.so.2 (0x3)"
+	/lib64/ld-linux-x86-64.so.2 (0x3)
+	/lib64/ld-linux-x86-64.so.2 => /usr/lib64/ld-linux-x86-64.so.2 (0xb)"
 case "$(basename "$1")" in
   qemu-system-xtensa) printf '%s\n' "	libglib-2.0.so.0 => {sys}/libglib-2.0.so.0 (0x4)" "	libgcrypt.so.20 => {sys}/libgcrypt.so.20 (0x5)" "	libz.so.1 => {sys}/libz.so.1 (0x6)" "	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x7)" ;;
   lohuwika-emu-simavr) printf '%s\n' "	libelf.so.1 => {sys}/libelf.so.1 (0x8)" "	libz.so.1 => {sys}/libz.so.1 (0x6)" ;;
@@ -757,7 +758,8 @@ fn missing_or_unowned_library_stops() {
 
 #[test]
 fn base_system_libraries_stay_out() {
-    // glibc, libstdc++, libgcc: from the system (R8).
+    // glibc, libstdc++, libgcc: from the system (R8). The loader also in the
+    // form "<path> => <path>" (glibc ldd on other distributions): no copy.
     let r = Repo::new("baselib");
     let out = bundle(&r, "verilator_bin");
     ok(&out);
