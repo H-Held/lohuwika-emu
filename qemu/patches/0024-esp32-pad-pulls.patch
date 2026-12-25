@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#086): internal pull-up of the pads. An input pad that the
+# engine has not driven reads 1 with its pull-up on. ESP32-S3: IO_MUX is
+# mapped to the GPIO model (register 0 PIN_CTRL, register n + 1 GPIOn), all
+# 49 pads. ESP32: the RTC pads (GPIO0, 2, 4, 12 to 15, 25 to 27, 32 to 39)
+# take the pull-up from the RUE bits of RTC IO, not from IO_MUX; RTC IO keeps
+# what the firmware writes. GPIO34 to GPIO39 have no pull resistor. Pull-down
+# or no pull reads 0; pull-up and pull-down both on read 1. Applies after
+# 0022; number 0023 belongs to emu#091.
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -131,12 +131,14 @@
+ 
+ /* lohuwika-emu (emu#046): level of every pad as GPIO_IN / GPIO_IN1 show it.
+  * Output enabled: own output (loopback). Else the level the engine drives,
+- * else the pull-up of IO_MUX (pins 0 to 31). */
++ * else the pull-up (emu#086: from IO_MUX, on ESP32 RTC pads from RTC IO).
++ * A pull-down or no pull reads 0; pull-up and pull-down both on read 1. */
+ static uint64_t esp32_gpio_pad_levels(Esp32GpioState *s)
+ {
+     uint64_t enable = s->gpio_enable | (uint64_t)s->gpio_enable1 << 32;
+     uint64_t out = s->gpio_out | (uint64_t)s->gpio_out1 << 32;
+-    uint64_t outside = (s->in_level & s->in_driven) | (s->gpio_pullup & ~s->in_driven);
++    uint64_t pull = (s->gpio_pullup & ~s->rtc_pads) | (s->rtc_pullup & s->rtc_pads);
++    uint64_t outside = (s->in_level & s->in_driven) | (pull & ~s->in_driven);
+ 
+     return (out & enable) | (outside & ~enable);
+ }
+@@ -351,9 +353,9 @@
+ static uint64_t esp32_iomux_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32GpioState *s = ESP32_GPIO(opaque);
+-    int pin = addr / 4;
+-    if (pin < s->num_gpios) {
+-        return s->iomux_regs[pin];
++    unsigned reg = addr / 4;
++    if (reg < ESP_GPIO_IOMUX_REGS) {
++        return s->iomux_regs[reg];
+     }
+     return 0;
+ }
+@@ -362,20 +364,22 @@
+                               uint64_t value, unsigned int size)
+ {
+     Esp32GpioState *s = ESP32_GPIO(opaque);
+-    int pin = addr / 4;
+-    if (pin < s->num_gpios) {
+-        s->iomux_regs[pin] = (uint32_t)value;
+-        /* lohuwika-emu (emu#021): register to pin map of the ESP32 */
++    unsigned reg = addr / 4;
++    int pin = reg;
++    if (reg < ESP_GPIO_IOMUX_REGS) {
++        s->iomux_regs[reg] = (uint32_t)value;
++        /* lohuwika-emu (emu#021, emu#086): register to pin map (ESP32 order,
++         * ESP32-S3 PIN_CTRL first) */
+         if (s->iomux_pins) {
+-            pin = (unsigned)pin < s->iomux_pin_count ? s->iomux_pins[pin] : -1;
++            pin = reg < s->iomux_pin_count ? s->iomux_pins[reg] : -1;
+         }
+-        if (pin < 0 || pin >= 32) {
++        if (pin < 0 || !has_pin(s, pin)) {
+             return;
+         }
+         if (value & (1 << ESP_IOMUX_FUN_PU_BIT)) {
+-            s->gpio_pullup |= (1u << pin);
++            s->gpio_pullup |= (1ull << pin);
+         } else {
+-            s->gpio_pullup &= ~(1u << pin);
++            s->gpio_pullup &= ~(1ull << pin);
+         }
+         esp32_gpio_update_irq(s);   /* lohuwika-emu (emu#046) */
+     }
+@@ -387,6 +391,47 @@
+     .endianness = DEVICE_LITTLE_ENDIAN,
+ };
+ 
++/* lohuwika-emu (emu#086): RTC IO registers (ESP32). Every register keeps what
++ * the firmware writes; the pull-up bits of the pads in rtc_pulls set the
++ * pull-up of those pads. */
++static uint64_t esp32_rtcio_read(void *opaque, hwaddr addr, unsigned int size)
++{
++    Esp32GpioState *s = ESP32_GPIO(opaque);
++    unsigned reg = addr / 4;
++    return reg < ESP_GPIO_RTCIO_REGS ? s->rtcio_regs[reg] : 0;
++}
++
++static void esp32_rtcio_write(void *opaque, hwaddr addr,
++                              uint64_t value, unsigned int size)
++{
++    Esp32GpioState *s = ESP32_GPIO(opaque);
++    unsigned reg = addr / 4;
++    if (reg >= ESP_GPIO_RTCIO_REGS) {
++        return;
++    }
++    s->rtcio_regs[reg] = (uint32_t)value;
++    for (unsigned i = 0; i < s->rtc_pull_count; i++) {
++        const struct esp32_gpio_rtc_pull *p = &s->rtc_pulls[i];
++        if (p->offset / 4 != reg) {
++            continue;
++        }
++        if ((value >> p->bit) & 1) {
++            s->rtc_pullup |= 1ull << p->pin;
++        } else {
++            s->rtc_pullup &= ~(1ull << p->pin);
++        }
++    }
++    esp32_gpio_update_irq(s);
++}
++
++static const MemoryRegionOps rtcio_ops = {
++    .read  = esp32_rtcio_read,
++    .write = esp32_rtcio_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .impl.min_access_size = 4,
++    .impl.max_access_size = 4,
++};
++
+ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32GpioState *s = ESP32_GPIO(obj);
+@@ -404,6 +449,9 @@
+     s->gpio_enable1 = 0;
+     s->gpio_pullup = 0;
+     memset(s->iomux_regs, 0, sizeof(s->iomux_regs));
++    /* lohuwika-emu (emu#086): RTC IO pulls off, as at power-on */
++    s->rtc_pullup = 0;
++    memset(s->rtcio_regs, 0, sizeof(s->rtcio_regs));
+     /* lohuwika-emu (emu#040): every UART input from its IO_MUX pin */
+     memset(s->func_in_sel, 0, sizeof(s->func_in_sel));
+     esp32_gpio_uart_routes(s, true);
+@@ -439,6 +487,11 @@
+                           TYPE_ESP32_GPIO ".iomux", 0x200);
+     sysbus_init_mmio(sbd, &s->iomux);
+ 
++    /* lohuwika-emu (emu#086): mapped by the machine that sets rtc_pulls */
++    memory_region_init_io(&s->rtcio, obj, &rtcio_ops, s,
++                          TYPE_ESP32_GPIO ".rtcio", 0x400);
++    sysbus_init_mmio(sbd, &s->rtcio);
++
+     sysbus_init_irq(sbd, &s->irq);
+ }
+ 
+--- a/hw/gpio/esp32s3_gpio.c
++++ b/hw/gpio/esp32s3_gpio.c
+@@ -28,6 +28,10 @@
+     { 15, 15, 17, 18 },
+ };
+ 
++/* lohuwika-emu (emu#086): IO_MUX register 0 is PIN_CTRL, register n + 1 is
++ * GPIOn (ESP-IDF io_mux_reg.h) */
++static int8_t esp32s3_iomux_pins[50];
++
+ static void esp32s3_gpio_init(Object *obj)
+ {
+     /* Set the default value for the property */
+@@ -65,6 +69,12 @@
+     s->pcpu_int_off = 0x5c;
+     s->pcpu_int1_off = 0x68;
+     s->pcpu_ena = 1u << 0;
++    esp32s3_iomux_pins[0] = -1;
++    for (unsigned pin = 0; pin < 49; pin++) {
++        esp32s3_iomux_pins[pin + 1] = pin;
++    }
++    s->iomux_pins = esp32s3_iomux_pins;
++    s->iomux_pin_count = ARRAY_SIZE(esp32s3_iomux_pins);
+ }
+ 
+ /* If we need to override any function from the parent (reset, realize, ...), it shall be done
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -659,6 +659,17 @@
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_IO_MUX_BASE - DR_REG_DPORT_APB_BASE +
+                                             APB_REG_BASE, mr_apb, 0);
+     }
++    /* lohuwika-emu (emu#086): RTC IO registers of the GPIO model, above the
++     * quiet region "esp32.rtcio" */
++    {
++        MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->gpio), 2);
++        MemoryRegion *mr_apb = g_new(MemoryRegion, 1);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_RTCIO_BASE, mr, 0);
++        memory_region_init_alias(mr_apb, OBJECT(&s->gpio), "esp32.rtcio-apb", mr, 0,
++                                 memory_region_size(mr));
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_RTCIO_BASE - DR_REG_DPORT_APB_BASE +
++                                            APB_REG_BASE, mr_apb, 0);
++    }
+ 
+     for (int i = 0; i < ESP32_UART_COUNT; ++i) {
+         const hwaddr uart_base[] = {DR_REG_UART_BASE, DR_REG_UART1_BASE, DR_REG_UART2_BASE};
+@@ -890,6 +901,18 @@
+         gpio->acpu_int1_off = 0x74;
+         gpio->pcpu_ena = 1u << 2;
+         gpio->acpu_ena = 1u << 0;
++        /* lohuwika-emu (emu#086): the RTC pads take their pull resistors
++         * from RTC IO (RUE bits, ESP-IDF rtc_io_periph.c); GPIO34 to GPIO39
++         * have none */
++        static const struct esp32_gpio_rtc_pull rtc_pulls[] = {
++            { 0x84, 27, 25 }, { 0x88, 27, 26 }, { 0x8c, 27, 33 }, { 0x8c, 22, 32 },
++            { 0x94, 27, 4 }, { 0x98, 27, 0 }, { 0x9c, 27, 2 }, { 0xa0, 27, 15 },
++            { 0xa4, 27, 13 }, { 0xa8, 27, 12 }, { 0xac, 27, 14 }, { 0xb0, 27, 27 },
++        };
++        gpio->rtc_pads = (1ull << 0) | (1ull << 2) | (1ull << 4) | (0xfull << 12) |
++                         (0x7ull << 25) | (0xffull << 32);
++        gpio->rtc_pulls = rtc_pulls;
++        gpio->rtc_pull_count = ARRAY_SIZE(rtc_pulls);
+     }
+ 
+     object_initialize_child(obj, "dport", &s->dport, TYPE_ESP32_DPORT);
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -982,8 +982,8 @@
+  * lohuwika-emu (emu#006 R9): create_unimplemented_device() maps at priority
+  * -1000, below the catch-all esp32s3.iomem (priority 0), so the device never
+  * sees an access and cannot report EMU017. Peripherals that firmware uses
+- * on purpose (RMT) are mapped above the catch-all. IO_MUX stays below: every
+- * GPIO program writes it and the GPIO model does not need it.
++ * on purpose (RMT) are mapped above the catch-all. IO_MUX belongs to the GPIO
++ * model (emu#086), the unimplemented device below it is never reached.
+  */
+ static void esp32s3_soc_add_visible_unimp_device(const char *name, hwaddr base, size_t size)
+ {
+@@ -1173,6 +1173,10 @@
+         /* lohuwika-emu (emu#046): GPIO interrupt */
+         sysbus_connect_irq(SYS_BUS_DEVICE(&ss->gpio), 0,
+                            qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
++        /* lohuwika-emu (emu#086): IO_MUX registers of the GPIO model (pull
++         * resistors), above the catch-all region */
++        mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ss->gpio), 1);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_IO_MUX_BASE, mr, 1);
+     }
+ 
+     /* LEDC realization (lohuwika-emu, emu#006) */
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -36,7 +36,17 @@
+     int rx_pin;
+ };
+ 
++/* lohuwika-emu (emu#086): pull-up bit <bit> of RTC IO register <offset>
++ * belongs to <pin> */
++struct esp32_gpio_rtc_pull {
++    uint32_t offset;
++    unsigned bit;
++    unsigned pin;
++};
++
++#define ESP_GPIO_RTCIO_REGS 256
+ #define ESP_GPIO_IN_SIGNALS 256
++#define ESP_GPIO_IOMUX_REGS 64
+ #define ESP_GPIO_MAX_UARTS 4
+ 
+ /* IO_MUX register bit definitions */
+@@ -55,7 +65,7 @@
+     /* GPIO output loopback state */
+     uint32_t gpio_out;
+     uint32_t gpio_enable;
+-    uint32_t gpio_pullup;   /* bitmask: pins with pull-up enabled */
++    uint64_t gpio_pullup;   /* bitmask: pins with the IO_MUX pull-up enabled */
+     uint32_t out_off;       /* GPIO_OUT_REG offset */
+     uint32_t out_w1ts_off;  /* GPIO_OUT_W1TS_REG offset */
+     uint32_t out_w1tc_off;  /* GPIO_OUT_W1TC_REG offset */
+@@ -64,8 +74,9 @@
+     uint32_t enable_w1tc_off;
+     uint32_t in_off;        /* GPIO_IN_REG offset */
+ 
+-    /* IO_MUX state */
+-    uint32_t iomux_regs[ESP_GPIO_MAX_PINS];
++    /* IO_MUX state (lohuwika-emu, emu#086: one register per pin and the
++     * ESP32-S3 PIN_CTRL in front) */
++    uint32_t iomux_regs[ESP_GPIO_IOMUX_REGS];
+     uint32_t num_gpios;
+ 
+     /* lohuwika-emu (emu#006): GPIO matrix outputs and reported pin states */
+@@ -121,6 +132,16 @@
+     /* Bits of GPIO_PINn_INT_ENA that enable the PRO and APP CPU interrupt */
+     uint32_t pcpu_ena;
+     uint32_t acpu_ena;
++
++    /* lohuwika-emu (emu#086): pads whose pull resistors the RTC IO block
++     * sets (ESP32), not IO_MUX; the RTC IO registers (region 2) and the
++     * pull-up bit of each such pad. rtc_pulls NULL: no RTC IO region. */
++    MemoryRegion rtcio;
++    uint64_t rtc_pads;
++    uint64_t rtc_pullup;
++    const struct esp32_gpio_rtc_pull *rtc_pulls;
++    unsigned rtc_pull_count;
++    uint32_t rtcio_regs[ESP_GPIO_RTCIO_REGS];
+ } Esp32GpioState;
+ 
+ typedef struct Esp32GpioClass {
