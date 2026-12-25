@@ -91,6 +91,10 @@ Bytes, `MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT`, after boot:
 Tests: `heap_flash_and_psram_follow_the_module`,
 `psram_of_the_other_mode_is_not_found`.
 
+Every module of the chip matrix, bounds from the matrix, first and last
+byte of each region: [esp32-memory-matrix.md](esp32-memory-matrix.md)
+(emu#080).
+
 ### 2. Memory fill of `validate` (`lohuwika-emu mem`)
 
 `lohuwika-emu mem downloads/examples/<chip>/build-validate/validate.elf --module <m>`
@@ -146,6 +150,9 @@ Tests: `memory_fill_of_validate`,
   Page programs still take no extra time.
 
 Test: `nvs_rewrites_and_sector_erases_keep_working` (`speed_slow`).
+
+NVS after a reset, NVS full, random NVS sequence:
+[esp32-memory-matrix.md](esp32-memory-matrix.md) (emu#080).
 
 ### 4. Interrupts and serial output
 

@@ -940,3 +940,7 @@ mod sleep;
 #[cfg(target_os = "linux")]
 #[path = "esp32/matrix.rs"]
 mod matrix;
+
+// Memory limits and NVS retention per chip matrix (emu#080).
+#[path = "esp32/memory_matrix.rs"]
+mod memory_matrix;
