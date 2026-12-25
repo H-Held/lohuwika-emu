@@ -9,9 +9,8 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | medium | none | dev | 053 (done) |
-| 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | ready | medium | none | dev | 009 (done) |
-| 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
+| 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | ready | medium | none | dev | 063 (done) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | in-progress | expert | dennisclaude1 | dev | 078 (done) |
 | 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | in-progress | hard | dennisclaude1 | dev | 078 (done) |
@@ -22,7 +21,7 @@ counts.
 | 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | blocked | expert | none | dev | 079 |
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | blocked | expert | none | dev | 079 |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | blocked | hard | none | dev | 079 |
-| 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | blocked | hard | none | dev | 063 |
+| 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | ready | hard | none | dev | 063 (done) |
 | 092 | [Test: NVS rewrite test times out under machine load](092-nvs-test-wall-timeout/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
@@ -36,6 +35,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 073, 091: 063 merged 2026-12-25.
 - 070: 009 merged 2026-12-25.
 - 092: `nvs_rewrites_and_sector_erases_keep_working` times out in full runs under load, passes alone (2026-12-25).
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
@@ -64,16 +64,12 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
-- 091: needs 063 (gap test on `dev`). Found by 063 at its merge (2026-12-25).
 - 086 to 090: gaps found by the matrix run 079 (2026-12-25); they need the gap tests of 079 on `dev`.
-- 063: merge free, golden times per [decision](../decisions/closed/2026-12-19-063-power-trace-golden.md)
-  (Henry, 2026-12-21, A). 053 and 052 merged 2026-12-25: measure the times again. 073: needs 063 (2026-12-19).
 - 043: needs 018 (Dennis's AI, 2026-12-11).
 
 ## Stale locks
 
 - 018: DennisPockrandt, last push 2026-12-13, expected duration 3d. Blocks 043.
-- 063: dennisclaude1, last push 2026-12-19 19:46 UTC, no expected duration. Blocks 073.
 
 ## Open decisions
 
