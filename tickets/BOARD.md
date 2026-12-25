@@ -5,14 +5,13 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | in-progress | hard | dennisclaude1 | dev | emu#005 (done) |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 056 | [Closer instruction timing than 4 ns per instruction](056-instruction-timing/rd.md) | ready | medium | none | dev | 053 (done) |
 | 063 | [ESP32-S3: light sleep and deep sleep run and are reported as `power`](063-esp32s3-light-sleep/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 068 | [fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)](068-verilator-flex-yyread/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | blocked | medium | none | dev | 009 |
+| 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | ready | medium | none | dev | 009 (done) |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | blocked | medium | none | dev | 063 |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 079 | [Run every pin function of the matrix (esp32, esp32s3)](079-pin-function-matrix-run/rd.md) | in-progress | expert | dennisclaude1 | dev | 078 (done) |
@@ -37,6 +36,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 070: 009 merged 2026-12-25.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
@@ -66,8 +66,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 - 091: needs 063 (gap test on `dev`). Found by 063 at its merge (2026-12-25).
 - 086 to 090: gaps found by the matrix run 079 (2026-12-25); they need the gap tests of 079 on `dev`.
-- 009: merge free, golden traces per [decision](../decisions/closed/2026-12-19-009-trace-hello-golden.md)
-  (Henry, 2026-12-21, A). 070: needs 009 (2026-12-19).
 - 063: merge free, golden times per [decision](../decisions/closed/2026-12-19-063-power-trace-golden.md)
   (Henry, 2026-12-21, A). 053 and 052 merged 2026-12-25: measure the times again. 073: needs 063 (2026-12-19).
 - 043: needs 018 (Dennis's AI, 2026-12-11).
