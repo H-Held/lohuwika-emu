@@ -213,6 +213,12 @@ int main(void)
 			lohuwika_emu_power(&fixture, "cpu", level ? "active" : "idle",
 					 level ? 80000000 : 0, level ? NULL : "waiti");
 #endif
+#ifdef FIXTURE_SLEEP
+			/* emu#073: power and sleep at a light sleep and its wake-up. */
+			lohuwika_emu_power(&fixture, "cpu", level ? "active" : "light_sleep",
+					 level ? 80000000 : 0, NULL);
+			lohuwika_emu_sleep(&fixture, level ? "active" : "light_sleep");
+#endif
 #endif
 		}
 	}
