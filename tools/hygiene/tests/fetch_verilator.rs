@@ -26,6 +26,9 @@ const PATCH: &str = "\n// lohuwika (scripts/fetch-verilator.sh): flex 2.7 declar
 int V3LexerBase::yyread(char* buf, size_t max_size) {\n    \
 return LexerInput(buf, static_cast<int>(max_size));\n}\n";
 
+/// Lexer output of a flex that defines no `yyread()`.
+const FLEX_WITHOUT_YYREAD: &str = "int yylex() { return 0; }";
+
 /// Line of flex 2.7.20 output that defines `yyread()`.
 const FLEX_WITH_YYREAD: &str = "int yyFlexLexer::yyread(char *buf, size_t max_size) {";
 
@@ -109,7 +112,7 @@ fn adds_yyread_when_header_declares_it_and_flex_does_not_generate_it() {
     // C3: flex output without yyread(), header declares it.
     let dir = TempDir::new("verilator-patch");
     let work = setup(&dir, true);
-    fake_flex(&dir, "bin/flex", "int yylex() { return 0; }");
+    fake_flex(&dir, "bin/flex", FLEX_WITHOUT_YYREAD);
     assert_eq!(run(&dir, &work, None), format!("{LEXER}{PATCH}"));
 }
 
@@ -127,7 +130,7 @@ fn no_yyread_when_header_does_not_declare_it() {
     // C2 (R2): flex 2.6.4 header has no yyread(); output without it.
     let dir = TempDir::new("verilator-flex264");
     let work = setup(&dir, false);
-    fake_flex(&dir, "bin/flex", "int yylex() { return 0; }");
+    fake_flex(&dir, "bin/flex", FLEX_WITHOUT_YYREAD);
     assert_eq!(run(&dir, &work, None), LEXER);
 }
 
@@ -136,7 +139,7 @@ fn probe_uses_lex_when_set() {
     // Verilator's configure runs $LEX; the probe asks the same program.
     let dir = TempDir::new("verilator-lex");
     let work = setup(&dir, true);
-    fake_flex(&dir, "bin/flex", "int yylex() { return 0; }");
+    fake_flex(&dir, "bin/flex", FLEX_WITHOUT_YYREAD);
     let lex = fake_flex(&dir, "other/flex", FLEX_WITH_YYREAD);
     assert_eq!(run(&dir, &work, Some(&lex)), LEXER);
 }
