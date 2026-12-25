@@ -167,6 +167,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   source; loader `lohuwika_emu_bridge::matrix` with schema check, `EMU090`
   `matrix <file>: <field>: <reason>`; format in `docs/chip-matrix.md`, rule for
   new chips in `docs/TESTING.md`. (Y)
+- Memory limits and NVS retention per chip matrix (emu#080): firmware
+  `examples/<chip>/memory` (`sh scripts/build-examples-esp32.sh` builds
+  `memory.bin`, `esp32s3/memory/octal.bin`) and tests
+  `cli/tests/esp32/memory_matrix.rs` on every module of the matrix: RAM,
+  PSRAM and flash boundaries, heap totals against the matrix, NVS after an EN
+  reset, NVS full, random NVS sequence with seed; doc
+  `docs/esp32-memory-matrix.md`. No emulator change. (Z)
 - Target `esp32s3`: the cycle counter (CCOUNT) runs at the CPU clock the
   firmware selects (240 MHz) instead of 40 MHz. Waits counted in cycles have
   their real length; the firmware starts after about 32 ms instead of 41 ms.
@@ -207,6 +214,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   code unchanged. (Y)
 - `serve --module` (esp32, esp32s3): pins the module uses for flash and PSRAM
   offer no mode; mapping one is `P0010` with the module name (emu#049). (Y)
+- ESP32 and ESP32-S3 instruction timing (emu#056): error bounds documented
+  in `docs/esp32-validation-runtime.md`, section "Instruction timing: error
+  bounds". The timing stays at 4 ns per instruction (`-icount shift=2`); gap
+  G8 stays open. (Z)
 
 ### Fixed
 
@@ -217,6 +228,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `PORTx` writes on a timer pin, edges up to 3 cycles late. With `pwm`, the
   extra edge of simavr at the start of a phase correct PWM is gone. Users
   must run `sh scripts/fetch-avr.sh` again. (Z)
+- `serve --module` no longer offers pads the module has no pin for
+  (`not_led_out` of the chip matrix: ESP32 GPIO37, GPIO38; ESP32-S3-WROOM-1
+  GPIO33, GPIO34, without PSRAM GPIO26). `pinmap` refuses them with `P0010`
+  `invalid value for 'pin' in 'pinmap': <pin> has no pin on module
+  '<module>'` (emu#085). (Z)
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
@@ -328,3 +344,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - ESP32: a write to the missing GPIO24, GPIO28 to GPIO31 (`GPIO_OUT`,
   `GPIO_ENABLE`, W1TS/W1TC) no longer ends the session; only real pins
   report (QEMU patch 0011, example `missing_pins`, emu#044). (Z)
+- Chip matrix loader: large numbers give `EMU090` with the right reason and
+  never panic. `entry_bytes * entries_per_page` beyond u32 gives the storage
+  reason; ADC channels repeat only with equal unit and channel; a large ADC
+  unit gives the unit reason; `--1` and `+-1` give the syntax reason
+  (emu#084). (Z)

@@ -557,6 +557,54 @@ fn schema_errors_name_field_and_reason() {
     }
 }
 
+/// emu#084: large numbers give the right reason and never panic (the debug
+/// build checks overflow). R1: storage product, R3: ADC unit, R4: sign.
+#[test]
+fn large_numbers_give_the_right_reason() {
+    let text = text("esp32");
+    let storage = line_of(text, "[storage]", 0);
+    for (from, to, want) in [
+        (
+            "entry_bytes = 32\nentries_per_page = 126",
+            "entry_bytes = 65536\nentries_per_page = 65536",
+            format!(
+                "storage: sizes do not fit: partition must be whole sectors, \
+                 entries must fit a sector (line {storage})"
+            ),
+        ),
+        (
+            "adc = [2, 0]",
+            "adc = [50000000, 0]",
+            "adc: GPIO4 names a unit the chip does not have".to_string(),
+        ),
+        (
+            "schema = 1",
+            "schema = --1",
+            "syntax: expected a string, integer, boolean or array (line 10)".to_string(),
+        ),
+    ] {
+        assert_eq!(
+            refused("esp32", &changed("esp32", from, to)),
+            emu090(&format!("matrix esp32.toml: {want}")),
+            "{to}"
+        );
+    }
+}
+
+/// emu#084 R2: a channel repeats only if unit and channel are both equal.
+/// `[1, 106]` and `[2, 6]` (GPIO14) are different channels.
+#[test]
+fn adc_channel_repeats_only_with_same_unit() {
+    let text = changed("esp32", "adc = [2, 0]", "adc = [1, 106]");
+    let matrix = matrix::parse("esp32.toml", &text).unwrap();
+    let gpio4 = matrix.gpio(4).unwrap().adc.unwrap();
+    assert_eq!((gpio4.unit, gpio4.channel), (1, 106));
+    assert_eq!(
+        matrix.gpio(14).unwrap().adc.map(|a| (a.unit, a.channel)),
+        Some((2, 6))
+    );
+}
+
 // ------------------------------------------------------------ R4
 
 /// Differences between the emu#045 table and the matrix, per pin and

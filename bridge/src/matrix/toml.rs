@@ -339,7 +339,7 @@ impl<'a> Chars<'a> {
             .find(|c: char| !(c.is_ascii_digit() || c == '-' || c == '+' || c == '_'))
             .unwrap_or(self.rest.len());
         let number = &self.rest[..end];
-        let digits = number.trim_start_matches(['-', '+']);
+        let digits = number.strip_prefix(['-', '+']).unwrap_or(number);
         let valid = !digits.is_empty()
             && digits.chars().all(|c| c.is_ascii_digit())
             && (digits == "0" || !digits.starts_with('0'));
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn subset_parses() {
         let text = "a = 1 # c\nb = \"x # y \\\"q\\\"\"\n[t]\nc = [1, 2,\n  3]\nd = true\n\
-                    [[r]]\ne = -4\n[[r]]\ne = 0\n[t.u]\nf = []\n";
+                    [[r]]\ne = -4\n[[r]]\ne = 0\n[t.u]\nf = []\ng = +3\n";
         let root = parse(text).unwrap();
         assert_eq!(root.get("a"), Some((1, &Value::Int(1))));
         assert_eq!(
@@ -429,6 +429,8 @@ mod tests {
         };
         assert_eq!(r.len(), 2);
         assert_eq!(r[1].get("e"), Some((10, &Value::Int(0))));
+        assert_eq!(r[0].get("e"), Some((8, &Value::Int(-4))));
+        assert_eq!(u.get("g"), Some((13, &Value::Int(3))));
     }
 
     #[test]
@@ -438,6 +440,16 @@ mod tests {
             ("a = 1.5\n", 1, "unexpected text after the value"),
             (
                 "a = 'x'\n",
+                1,
+                "expected a string, integer, boolean or array",
+            ),
+            (
+                "a = --1\n",
+                1,
+                "expected a string, integer, boolean or array",
+            ),
+            (
+                "a = +-1\n",
                 1,
                 "expected a string, integer, boolean or array",
             ),

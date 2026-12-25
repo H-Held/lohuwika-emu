@@ -1,10 +1,10 @@
 # 056 - Closer instruction timing than 4 ns per instruction
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (documentation only; every bound needs a measured or cited number)
 - Task: none
 - Requested by: Lucas (found by emu#045)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/056-instruction-timing
 - Merge into: dev

@@ -1,10 +1,10 @@
 # 080 - Memory limits and NVS retention per matrix (esp32, esp32s3)
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (boundaries per module, reset handling, flash sectors)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/080-memory-nvs
 - Merge into: dev

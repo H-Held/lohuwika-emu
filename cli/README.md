@@ -236,6 +236,8 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
 `--module <name>` with `esp32`, `esp32s3`: flash and PSRAM size of a module
 variant (`lohuwika-emu modules`); `lohuwika-emu mem <elf> --module <name>`:
 static use per region; runtime heap and stack report at the end of `serve`.
+Pins the module uses for flash or PSRAM (emu#049) and pads it has no pin for
+(emu#085) offer no mode and are refused in `pinmap` with `P0010`.
 See [docs/memory.md](../docs/memory.md).
 
 ### stm32f4, stm32g0 (emu#007)

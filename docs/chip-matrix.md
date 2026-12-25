@@ -2,8 +2,8 @@
 
 One file per chip says what the real chip can do: every GPIO with every
 function, memory sizes, the kind of non-volatile storage, and the modules.
-Tests of emu#079 (run every pin function) and emu#080 (memory limits, NVS)
-are generated from it. Rule for new chips: [TESTING.md](TESTING.md#new-chips).
+Tests of emu#079 (run every pin function) and emu#080 (memory limits, NVS,
+[esp32-memory-matrix.md](esp32-memory-matrix.md)) are generated from it. Rule for new chips: [TESTING.md](TESTING.md#new-chips).
 
 | Chip | File | GPIOs |
 |---|---|---|
@@ -145,8 +145,9 @@ memory comes from `[memory]`.
 | `source` | Module datasheet |
 
 A GPIO is in at most one of the three lists. `serve --module` refuses
-`flash_pins` and `psram_pins` (emu#049). `not_led_out` is data only: the
-target still offers these pads (open point of emu#078).
+`flash_pins` and `psram_pins` (emu#049) and `not_led_out` (emu#085). The
+target keeps its own copy (`Module::reserved`, `Module::has_no_pin`);
+`target_agrees_with_the_matrix` compares it with the file.
 
 ## Add a chip
 
