@@ -1,10 +1,10 @@
 # 088 - ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (I2C models, GPIO matrix output signals, ESP32-S3 has no I2C model)
 - Task: none
 - Requested by: matrix run emu#079 (gap, rule of emu#045 R5)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/088-i2c-pins
 - Merge into: dev
