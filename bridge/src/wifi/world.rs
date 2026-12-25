@@ -651,29 +651,31 @@ impl World {
     /// [`Self::power_off`], a frame on the air still arrives. Deep sleep is
     /// [`Self::power_off`].
     pub fn light_sleep(&mut self, node: &str, t_ps: u64) -> Result<(), RadioError> {
-        let index = self.emulator(node)?;
-        self.run_until(t_ps.max(self.now))?;
-        if self.nodes[index].radio.asleep {
-            return Ok(());
-        }
-        self.nodes[index].radio.asleep = true;
-        self.air.retain(|(src, ..)| *src != index);
-        self.ble_air.retain(|(src, _)| *src != index);
-        self.note_radio_states();
-        Ok(())
+        self.set_asleep(node, t_ps, true)
     }
 
     /// The chip of emulator node `node` wakes up at `t_ps` (emu#073; runs to
     /// `t_ps` first): its radio works again. Nothing changes if it was not
     /// in light sleep.
     pub fn wake(&mut self, node: &str, t_ps: u64) -> Result<(), RadioError> {
+        self.set_asleep(node, t_ps, false)
+    }
+
+    /// [`Self::light_sleep`] (`asleep`) or [`Self::wake`]. Nothing changes
+    /// if the radio is in that state already.
+    fn set_asleep(&mut self, node: &str, t_ps: u64, asleep: bool) -> Result<(), RadioError> {
         let index = self.emulator(node)?;
         self.run_until(t_ps.max(self.now))?;
-        if !self.nodes[index].radio.asleep {
+        if self.nodes[index].radio.asleep == asleep {
             return Ok(());
         }
-        self.nodes[index].radio.asleep = false;
-        self.kick(index);
+        self.nodes[index].radio.asleep = asleep;
+        if asleep {
+            self.air.retain(|(src, ..)| *src != index);
+            self.ble_air.retain(|(src, _)| *src != index);
+        } else {
+            self.kick(index);
+        }
         self.note_radio_states();
         Ok(())
     }
