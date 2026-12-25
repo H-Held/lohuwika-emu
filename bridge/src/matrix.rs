@@ -815,11 +815,12 @@ fn parse_gpios(
             source: cx.source(table, sources)?,
         };
         check_pin_rules(cx, &gpio, table.line)?;
+        // Unit and channel; touch and DAC have no unit.
         let channels = |g: &Gpio| {
             [
-                ("adc", g.adc.map(|a| a.unit * 100 + a.channel)),
-                ("touch", g.touch),
-                ("dac", g.dac),
+                ("adc", g.adc.map(|a| (a.unit, a.channel))),
+                ("touch", g.touch.map(|t| (0, t))),
+                ("dac", g.dac.map(|d| (0, d))),
             ]
         };
         for (index, (key, mine)) in channels(&gpio).into_iter().enumerate() {
@@ -871,7 +872,10 @@ fn parse_storage(cx: &Cx, table: &Table, sources: &[Source]) -> Result<Storage, 
         || !storage
             .default_partition_bytes
             .is_multiple_of(storage.sector_bytes)
-        || storage.entry_bytes * storage.entries_per_page > storage.sector_bytes
+        || storage
+            .entry_bytes
+            .checked_mul(storage.entries_per_page)
+            .is_none_or(|bytes| bytes > storage.sector_bytes)
     {
         return Err(cx.err(
             "storage",

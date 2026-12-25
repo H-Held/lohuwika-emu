@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Matrix run (emu#079): firmware `examples/<chip>/matrix` (`esp32`,
+  `esp32s3`) runs every function of the chip matrix on every pin it lists;
+  `cli/tests/esp32/matrix.rs` drives and measures the pins and prints
+  `matrix: <chip>: <n> cells, <m> pass, <i> ignored, <k> not run`. Gaps:
+  emu#086 to emu#090. See `docs/esp32-matrix-run.md`. (Z)
 - Shared agent workflow, product plan, ticket and decision system. (Z)
 - Rust workspace: target list, adapter interface, scripted test
   microcontroller, `lohuwika-emu list-targets` and `demo`. (Y)
@@ -323,3 +328,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - ESP32: a write to the missing GPIO24, GPIO28 to GPIO31 (`GPIO_OUT`,
   `GPIO_ENABLE`, W1TS/W1TC) no longer ends the session; only real pins
   report (QEMU patch 0011, example `missing_pins`, emu#044). (Z)
+- Chip matrix loader: large numbers give `EMU090` with the right reason and
+  never panic. `entry_bytes * entries_per_page` beyond u32 gives the storage
+  reason; ADC channels repeat only with equal unit and channel; a large ADC
+  unit gives the unit reason; `--1` and `+-1` give the syntax reason
+  (emu#084). (Z)
