@@ -35,7 +35,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 073, 091: 063 merged 2026-12-25.
 - 070: 009 merged 2026-12-25.
-- 092: `nvs_rewrites_and_sector_erases_keep_working` times out in full runs under load, passes alone (2026-12-25).
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
