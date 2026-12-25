@@ -99,6 +99,10 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
   - `0019`: the UART TX FIFO empties at the line rate (emu#052):
     `TXFIFO_CNT`, the transmitter state (`ST_UTX_OUT`) and the interrupts
     `TXFIFO_EMPTY` and `TX_DONE` follow the bytes that wait in the bridge.
+  - `0020`: light and deep sleep of the ESP32-S3 (emu#063): RTC_CNTL sleep
+    registers, main timer alarm, wake-up by timer, GPIO level and EXT1.
+    RC_SLOW in RTC_CNTL 136 kHz as the calibration reports it (QEMU:
+    150 kHz). EN low and high also reset RTC_CNTL.
   - `0021`: SAR ADC of both chips, one-shot conversions (emu#047): new
     model `hw/misc/lohuwika_esp32_sens.c`, the voltage comes from the engine
     (`sample`, `value`). See [docs/adc.md](../docs/adc.md). Numbers 0018 to

@@ -42,11 +42,15 @@ prefix=$(pwd)/$d/install
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
 log=$(pwd)/$d/build.log
 # flex 2.7 (e.g. Arch Linux) declares virtual yyread() in FlexLexer.h; the
-# Verilator lexer has its own YY_INPUT, so flex leaves yyread() undefined
-# and the link fails. Define it when the header declares it.
+# Verilator lexer has its own YY_INPUT, so some flex versions leave yyread()
+# undefined and the link fails. flex 2.7.20 writes the definition into every
+# C++ lexer, so a second one fails to compile (emu#068). Define it only when
+# the header declares it and flex does not generate it. Verilator's
+# configure runs $LEX when set, else flex.
 cxx=${CXX:-g++}
 if printf '#include <FlexLexer.h>\nint yyFlexLexer::yyread(char *b, size_t n) { return LexerInput(b, (int)n); }\n' |
-    "$cxx" -fsyntax-only -x c++ - 2>/dev/null; then
+    "$cxx" -fsyntax-only -x c++ - 2>/dev/null &&
+    ! printf '%%%%\n' | "${LEX:-flex}" -+ -t 2>/dev/null | grep -q 'yyFlexLexer::yyread(char'; then
     cat >>"$d/verilator-5.054/src/V3ParseLex.cpp" <<'PATCH'
 
 // lohuwika (scripts/fetch-verilator.sh): flex 2.7 declares yyread().

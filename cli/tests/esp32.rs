@@ -929,6 +929,12 @@ mod validation_pins;
 #[path = "esp32/validation_runtime.rs"]
 mod validation_runtime;
 
+// emu#063: light and deep sleep of the ESP32-S3 (`speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/sleep.rs"]
+mod sleep;
+
 // Memory limits and NVS retention per chip matrix (emu#080).
 #[path = "esp32/memory_matrix.rs"]
 mod memory_matrix;
