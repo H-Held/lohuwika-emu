@@ -28,6 +28,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- Next cleanup: also review 080, 092, 056, 085, 070, 073. They merged while cleanup 093 ran, so their INDEX rows come before 093 (2026-12-25).
 - 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 091: 063 merged 2026-12-25.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
