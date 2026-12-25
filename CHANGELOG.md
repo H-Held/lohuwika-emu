@@ -166,6 +166,18 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   firmware selects (240 MHz) instead of 40 MHz. Waits counted in cycles have
   their real length; the firmware starts after about 32 ms instead of 41 ms.
   Run `sh scripts/build-qemu.sh` again (patch `0018`, emu#053). (Y)
+- Targets `esp32`, `esp32s3`: the UART TX FIFO (128 bytes) empties at the
+  line rate. `printf` waits for room as on the chip, output of an ISR mixes
+  in, long output no longer ends the session with `EMU015`; firmware with the
+  ESP-IDF log level INFO boots. A start with much output takes longer. Run
+  `sh scripts/build-qemu.sh` again (patch `0019`, emu#052). (Y)
+- `upload`: 50 ms pause after a failed `SYNC` attempt, as esptool. Without it
+  every attempt could miss the 2 ms in which the ROM listens to UART0
+  (`EMU051`, emu#052). (Z)
+- Target `atmega328p`: capability `pwm`, one message per change of a timer PWM
+  instead of every edge; option `serve --pwm-notice-edges`, notice `EMU035`
+  for long runs without `pwm`. Run `sh scripts/fetch-avr.sh` again: the new
+  version needs the new bridge program (emu#009). (Y)
 
 ### Changed
 

@@ -81,7 +81,22 @@ cargo run --release --locked -p lohuwika-emu -- serve --target atmega328p \
 - Capabilities `sample` (ADC, AVcc = 5.0 V, result `floor(V * 1024 / 5)`,
   saturated to 0 and 1023) and `uart` (USART0: TX `PD1`, RX `PD0`; `baud` is
   the real rate `1e12 / bit time`, rounded, e.g. 9615 for `UBRR0` = 103).
-- No `pwm` message: timer PWM is reported as `edge` events.
+- Capability `pwm` (emu#009): Timer0 (`timer0_a` `PD6`, `timer0_b` `PD5`),
+  Timer1 (`timer1_a` `PB1`, `timer1_b` `PB2`), Timer2 (`timer2_a` `PB3`,
+  `timer2_b` `PD3`) in the fast, phase correct, and phase and frequency
+  correct PWM modes, non-inverting and inverting. One message per change;
+  a new `OCRnx` or TOP counts from where the chip takes it (BOTTOM, or TOP in
+  phase correct mode). If the old waveform would change level before the new
+  one starts, an `edge` ends it first. Clock off, or pin back to the port:
+  `edge` with the level the pin keeps. CTC toggling, external clock and
+  `AS2`: `edge` events.
+- Limits of `pwm`: a new `ICR1` counts from the next BOTTOM (chip: at once); a
+  mode or clock change restarts the counter at 0 (as simavr, not the chip).
+- Without agreed `pwm`: every edge of simavr, at the end of the instruction
+  that is running (up to 3 cycles late while the CPU is awake). simavr 1.7 has
+  no edges in phase correct modes with fixed TOP and holds the pin low at
+  `OCRnx` = TOP. More than `--pwm-notice-edges <n>` edges of one pin in one
+  `advance` (default 100000, 0: never): notice `EMU035`, once per pin.
 - UART frame time: simavr 1.7 counts a parity bit in every frame; the bridge
   program sets the real frame length (start, data, parity, stop bits of
   `UCSR0C`) before each RX and TX byte (emu#042). RXC is set 1 frame after
@@ -105,7 +120,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
 - Time: `-icount shift=2`, 4 ns per instruction of either core (both cores
   share one virtual clock). `resolution_ps` 1. The cores take turns of 1000
   instructions (patch 0004), so events do not depend on the `advance` step
-  size. ROM, bootloader and ESP-IDF start take about 32 ms of virtual time;
+  size. ROM, bootloader and ESP-IDF start take about 51 ms of virtual time;
   the ROM prints its banner on UART0 in that time.
 - Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`. Plain
   outputs on all of them, `GPIO32`-`GPIO48` through `GPIO_OUT1` and
@@ -196,9 +211,10 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
   PLL) or REF_TICK). No receiver clock gate: no byte is dropped.
 - Not modelled: as `esp32s3`; a write to RMT or PCNT gives `EMU017` once
   per register (blocks that ESP-IDF sets up at every start, such as I2S
-  or RTC IO, are silent). No TX FIFO back pressure (as `esp32s3`): the
-  firmware writes bytes faster than the line, the bridge queues up to
-  1024 per UART (`EMU015` beyond).
+  or RTC IO, are silent).
+- UART TX FIFO (as `esp32s3`, emu#052): 128 bytes, empties at the line
+  rate; `printf` waits while it is full. Firmware that writes without
+  checking the fill level: up to 1024 bytes wait per UART, `EMU015` beyond.
 - Flash image: the bootloader header is at 0x1000 (ESP-IDF's ESP32
   layout).
 - Pin `EN` (mode `in` only, emu#048): low stops the chip (outputs reported
@@ -328,6 +344,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU032` | `replay`, `trace stats`: a trace line is not valid JSON, no trace record, or cut | 1 |
 | `EMU033` | Warning: AVR UART byte lost, receiver overrun (RX FIFO full) | - |
 | `EMU034` | `replay`: the endpoint answers differently (first `seq`, expected, got) | 1 |
+| `EMU035` | Notice: an `atmega328p` pin sends more PWM edges in one `advance` than `--pwm-notice-edges` (once per pin) | - |
 | `EMU045` | Warning: an erase past the `--flash-endurance` limit of a 4 KiB flash sector (once per sector) | - |
 | `EMU046` | Erase past the `--flash-endurance` limit with `--flash-endurance-action error` | 1 |
 | `EMU050` | Invalid strapping at the rising edge of `EN` (esp32, esp32s3) | 1 |

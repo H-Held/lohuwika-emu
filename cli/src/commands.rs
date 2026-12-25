@@ -37,6 +37,8 @@ Commands:
                          esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]
                          reports the first erase past <cycles> of a 4 KiB flash sector:
                          warning EMU045 (warn, default) or error EMU046 (error, ends the session)
+                         atmega328p: --pwm-notice-edges <n> notice EMU035 when timer PWM gives more
+                         edges of a pin in one horizon (default 100000, 0: never)
                          --trace <file> records every message as a JSON line; --trace-wall adds
                          the real time, --trace-max-msg-bytes <n> cuts longer messages
   replay <trace> --target <id> [--firmware <file>]
@@ -188,6 +190,7 @@ struct TargetArgs<'a> {
     radio_node: Option<&'a str>,
     endurance: Option<&'a str>,
     endurance_action: Option<&'a str>,
+    pwm_notice: Option<&'a str>,
 }
 
 impl<'a> TargetArgs<'a> {
@@ -203,6 +206,7 @@ impl<'a> TargetArgs<'a> {
             "--radio-node" => &mut self.radio_node,
             "--flash-endurance" => &mut self.endurance,
             "--flash-endurance-action" => &mut self.endurance_action,
+            "--pwm-notice-edges" => &mut self.pwm_notice,
             _ => return None,
         })
     }
@@ -230,6 +234,17 @@ impl<'a> TargetArgs<'a> {
                 "'--radio' is for targets esp32 and esp32s3, not '{target}'"
             )));
         }
+        let pwm_notice_edges = match self.pwm_notice {
+            None => None,
+            Some(_) if target != "atmega328p" => {
+                return Err(CliError::Arguments(format!(
+                    "'--pwm-notice-edges' is for target atmega328p, not '{target}'"
+                )));
+            }
+            Some(text) => Some(text.parse::<u64>().map_err(|_| {
+                CliError::Arguments(format!("invalid value '{text}' for '--pwm-notice-edges'"))
+            })?),
+        };
         Ok(StartOptions {
             module,
             firmware: self.firmware.map(std::path::PathBuf::from),
@@ -240,6 +255,7 @@ impl<'a> TargetArgs<'a> {
             radio: self.radio.map(std::path::PathBuf::from),
             radio_node: self.radio_node.map(str::to_string),
             flash_endurance,
+            pwm_notice_edges,
         })
     }
 }

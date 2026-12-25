@@ -18,11 +18,16 @@
 //   run <cycle>                   advance until <cycle> or the first output
 //   value <millivolts>            answer to the open sample
 //   discard <cycle>               drop pending inputs after <cycle>
+//   pwm                           report timer PWM as `pwm` (once, before run)
+//   notice <n>                    EMU035 for more than n PWM edges per run (0: off)
 //   quit                          end
 //
 //   stdout                        meaning
 //   ready                         firmware loaded
 //   edge <cycle> <pin> <0|1>      output pin change
+//   pwm <cycle> <channel> <pin> <period_ps> <high_ps> <1|0>
+//                                 timer PWM from cycle on (1: active high),
+//                                 until the next pwm or edge of the pin
 //   uart <cycle> <pin> <cpb> <format> <b>
 //                                 byte sent by USART0: start bit at cycle,
 //                                 <cpb> cycles per bit, format like 8N1
@@ -32,7 +37,8 @@
 //                                 sleep mode of SMCR at SLEEP (hz 0),
 //                                 `active` (hz 16000000) on wake-up
 //   stopped <cycle> <event|horizon>
-//   log <code> <text>             one log line for stderr
+//   log <code> <text>             one warning line for stderr
+//   note <code> <text>            one notice line for stderr
 //   error <code> <text>           fatal, the program exits with 1
 //
 // Time is the simavr cycle counter only (no wall clock): two runs give the
@@ -59,6 +65,7 @@
 
 #define MCU "atmega328p"
 #define FREQUENCY 16000000
+#define CYCLE_PS 62500
 #define AVCC_MV 5000
 
 // Data space addresses of the ATmega328P (datasheet, register summary).
@@ -122,7 +129,7 @@ static void quiet_logger(avr_t *a, const int level, const char *format, va_list 
 
 // ---------------------------------------------------------------- events
 
-enum kind { EV_EDGE, EV_UART, EV_POWER };
+enum kind { EV_EDGE, EV_UART, EV_POWER, EV_PWM };
 
 struct event {
 	uint64_t cycle;
@@ -134,6 +141,8 @@ struct event {
 	unsigned byte;
 	const char *state; // EV_POWER
 	unsigned hz;       // EV_POWER, 0: no clock
+	const char *channel;   // EV_PWM, `level`: active level
+	uint64_t period, high; // EV_PWM, cycles
 };
 
 #define MAX_EVENTS 4096
@@ -217,6 +226,492 @@ static struct pin pins[] = {
 };
 #define N_PINS (int)(sizeof pins / sizeof pins[0])
 
+// ---------------------------------------------------------------- timer PWM
+
+// emu#009: the PWM of Timer0, 1 and 2 from their registers (datasheet
+// chapters 15, 16, 18). The bridge keeps its own model instead of reading
+// simavr's edges: simavr 1.7 counts phase correct modes like fast PWM, holds
+// the pin low at OCR = TOP and ignores OCR1x writes with ICR1 as TOP.
+//
+// With the command `pwm` a running PWM is reported as `pwm` lines and the
+// edges of its pin are dropped. Without it the edges stay as simavr gives
+// them; the model then only serves the notice EMU035.
+
+enum slope { SLOPE_NONE, SLOPE_FAST, SLOPE_PHASE, SLOPE_PHASE_FREQ };
+
+// Active level for `high` cycles from `start` + k * `period`.
+struct wave {
+	int64_t start;
+	int64_t period;
+	int64_t high;
+	int active;
+};
+
+// One planned line of a channel: a `pwm` (its target) or an edge.
+struct step {
+	int64_t cycle;
+	int is_pwm;
+	int level;
+};
+
+struct pwm_channel {
+	const char *name; // `channel` of the protocol message
+	int pin;          // index in pins[]
+	int com_shift;    // COMnx1..0 in TCCRnA
+	int ocr_addr;     // low byte
+	unsigned ocr;     // as written last (both bytes)
+	struct wave cur;  // valid with `on`
+	int on;           // `cur` runs on the pin
+	int owned;        // the edges of simavr are dropped (also: stopped PWM)
+	struct wave target; // valid with `has_target`: planned or running
+	int has_target;
+	struct step steps[3];
+	int n_steps;
+	int noticed; // EMU035 was written
+};
+
+struct pwm_timer {
+	int tccra, tccrb, tcnt;
+	int icr;  // low byte, 0: 8 bit timer
+	int assr; // register with AS2, 0: none
+	unsigned mode, cs;
+	enum slope slope;
+	int64_t div; // CPU cycles per timer tick, 0: stopped or not modelled
+	int64_t top;
+	int64_t base; // cycle of a BOTTOM; later than now: first one with `top`
+	struct pwm_channel ch[2];
+};
+
+#define PIN_PB1 1
+#define PIN_PB2 2
+#define PIN_PB3 3
+#define PIN_PD3 15
+#define PIN_PD5 17
+#define PIN_PD6 18
+#define AS2_BIT 5
+
+static struct pwm_timer pwm_timers[] = {
+	{.tccra = 0x44, .tccrb = 0x45, .tcnt = 0x46,
+	 .ch = {{.name = "timer0_a", .pin = PIN_PD6, .com_shift = 6, .ocr_addr = 0x47},
+		{.name = "timer0_b", .pin = PIN_PD5, .com_shift = 4, .ocr_addr = 0x48}}},
+	{.tccra = 0x80, .tccrb = 0x81, .tcnt = 0x84, .icr = 0x86,
+	 .ch = {{.name = "timer1_a", .pin = PIN_PB1, .com_shift = 6, .ocr_addr = 0x88},
+		{.name = "timer1_b", .pin = PIN_PB2, .com_shift = 4, .ocr_addr = 0x8A}}},
+	{.tccra = 0xB0, .tccrb = 0xB1, .tcnt = 0xB2, .assr = 0xB6,
+	 .ch = {{.name = "timer2_a", .pin = PIN_PB3, .com_shift = 6, .ocr_addr = 0xB3},
+		{.name = "timer2_b", .pin = PIN_PD3, .com_shift = 4, .ocr_addr = 0xB4}}},
+};
+#define N_TIMERS (int)(sizeof pwm_timers / sizeof pwm_timers[0])
+
+static int pwm_reported;       // command `pwm`
+static uint64_t notice_edges;  // command `notice`, 0: off
+static uint64_t run_until;     // horizon of the current `run`
+
+static int64_t now_cycle(void)
+{
+	return (int64_t)avr->cycle;
+}
+
+static unsigned reg16(int low)
+{
+	return avr->data[low] | ((unsigned)avr->data[low + 1] << 8);
+}
+
+static int pin_driven(const struct pin *p)
+{
+	return (avr->data[p->ddr] >> p->bit) & 1;
+}
+
+static int wave_constant(const struct wave *w)
+{
+	return w->high == 0 || w->high == w->period;
+}
+
+static int wave_level(const struct wave *w, int64_t at)
+{
+	return (at - w->start) % w->period < w->high ? w->active : !w->active;
+}
+
+// Does `w` change its level after `from` and before `to`?
+static int wave_toggles(const struct wave *w, int64_t from, int64_t to)
+{
+	if (wave_constant(w))
+		return 0;
+	int64_t phase = (from - w->start) % w->period;
+	return from + (phase < w->high ? w->high : w->period) - phase < to;
+}
+
+static int same_shape(const struct wave *a, const struct wave *b)
+{
+	return a->period == b->period && a->high == b->high && a->active == b->active;
+}
+
+static int64_t timer_period(const struct pwm_timer *t)
+{
+	return t->div * (t->slope == SLOPE_FAST ? t->top + 1 : 2 * t->top);
+}
+
+// First BOTTOM after `at`.
+static int64_t next_bottom(const struct pwm_timer *t, int64_t at)
+{
+	if (t->base > at)
+		return t->base;
+	int64_t period = timer_period(t);
+	return t->base + ((at - t->base) / period + 1) * period;
+}
+
+// Counting mode and TOP from the WGM bits; SLOPE_NONE: no PWM mode.
+static void timer_mode(const struct pwm_timer *t, unsigned mode, enum slope *slope, int64_t *top)
+{
+	*slope = SLOPE_NONE;
+	*top = 0;
+	if (!t->icr) {
+		if (mode & 1)
+			*slope = mode & 2 ? SLOPE_FAST : SLOPE_PHASE;
+		*top = mode & 4 ? t->ch[0].ocr : 0xff;
+		return;
+	}
+	switch (mode) {
+	case 1: case 2: case 3:
+		*slope = SLOPE_PHASE;
+		*top = (0x100 << (mode - 1)) - 1;
+		break;
+	case 5: case 6: case 7:
+		*slope = SLOPE_FAST;
+		*top = (0x100 << (mode - 5)) - 1;
+		break;
+	case 8: case 9:
+		*slope = SLOPE_PHASE_FREQ;
+		break;
+	case 10: case 11:
+		*slope = SLOPE_PHASE;
+		break;
+	case 14: case 15:
+		*slope = SLOPE_FAST;
+		break;
+	}
+	if (mode >= 8)
+		*top = mode & 1 ? t->ch[0].ocr : reg16(t->icr);
+}
+
+// CPU cycles per tick; 0: stopped, or clocked from outside (not modelled).
+static int64_t timer_div(const struct pwm_timer *t, unsigned cs)
+{
+	static const int normal[8] = {0, 1, 8, 64, 256, 1024, 0, 0};
+	static const int timer2[8] = {0, 1, 8, 32, 64, 128, 256, 1024};
+	if (!t->assr)
+		return normal[cs];
+	return avr->data[t->assr] & (1 << AS2_BIT) ? 0 : timer2[cs];
+}
+
+// One line per pin: edge by edge makes this horizon long (R4).
+static void notice(struct pwm_channel *c)
+{
+	int64_t left = (int64_t)run_until - now_cycle();
+	if (pwm_reported || !notice_edges || c->noticed || !c->on || left <= 0 ||
+	    wave_constant(&c->cur))
+		return;
+	uint64_t edges = (uint64_t)(2 * left / c->cur.period);
+	if (edges <= notice_edges)
+		return;
+	c->noticed = 1;
+	say("note EMU035 pin %s sends PWM edge by edge (%.10g Hz, about %" PRIu64
+	    " edges in this horizon); the engine capability 'pwm' would be faster",
+	    pins[c->pin].name, (double)FREQUENCY / (double)c->cur.period, edges);
+}
+
+static void notice_all(void)
+{
+	for (int i = 0; i < 2 * N_TIMERS; i++)
+		notice(&pwm_timers[i / 2].ch[i % 2]);
+}
+
+static void drop_edges_from(const struct pin *p, int64_t cycle)
+{
+	int kept = 0;
+	for (int i = 0; i < n_events; i++)
+		if (events[i].kind != EV_EDGE || strcmp(events[i].pin, p->name) ||
+		    (int64_t)events[i].cycle < cycle)
+			events[kept++] = events[i];
+	n_events = kept;
+}
+
+static void push_edge(struct pin *p, int64_t cycle, int level)
+{
+	struct event e = {.cycle = (uint64_t)cycle, .kind = EV_EDGE, .level = level};
+	p->level = level;
+	memcpy(e.pin, p->name, sizeof e.pin);
+	push_event(e);
+}
+
+static void take_step(struct pwm_channel *c)
+{
+	struct pin *p = &pins[c->pin];
+	struct step s = c->steps[0];
+	memmove(c->steps, c->steps + 1, sizeof c->steps - sizeof c->steps[0]);
+	c->n_steps--;
+	if (!s.is_pwm) {
+		c->on = 0;
+		push_edge(p, s.cycle, s.level);
+		return;
+	}
+	// simavr may have set the pin at the same cycle already.
+	drop_edges_from(p, s.cycle);
+	c->cur = c->target;
+	c->on = c->owned = 1;
+	struct event e = {.cycle = (uint64_t)s.cycle, .kind = EV_PWM, .channel = c->name,
+			  .period = (uint64_t)c->cur.period, .high = (uint64_t)c->cur.high,
+			  .level = c->cur.active};
+	memcpy(e.pin, p->name, sizeof e.pin);
+	push_event(e);
+}
+
+// Takes every step that is due; returns the cycle of the next one, 0: none.
+static int64_t take_due(void)
+{
+	int64_t next = 0;
+	for (int i = 0; i < 2 * N_TIMERS; i++) {
+		struct pwm_channel *c = &pwm_timers[i / 2].ch[i % 2];
+		while (c->n_steps && c->steps[0].cycle <= now_cycle())
+			take_step(c);
+		if (c->n_steps && (!next || c->steps[0].cycle < next))
+			next = c->steps[0].cycle;
+	}
+	return next;
+}
+
+static avr_cycle_count_t pwm_due(avr_t *a, avr_cycle_count_t when, void *param)
+{
+	(void)a;
+	(void)when;
+	(void)param;
+	return (avr_cycle_count_t)take_due();
+}
+
+static void add_step(struct pwm_channel *c, int64_t cycle, int is_pwm, int level)
+{
+	c->steps[c->n_steps++] = (struct step){cycle, is_pwm, level};
+}
+
+// The PWM of the channel ends now: edge with the level the pin keeps.
+// `connected`: the pin stays at the compare output. `stopped`: in a PWM mode,
+// only without clock; PORTx still does not reach the pin.
+static void end_wave(struct pwm_channel *c, int connected, int stopped)
+{
+	struct pin *p = &pins[c->pin];
+	int64_t now = now_cycle();
+	int was_on = c->on;
+	int was_owned = c->owned;
+	c->n_steps = c->has_target = c->on = 0;
+	c->owned = was_owned && stopped;
+	if (!pwm_reported || !was_owned)
+		return;
+	int level;
+	if (!connected)
+		level = (avr->data[p->ddr + 1] >> p->bit) & 1; // PORTx
+	else
+		level = was_on ? wave_level(&c->cur, now) : p->level;
+	if (was_on || level != p->level)
+		push_edge(p, now, level);
+}
+
+// Plans the lines that change the pin to the registers of now. `from`: cycle
+// from which the new values count (OCRnx and TOP are double buffered).
+static void plan(struct pwm_timer *t, struct pwm_channel *c, int64_t from, int restarted)
+{
+	struct pin *p = &pins[c->pin];
+	unsigned com = (avr->data[t->tccra] >> c->com_shift) & 3;
+	if (t->slope == SLOPE_NONE || !t->div || !t->top || com < 2 || !pin_driven(p)) {
+		int connected = com != 0 && pin_driven(p);
+		end_wave(c, connected, connected && com >= 2 && t->slope != SLOPE_NONE);
+		return;
+	}
+	int dual = t->slope != SLOPE_FAST;
+	struct wave w = {.period = timer_period(t), .active = com == 2};
+	int64_t ocr = c->ocr < t->top ? c->ocr : t->top;
+	w.high = dual ? 2 * ocr * t->div : (ocr + 1) * t->div;
+	// Another register of the timer: the plan stays.
+	if (!restarted && c->has_target && same_shape(&w, &c->target))
+		return;
+
+	// BOTTOM at or before `from`, first full period (`start`) and the end
+	// of the active time that began before it (`end`).
+	int64_t bottom = t->base + (from - t->base) / w.period * w.period;
+	int64_t start, end;
+	if (!dual) {
+		start = from == bottom ? from : bottom + w.period;
+		end = bottom + w.high;
+	} else if (wave_constant(&w)) {
+		start = end = from;
+	} else {
+		start = bottom + w.period - w.high / 2;
+		end = bottom + w.high / 2;
+		if (from > start) {
+			start += w.period;
+			end += w.period;
+		}
+	}
+	w.start = start;
+	c->target = w;
+	c->has_target = 1;
+	c->n_steps = 0;
+	if (!pwm_reported) {
+		c->cur = w;
+		c->on = 1;
+		notice(c);
+		return;
+	}
+	if (c->on && same_shape(&w, &c->cur) && (start - c->cur.start) % w.period == 0)
+		return; // a planned change was taken back
+	int level = c->on ? wave_level(&c->cur, from) : p->level;
+	if (c->on && wave_toggles(&c->cur, from, start))
+		add_step(c, from, 0, level);
+	if ((c->on || c->owned || dual) && level == w.active && end > from && end < start)
+		add_step(c, end, 0, !w.active);
+	if (c->on || dual)
+		c->owned = 1;
+	add_step(c, start, 1, 0);
+}
+
+// After a write of `addr`, a register of the timer or DDRx.
+static void update_timer(struct pwm_timer *t, int addr)
+{
+	int64_t now = now_cycle();
+	unsigned a = avr->data[t->tccra];
+	unsigned b = avr->data[t->tccrb];
+	unsigned mode = (a & 3) | ((b >> 3) & (t->icr ? 3 : 1)) << 2;
+	unsigned cs = b & 7;
+	int64_t div = timer_div(t, cs);
+	for (int i = 0; i < 2; i++)
+		if (addr == t->ch[i].ocr_addr)
+			t->ch[i].ocr = t->icr ? reg16(addr) : avr->data[addr];
+	enum slope slope;
+	int64_t top;
+	timer_mode(t, mode, &slope, &top);
+
+	int restarted = mode != t->mode || cs != t->cs || div != t->div;
+	int running = t->slope != SLOPE_NONE && t->div && t->top;
+	int64_t latch = now;
+	if (restarted) {
+		// As simavr: a new mode or clock starts the counter at 0.
+		t->base = now;
+	} else if (running && addr == t->tcnt) {
+		int64_t count = t->icr ? reg16(addr) : avr->data[addr];
+		t->base = now - (count <= top ? count : 0) * div;
+		restarted = 1;
+	} else if (running && top != t->top) {
+		// From the next BOTTOM on. ICR1 is not double buffered in the
+		// chip: there the current period may change already.
+		t->base = latch = next_bottom(t, now);
+	} else if (running && (addr == t->ch[0].ocr_addr || addr == t->ch[1].ocr_addr)) {
+		latch = next_bottom(t, now);
+		if (t->slope == SLOPE_PHASE && t->base <= now) {
+			// Phase correct: OCRnx is taken at TOP.
+			int64_t half = t->top * t->div;
+			latch = latch - half > now ? latch - half : latch + half;
+		}
+	} else if (running && t->base > now) {
+		latch = t->base;
+	} else if (!running) {
+		t->base = now;
+	}
+	t->mode = mode;
+	t->cs = cs;
+	t->slope = slope;
+	t->div = div;
+	t->top = top;
+	for (int i = 0; i < 2; i++) {
+		struct pwm_channel *c = &t->ch[i];
+		// A pin without a running PWM takes the new values at once.
+		int64_t from = c->on || t->base > now ? latch : now;
+		plan(t, c, from, restarted);
+	}
+}
+
+static void arm_pwm(void)
+{
+	avr_cycle_timer_cancel(avr, pwm_due, NULL);
+	int64_t next = pwm_reported ? take_due() : 0;
+	if (next)
+		avr_cycle_timer_register(avr, (avr_cycle_count_t)(next - now_cycle()), pwm_due,
+					 NULL);
+}
+
+struct pwm_hook {
+	struct pwm_timer *timer; // NULL: DDRx
+	int addr;
+};
+
+static void timer_written(struct avr_irq_t *irq, uint32_t value, void *param)
+{
+	(void)irq;
+	(void)value;
+	struct pwm_hook *h = param;
+	if (pwm_reported)
+		take_due();
+	for (int i = 0; i < N_TIMERS; i++)
+		if (!h->timer || h->timer == &pwm_timers[i])
+			update_timer(&pwm_timers[i], h->addr);
+	arm_pwm();
+}
+
+static void (*core_reset)(struct avr_t *avr);
+
+// Watchdog reset: simavr cleared the registers and its cycle timers.
+static void pwm_reset(struct avr_t *a)
+{
+	for (int i = 0; i < N_TIMERS; i++) {
+		struct pwm_timer *t = &pwm_timers[i];
+		t->mode = t->cs = 0;
+		t->slope = SLOPE_NONE;
+		t->div = t->top = t->base = 0;
+		for (int k = 0; k < 2; k++) {
+			t->ch[k].ocr = 0;
+			end_wave(&t->ch[k], 0, 0);
+		}
+	}
+	if (core_reset)
+		core_reset(a);
+}
+
+static void hook_register(struct pwm_timer *t, int addr)
+{
+	static struct pwm_hook hooks[32];
+	static int n;
+	hooks[n] = (struct pwm_hook){t, addr};
+	avr_irq_register_notify(avr_iomem_getirq(avr, (avr_io_addr_t)addr, NULL, AVR_IOMEM_IRQ_ALL),
+				timer_written, &hooks[n]);
+	n++;
+}
+
+static void watch_timers(void)
+{
+	for (int i = 0; i < N_TIMERS; i++) {
+		struct pwm_timer *t = &pwm_timers[i];
+		// 16 bit registers: avr-gcc writes the low byte last, it counts.
+		int addrs[] = {t->tccra, t->tccrb, t->tcnt, t->ch[0].ocr_addr, t->ch[1].ocr_addr,
+			       t->icr, t->assr};
+		for (int k = 0; k < (int)(sizeof addrs / sizeof addrs[0]); k++)
+			if (addrs[k])
+				hook_register(t, addrs[k]);
+	}
+	hook_register(NULL, DDRB);
+	hook_register(NULL, DDRD);
+	core_reset = avr->reset;
+	avr->reset = pwm_reset;
+}
+
+// The pin is driven by a reported PWM: simavr's edges do not count.
+static int pwm_owns(const struct pin *p)
+{
+	for (int i = 0; i < 2 * N_TIMERS; i++) {
+		const struct pwm_channel *c = &pwm_timers[i / 2].ch[i % 2];
+		if (c->owned && &pins[c->pin] == p)
+			return 1;
+	}
+	return 0;
+}
+
 static void pin_changed(struct avr_irq_t *irq, uint32_t value, void *param)
 {
 	(void)irq;
@@ -225,12 +720,9 @@ static void pin_changed(struct avr_irq_t *irq, uint32_t value, void *param)
 	// Only a driven pin (DDR bit set) is an output.
 	if (!(avr->data[p->ddr] & (1 << p->bit)))
 		return;
-	if (level == p->level)
+	if (level == p->level || pwm_owns(p))
 		return;
-	p->level = level;
-	struct event e = {.cycle = avr->cycle, .kind = EV_EDGE, .level = level};
-	memcpy(e.pin, p->name, sizeof e.pin);
-	push_event(e);
+	push_edge(p, now_cycle(), level);
 }
 
 // ---------------------------------------------------------------- UART
@@ -629,6 +1121,10 @@ static int report_first(uint64_t until)
 		struct event *e = &events[n];
 		if (e->kind == EV_EDGE)
 			say("edge %" PRIu64 " %s %d", e->cycle, e->pin, e->level);
+		else if (e->kind == EV_PWM)
+			say("pwm %" PRIu64 " %s %s %" PRIu64 " %" PRIu64 " %d", e->cycle,
+			    e->channel, e->pin, e->period * CYCLE_PS, e->high * CYCLE_PS,
+			    e->level);
 		else if (e->kind == EV_POWER)
 			say("power %" PRIu64 " cpu %s %u", e->cycle, e->state, e->hz);
 		else
@@ -644,6 +1140,8 @@ static int report_first(uint64_t until)
 
 static void run(uint64_t until)
 {
+	run_until = until;
+	notice_all();
 	if (report_first(until))
 		return;
 	if (avr->cycle < until) {
@@ -706,6 +1204,7 @@ int main(int argc, char **argv)
 		avr_irq_register_notify(avr_io_getirq(avr, AVR_IOCTL_IOPORT_GETIRQ(port), pins[i].bit),
 					pin_changed, &pins[i]);
 	}
+	watch_timers();
 	// No console copy of UART lines (stdout is the line protocol) and no
 	// host sleep while the firmware polls the UART status.
 	uint32_t flags = 0;
@@ -742,6 +1241,10 @@ int main(int argc, char **argv)
 					adc_mapped[ch] = 1;
 				p = end;
 			}
+		} else if (!strcmp(line, "pwm")) {
+			pwm_reported = 1;
+		} else if (sscanf(line, "notice %" SCNu64, &notice_edges) == 1) {
+			// value read
 		} else if (!strcmp(line, "quit")) {
 			break;
 		} else {
