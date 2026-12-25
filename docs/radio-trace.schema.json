@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "mspice-emu radio trace line (emu#024, docs/radio.md)",
+  "title": "lohuwika-emu radio trace line (emu#024, docs/radio.md)",
   "type": "object",
   "additionalProperties": false,
   "required": ["seq", "t", "t_end", "src", "dst", "kind", "channel", "len", "rssi", "result"],

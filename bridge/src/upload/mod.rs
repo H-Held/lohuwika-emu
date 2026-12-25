@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Firmware upload over the ESP ROM serial bootloader (emu#023), as the
 //! host behind a USB-UART bridge does it with esptool: classic DTR/RTS
@@ -37,6 +37,10 @@ const HARD_RESET_HOLD: u64 = 100 * MS;
 const TURNAROUND: u64 = MS;
 /// esptool `SYNC_TIMEOUT`, per SYNC attempt.
 const SYNC_TIMEOUT: u64 = 100 * MS;
+/// esptool `_connect_attempt`: pause after a failed SYNC attempt. Without it
+/// the attempts repeat after 104 ms, a multiple of the 4 ms in which the ROM
+/// listens to UART0 and UART1 in turn: all would meet the same phase (emu#052).
+const SYNC_RETRY_PAUSE: u64 = 50 * MS;
 /// No SYNC reply within this time after the reset: `EMU051`.
 pub const SYNC_WINDOW_MS: u64 = 1000;
 /// esptool `DEFAULT_TIMEOUT`.
@@ -301,7 +305,7 @@ impl Host {
             }
             Action::Enter(stage) => self.enter(time, stage, out),
             Action::Reply(frame) => self.reply(time, &frame, out),
-            Action::Timeout(id) => self.timeout(time, id, out),
+            Action::Timeout(id) => self.timeout(time, id),
             Action::Finish => {
                 self.report(time, "done".to_string());
                 self.outcome = Outcome::Done;
@@ -354,7 +358,7 @@ impl Host {
             Stage::Begin => {
                 let erase_blocks = self.image_len.div_ceil(BLOCK);
                 let write_size = (erase_blocks * BLOCK) as u64;
-                let blocks = self.compressed.len().div_ceil(BLOCK);
+                let blocks = self.data_blocks();
                 self.report(
                     time,
                     format!(
@@ -364,7 +368,7 @@ impl Host {
                     ),
                 );
                 // Size, blocks, block size, offset, not encrypted.
-                let data = rom::words(&[write_size as u32, blocks as u32, BLOCK as u32, 0, 0]);
+                let data = rom::words(&[write_size as u32, blocks, BLOCK as u32, 0, 0]);
                 let timeout = per_mb(ERASE_PER_MB, write_size);
                 self.send(time, stage, Op::FlashDeflBegin, &data, timeout, out);
             }
@@ -460,8 +464,7 @@ impl Host {
             Stage::Params => Stage::Begin,
             Stage::Begin => Stage::Data(0),
             Stage::Data(seq) => {
-                let blocks = self.compressed.len().div_ceil(BLOCK) as u32;
-                if seq + 1 < blocks {
+                if seq + 1 < self.data_blocks() {
                     Stage::Data(seq + 1)
                 } else {
                     Stage::Md5
@@ -484,6 +487,11 @@ impl Host {
         self.enter(time, next, out);
     }
 
+    /// `FLASH_DEFL_DATA` blocks of the compressed image.
+    fn data_blocks(&self) -> u32 {
+        self.compressed.len().div_ceil(BLOCK) as u32
+    }
+
     fn hard_reset(&mut self, time: u64) {
         self.step = Stage::HardReset;
         self.report(time, Stage::HardReset.name().to_string());
@@ -494,7 +502,7 @@ impl Host {
         self.schedule(release, Action::Finish);
     }
 
-    fn timeout(&mut self, time: u64, id: u64, out: &mut Vec<HostOut>) {
+    fn timeout(&mut self, time: u64, id: u64) {
         let Some(awaiting) = self.awaiting.clone() else {
             return;
         };
@@ -503,7 +511,9 @@ impl Host {
         }
         if awaiting.stage == Stage::Sync {
             if time - self.sync_start < SYNC_WINDOW_MS * MS {
-                self.enter(time, Stage::Sync, out);
+                // A late reply is dropped (esptool `flush_input`).
+                self.awaiting = None;
+                self.schedule(time + SYNC_RETRY_PAUSE, Action::Enter(Stage::Sync));
                 return;
             }
             let diagnosis = self.diagnosis();

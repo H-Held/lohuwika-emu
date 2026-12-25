@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::fmt;
 
@@ -68,8 +68,8 @@ pub enum Error {
     Emulator {
         text: String,
     },
-    /// A device model in the emulator was built for another `mspice_emu.h`
-    /// ABI (`bridge/include/mspice_emu.h`).
+    /// A device model in the emulator was built for another `lohuwika_emu.h`
+    /// ABI (`bridge/include/lohuwika_emu.h`).
     AbiMismatch {
         text: String,
     },
@@ -78,6 +78,17 @@ pub enum Error {
     FlashImage {
         path: String,
         chip: &'static str,
+    },
+    /// ESP32 firmware that cannot be read or is an ELF file (emu#062).
+    /// `text` is the full message after the code.
+    FlashFile {
+        text: String,
+    },
+    /// Protocol trace (emu#012): `EMU030` file, `EMU031` other target,
+    /// `EMU032` line, `EMU034` replay differs.
+    Trace {
+        code: &'static str,
+        text: String,
     },
     /// STM32 firmware missing, not an ARM ELF or for another core
     /// (emu#007). `text` is the full message after the code.
@@ -88,6 +99,11 @@ pub enum Error {
     RenodeVersion {
         found: String,
         pinned: String,
+    },
+    /// No folder with the own Renode platform files for the chip
+    /// (emu#081). `searched`: the folders in lookup order.
+    RenodeScripts {
+        searched: Vec<String>,
     },
     /// Target `rtl_verilator` (emu#008): options, clock or pins file wrong
     /// (`EMU006`, exit code 2). `text` is the full message after the code.
@@ -106,9 +122,16 @@ pub enum Error {
     CapabilityNotImplemented {
         capability: String,
     },
-    /// ESP32-S3 (emu#023): strapping pins at the rising edge of `EN` give
-    /// no valid boot mode. `text` is the full message after the code.
+    /// ESP32-S3 (emu#023), ESP32 (emu#048): strapping pins at the rising
+    /// edge of `EN` give no valid boot mode or flash supply. `text` is the
+    /// full message after the code.
     Strapping {
+        text: String,
+    },
+    /// Flash wear (emu#050): an erase past the endurance set with
+    /// `serve --flash-endurance` and action `error`. `text` is the full
+    /// message after the code.
+    FlashWorn {
         text: String,
     },
     /// Upload (emu#023): the ROM bootloader did not answer SYNC.
@@ -135,6 +158,55 @@ pub enum Error {
     UploadPort {
         text: String,
     },
+    /// Memory report (emu#022 R5): the app image does not fit its
+    /// partition.
+    AppTooLarge {
+        size: u64,
+        partition: String,
+        capacity: u64,
+    },
+    /// No module of this name (emu#022 R1).
+    UnknownModule {
+        name: String,
+    },
+    /// The module has another chip than the target or firmware (emu#022).
+    ModuleTarget {
+        module: String,
+        chip: &'static str,
+        target: String,
+    },
+    /// The flash image is larger than the flash of the module (emu#022 R2).
+    FlashTooLarge {
+        path: String,
+        size: u64,
+        module: String,
+        flash: u64,
+    },
+    /// Memory report (emu#022 R3): link map or partition table missing or
+    /// invalid. `text` is the full message after the code.
+    BuildFile {
+        text: String,
+    },
+    /// Radio medium or Wi-Fi (emu#024, emu#025): `EMU060` to `EMU079`.
+    /// `text` is the full message after the code.
+    Radio {
+        code: &'static str,
+        text: String,
+    },
+    /// Chip matrix file (emu#078) invalid: `matrix <file>: <field>:
+    /// <reason>`. `text` is the full message after the code.
+    Matrix {
+        text: String,
+    },
+}
+
+impl From<crate::radio::RadioError> for Error {
+    fn from(error: crate::radio::RadioError) -> Self {
+        Self::Radio {
+            code: error.code(),
+            text: error.to_string(),
+        }
+    }
 }
 
 impl Error {
@@ -156,18 +228,28 @@ impl Error {
             Self::AdcUnmapped { .. } => "EMU012",
             Self::Emulator { .. } => "EMU015",
             Self::AbiMismatch { .. } => "EMU016",
-            Self::FlashImage { .. } => "EMU018",
+            Self::FlashImage { .. } | Self::FlashFile { .. } => "EMU018",
+            Self::Trace { code, .. } => code,
             Self::ArmFirmware { .. } => "EMU019",
             Self::RenodeVersion { .. } => "EMU020",
+            Self::RenodeScripts { .. } => "EMU091",
             Self::RtlOptions { .. } => "EMU006",
             Self::Rtl { code, .. } => code,
             Self::CapabilityNotImplemented { .. } => "EMU029",
             Self::Strapping { .. } => "EMU050",
+            Self::FlashWorn { .. } => "EMU046",
             Self::UploadSync { .. } => "EMU051",
             Self::ImageTooLarge { .. } => "EMU052",
             Self::Rom { .. } => "EMU053",
             Self::UploadImage { .. } => "EMU054",
             Self::UploadPort { .. } => "EMU055",
+            Self::AppTooLarge { .. } => "EMU040",
+            Self::UnknownModule { .. } => "EMU041",
+            Self::ModuleTarget { .. } => "EMU042",
+            Self::FlashTooLarge { .. } => "EMU043",
+            Self::BuildFile { .. } => "EMU044",
+            Self::Radio { code, .. } => code,
+            Self::Matrix { .. } => "EMU090",
         }
     }
 }
@@ -225,16 +307,27 @@ impl fmt::Display for Error {
             | Self::RomImage { text }
             | Self::Emulator { text }
             | Self::AbiMismatch { text }
-            | Self::Strapping { text } => f.write_str(text),
+            | Self::Strapping { text }
+            | Self::FlashWorn { text }
+            | Self::FlashFile { text }
+            | Self::Trace { text, .. }
+            | Self::BuildFile { text } => f.write_str(text),
             Self::FlashImage { path, chip } => {
                 write!(f, "firmware '{path}' is not a valid {chip} flash image")
             }
-            Self::ArmFirmware { text } | Self::RtlOptions { text } | Self::Rtl { text, .. } => {
-                f.write_str(text)
-            }
+            Self::ArmFirmware { text }
+            | Self::RtlOptions { text }
+            | Self::Rtl { text, .. }
+            | Self::Radio { text, .. }
+            | Self::Matrix { text } => f.write_str(text),
             Self::RenodeVersion { found, pinned } => write!(
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"
+            ),
+            Self::RenodeScripts { searched } => write!(
+                f,
+                "renode platform files not found; searched: {}",
+                searched.join(", ")
             ),
             Self::UploadSync { ms } => {
                 write!(f, "no sync from ROM bootloader within {ms} ms")
@@ -245,6 +338,34 @@ impl fmt::Display for Error {
             Self::Rom { step, text } => write!(f, "ROM bootloader, step '{step}': {text}"),
             Self::UploadImage { path } => write!(f, "cannot read image '{path}'"),
             Self::UploadPort { text } => write!(f, "serial port: {text}"),
+            Self::AppTooLarge {
+                size,
+                partition,
+                capacity,
+            } => write!(
+                f,
+                "app image {size} bytes does not fit partition '{partition}' of {capacity} bytes"
+            ),
+            Self::UnknownModule { name } => {
+                write!(f, "unknown module '{name}'; see 'lohuwika-emu modules'")
+            }
+            Self::ModuleTarget {
+                module,
+                chip,
+                target,
+            } => write!(
+                f,
+                "module '{module}' is for {chip}, not for target '{target}'"
+            ),
+            Self::FlashTooLarge {
+                path,
+                size,
+                module,
+                flash,
+            } => write!(
+                f,
+                "flash image '{path}' has {size} bytes, more than the {flash} bytes flash of module '{module}'"
+            ),
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }

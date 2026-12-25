@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Usage: sh scripts/fetch-esp32-rom.sh    (from the repository root; also run
 #        by scripts/fetch-esp32.sh)

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! `mspice-emu-hygiene check <dir>`: licence hygiene check.
+//! `lohuwika-emu-hygiene check <dir>`: licence hygiene check.
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use mspice_emu_hygiene::{UsageError, check};
+use lohuwika_emu_hygiene::{UsageError, check};
 
 const HELP: &str = "\
-Usage: mspice-emu-hygiene check <dir>
+Usage: lohuwika-emu-hygiene check <dir>
 
 Checks <dir> for binary files, files over 1048576 bytes, vendor SDK
 directories, forbidden licence markers, SPDX headers, simavr separation,
@@ -22,7 +22,7 @@ Exit codes: 0 clean, 1 findings, 2 usage error.
 ";
 
 fn see_help(text: &str) -> UsageError {
-    UsageError(format!("{text}; see 'mspice-emu-hygiene --help'"))
+    UsageError(format!("{text}; see 'lohuwika-emu-hygiene --help'"))
 }
 
 fn parse(args: &[OsString]) -> Result<Option<PathBuf>, UsageError> {

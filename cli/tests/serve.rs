@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! `mspice-emu serve` as a process: transports, exit codes, error texts.
+//! `lohuwika-emu serve` as a process: transports, exit codes, error texts.
 
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -18,7 +18,7 @@ mod common;
 
 use client::{Client, STEP};
 use common::{finish, spawn_in};
-use mspice_emu_bridge::protocol::{Encoding, Message};
+use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
 fn spawn(args: &[&str]) -> Child {
     spawn_in(Path::new("."), args)
@@ -76,7 +76,7 @@ fn transports_tcp() {
 #[cfg(unix)]
 #[test]
 fn transports_unix_socket() {
-    let path = std::env::temp_dir().join(format!("mspice-emu-serve-{}.sock", std::process::id()));
+    let path = std::env::temp_dir().join(format!("lohuwika-emu-serve-{}.sock", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let listen = format!("unix:{}", path.display());
     let mut child = spawn(&[
@@ -104,7 +104,7 @@ fn transports_named_pipe() {
         eprintln!("transports_named_pipe: no result within 30 s");
         std::process::exit(101);
     });
-    let listen = format!("pipe:mspice-emu-test-{}", std::process::id());
+    let listen = format!("pipe:lohuwika-emu-test-{}", std::process::id());
     let mut child = spawn(&[
         "serve",
         "--target",
@@ -120,7 +120,7 @@ fn transports_named_pipe() {
 }
 
 fn assert_fails(args: &[&str], code: i32, stderr: &str) {
-    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -181,7 +181,7 @@ fn transports_rejected_addresses_and_arguments() {
         2,
         "error EMU006: unix sockets are not supported on Windows\n",
     );
-    let help = "; see 'mspice-emu --help'\n";
+    let help = "; see 'lohuwika-emu --help'\n";
     let cases: [(&[&str], &str); 6] = [
         (&["serve"], "missing option '--target'"),
         (&["serve", "--target"], "missing value for '--target'"),
@@ -233,7 +233,7 @@ fn transports_rejected_addresses_and_arguments() {
 fn transports_port_in_use() {
     let busy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = format!("tcp:{}", busy.local_addr().unwrap());
-    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .args(["serve", "--target", "scripted", "--listen", &addr])
         .output()
         .unwrap();

@@ -4,7 +4,7 @@
   framing, endpoint rules without I/O), `bridge/src/transport.rs` (TCP
   loopback, Unix socket, Windows named pipe), `bridge/src/session.rs`
   (timeouts, one client, `P0013` for others), `bridge/src/child.rs`
-  (`EMU008` to `EMU010`), `mspice-emu serve`. Test client with own rule
+  (`EMU008` to `EMU010`), `lohuwika-emu serve`. Test client with own rule
   checks in `bridge/tests/client/`.
 - Merged into: `dev`
 - Version impact: Y
@@ -39,7 +39,7 @@
 |---|---|
 | `cargo test --workspace --release --locked` (Linux, Rust 1.97.0) | 80 passed, 0 failed, 0 ignored |
 | `cargo clippy --workspace --all-targets -- -D warnings`, Linux and `--target x86_64-pc-windows-gnu` | exit 0 |
-| `cargo fmt --check`; `cargo deny check`; `mspice-emu-hygiene check .` | exit 0; `advisories ok, bans ok, licenses ok, sources ok`; `hygiene: ok (102 files)` |
+| `cargo fmt --check`; `cargo deny check`; `lohuwika-emu-hygiene check .` | exit 0; `advisories ok, bans ok, licenses ok, sources ok`; `hygiene: ok (102 files)` |
 | CI run 47942198674 on ticket branch `475e93f` (ubuntu-24.04, macos-15, windows-2025) | all 4 jobs success, incl. `transports_named_pipe` on Windows. First run hung in `transports_named_pipe` (test client read-ahead, fixed in `bridge: test client without read-ahead on Windows pipes`) |
 | C1 `roundtrip_all_messages_and_draft_examples`, `roundtrip_cbor_and_json_items` | all 13 messages, 37 draft examples, JSON and CBOR |
 | C2 `decode_rejects_with_exact_text`, `decode_rejects_cbor_details`, `decode_rejects_keeps_frame_buffer_usable` | exact texts; next frame decodes |
@@ -53,7 +53,7 @@
 | C10 `child_errors_have_exact_text` | EMU008, EMU009 (prefix plus OS text), EMU010 code 3. Library level: no CLI target uses a child yet |
 | C11 `child_is_killed_when_client_drops_during_advance`, `protocol_errors_and_lost_connection_exit_1` | child gone; `serve` exit 1, `error EMU027: connection closed by the client without 'bye'` |
 | C12 | as C13 test row above |
-| C13 temp copy: `cargo add ciborium -p mspice-emu-bridge`, `cargo deny check licenses` | `error[rejected]: failed to satisfy license requirements` for ciborium 0.2.2 |
+| C13 temp copy: `cargo add ciborium -p lohuwika-emu-bridge`, `cargo deny check licenses` | `error[rejected]: failed to satisfy license requirements` for ciborium 0.2.2 |
 | C14 `client_checks_rules_itself` | client finds edge after stopped, event after until, event after first event time, unmapped pin, wrong stopped |
 | C15 temp copy: endpoint sends `edge` after `stopped` | `demo_sequence...` fails: `rule: message 'edge' after 'stopped' in state 'idle'` |
 | C17 temp copy: expected time 1500000 changed to 1500001 | test fails on its assertion |

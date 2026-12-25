@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Target `rtl_verilator` (emu#008) through `mspice-emu serve`: Verilog
+//! Target `rtl_verilator` (emu#008) through `lohuwika-emu serve`: Verilog
 //! design plus pins file, verilated with the driver `fpga/driver.cpp`,
 //! protocol. Needs `sh scripts/fetch-verilator.sh`; without it the tests
 //! fail with the `EMU008` text (R8), they are not skipped. Windows: the
@@ -28,7 +28,7 @@ fn root() -> PathBuf {
 /// Empty folder for one test.
 #[cfg(target_os = "linux")]
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -125,7 +125,7 @@ mod linux {
         assert_eq!(code, Some(2));
         assert_eq!(
             stderr,
-            "error EMU006: invalid value 'fast' for '--clock-hz'; see 'mspice-emu --help'\n"
+            "error EMU006: invalid value 'fast' for '--clock-hz'; see 'lohuwika-emu --help'\n"
         );
     }
 
@@ -176,9 +176,9 @@ mod linux {
         use std::process::Child;
         use std::time::{Duration, Instant};
 
-        use super::super::client::{Client, Got, STEP};
+        use super::super::client::{Client, STEP};
         use super::*;
-        use mspice_emu_bridge::protocol::{Encoding, Message, StopReason};
+        use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason};
 
         /// Half period at 50 MHz.
         const HALF: u64 = 10_000;
@@ -318,7 +318,7 @@ mod linux {
         #[test]
         fn serve_starts_and_stops_the_driver() {
             // C1, C3, C5
-            let output = std::process::Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
                 .current_dir(root())
                 .arg("list-targets")
                 .output()
@@ -354,14 +354,14 @@ mod linux {
             // package layout, started from a folder without the repository;
             // the model goes to the user cache. Same edges as C7.
             let dir =
-                std::env::temp_dir().join(format!("mspice-emu-rtlpkg-{}", std::process::id()));
+                std::env::temp_dir().join(format!("lohuwika-emu-rtlpkg-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             let pkg = dir.join("pkg");
             let emulators = pkg.join("emulators");
             std::fs::create_dir_all(emulators.join("verilator")).unwrap();
             std::fs::create_dir_all(emulators.join("fpga")).unwrap();
-            let exe = pkg.join("mspice-emu");
-            std::fs::copy(env!("CARGO_BIN_EXE_mspice-emu"), &exe).unwrap();
+            let exe = pkg.join("lohuwika-emu");
+            std::fs::copy(env!("CARGO_BIN_EXE_lohuwika-emu"), &exe).unwrap();
             std::os::unix::fs::symlink(
                 root().join("downloads/verilator/install"),
                 emulators.join("verilator/install"),
@@ -408,7 +408,7 @@ mod linux {
             let events = edges(&run_to(&mut client, 100_000_000));
             close(client, child);
             // The model was built in the user cache, not in the work folder.
-            assert!(dir.join("cache/mspice-emu/rtl-cache").is_dir());
+            assert!(dir.join("cache/lohuwika-emu/rtl-cache").is_dir());
             assert!(!work.join("downloads").exists());
             std::fs::remove_dir_all(&dir).unwrap();
             let expected: Vec<(u64, String, u8)> = (1..=5u64)
@@ -622,14 +622,11 @@ mod linux {
             client.pinmap_modes("rtl_verilator", &[("led", "out")]);
             client.send(&Message::Advance { until: 1_000_000 });
             let start = Instant::now();
-            loop {
-                match client.recv(STEP) {
-                    Got::Closed => break,
-                    Got::Timeout => panic!("hang after \\$finish"),
-                    Got::Message(message) => panic!("unexpected {message:?}"),
-                    _ => {}
-                }
-            }
+            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+            assert_eq!(
+                client.expect_endpoint_error(),
+                format!("EMU026: design called $finish at {} ps", 6 * HALF)
+            );
             assert!(start.elapsed() < Duration::from_secs(5));
             let (code, stdout, stderr) = finish(child);
             std::fs::remove_dir_all(&dir).unwrap();

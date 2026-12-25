@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::path::PathBuf;
 
@@ -24,8 +24,33 @@ pub struct StartOptions {
     /// `rtl_verilator`: clock frequency in Hz.
     pub clock_hz: Option<u64>,
     /// `esp32s3`: port of the virtual USB-UART bridge (pins `DTR`, `RTS`,
-    /// `mspice-emu upload`, emu#023). Set to non-blocking by the target.
+    /// `lohuwika-emu upload`, emu#023). Set to non-blocking by the target.
     pub serial: Option<std::sync::Arc<std::net::TcpListener>>,
+    /// `esp32`, `esp32s3`: module variant with flash and PSRAM size
+    /// (emu#022). Other targets refuse a module (`EMU042`).
+    pub module: Option<&'static crate::module::Module>,
+    /// `esp32`, `esp32s3`: co-simulation file with `[radio]` and
+    /// `[[radio.ap]]` (emu#025): Wi-Fi on the simulated medium.
+    pub radio: Option<PathBuf>,
+    /// Radio node of this endpoint; default: the only `[[radio.node]]`.
+    pub radio_node: Option<String>,
+    /// `esp32`, `esp32s3`: erase endurance per 4 KiB flash sector
+    /// (emu#050). `None`: erases are not limited.
+    pub flash_endurance: Option<FlashEndurance>,
+    /// `atmega328p`: PWM edges of one pin in one horizon that give the
+    /// notice `EMU035` (emu#009); 0: never, `None`:
+    /// [`crate::simavr::PWM_NOTICE_EDGES`].
+    pub pwm_notice_edges: Option<u64>,
+}
+
+/// Erase limit per flash sector (emu#050): the first erase past `cycles`
+/// of a sector gives warning `EMU045` or, with `error`, error `EMU046`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlashEndurance {
+    /// Erase cycles a sector is rated for; at least 1.
+    pub cycles: u32,
+    /// `true`: end the session (`EMU046`); `false`: warn once per sector.
+    pub error: bool,
 }
 
 /// One microcontroller in the target list.
@@ -172,7 +197,7 @@ pub static TARGETS: &[Target] = &[
         needs: &[crate::rtl::PROGRAM],
         fetch: "verilator",
         // Verilator's `bin/verilator` is a Perl script; it builds
-        // `mspice-rtl` with make and the C++ compiler it was built with.
+        // `lohuwika-rtl` with make and the C++ compiler it was built with.
         tools: &["perl", "make", "g++"],
     },
     #[cfg(not(target_os = "linux"))]
@@ -186,6 +211,8 @@ at 1000000 LED high
 at 1500000 TX high
 at 2000000 LED low
 at 2000000 TX low
+power 2000000 cpu idle
+power 2500000 cpu active clock_hz=16000000
 ";
 
 // Planned targets exist on Windows and macOS only (rtl_verilator, emu#008 R8).
@@ -225,7 +252,12 @@ fn start_atmega328p(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
         .ok_or_else(|| Error::NeedsFirmware {
             target: "atmega328p".to_string(),
         })?;
-    Ok(Box::new(Simavr::start(firmware)?))
+    Ok(Box::new(Simavr::start(
+        firmware,
+        options
+            .pwm_notice_edges
+            .unwrap_or(crate::simavr::PWM_NOTICE_EDGES),
+    )?))
 }
 
 fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
@@ -235,16 +267,36 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
         .ok_or_else(|| Error::NeedsFirmware {
             target: chip.id.to_string(),
         })?;
-    let qemu = Box::new(Qemu::start(chip, firmware)?);
+    let wifi = match &options.radio {
+        Some(path) => Some(crate::qemu::Wifi::load(
+            path,
+            options.radio_node.as_deref(),
+            chip,
+        )?),
+        None if options.radio_node.is_some() => {
+            return Err(Error::Radio {
+                code: "EMU072",
+                text: "'--radio-node' needs '--radio <file>'".to_string(),
+            });
+        }
+        None => None,
+    };
+    let qemu = Box::new(Qemu::start(
+        chip,
+        firmware,
+        options.module,
+        wifi,
+        options.flash_endurance,
+    )?);
     let Some(listener) = &options.serial else {
         return Ok(qemu);
     };
-    let flash_size = std::fs::metadata(firmware)
-        .map_err(|_| Error::FlashImage {
-            path: firmware.display().to_string(),
-            chip: chip.name,
-        })?
-        .len();
+    let flash_size = match options.module {
+        Some(module) => module.flash_bytes(),
+        None => std::fs::metadata(firmware)
+            .map_err(|error| crate::qemu::unreadable(firmware, &error))?
+            .len(),
+    };
     listener
         .set_nonblocking(true)
         .map_err(|error| Error::UploadPort {
@@ -331,7 +383,11 @@ pub fn start(id: &str) -> Result<Box<dyn Adapter>, Error> {
 
 /// Starts an available target.
 pub fn start_with(id: &str, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
-    match find_target(id)?.start {
+    let target = find_target(id)?;
+    if let Some(module) = options.module {
+        crate::module::check_module_target(module, target.id)?;
+    }
+    match target.start {
         Some(start) => start(options),
         None => Err(Error::TargetPlanned { id: id.to_string() }),
     }

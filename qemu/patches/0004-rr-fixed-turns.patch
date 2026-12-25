@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
-# mspice-emu (emu#006): with -icount, the vCPUs switch at fixed multiples of
+# lohuwika-emu (emu#006): with -icount, the vCPUs switch at fixed multiples of
 # 1000 instructions (or when one halts), not at a share of the time to the
 # next timer. Otherwise the stop timer of every advance changed the
 # interleaving of the two cores, and the guest ran differently depending on
@@ -14,7 +14,7 @@
   * iterating the list every time.
   */
 -static int rr_cpu_count(void)
-+/* mspice-emu: unused, the turns of rr_turn_budget() replace the split. */
++/* lohuwika-emu: unused, the turns of rr_turn_budget() replace the split. */
 +static G_GNUC_UNUSED int rr_cpu_count(void)
  {
      static unsigned int last_gen_id = ~0;
@@ -23,7 +23,7 @@
  }
  
  /*
-+ * mspice-emu (emu#006): with icount, each vCPU runs in turns that end at
++ * lohuwika-emu (emu#006): with icount, each vCPU runs in turns that end at
 + * fixed multiples of RR_QUANTUM in the global instruction count, or when it
 + * halts. Upstream gives each vCPU "instructions to the next timer deadline /
 + * number of vCPUs" per round, so every timer, also one that only stops the

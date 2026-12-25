@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#018 R2: the unpacked Linux package runs the blink example of every
 //! target from a folder without the repository, without network and without
-//! a fetch script. Needs `MSPICE_EMU_PACKAGE_DIR=<unpacked package folder>`
+//! a fetch script. Needs `LOHUWIKA_EMU_PACKAGE_DIR=<unpacked package folder>`
 //! (CI package job, fresh Ubuntu 22.04 container), and for `esp32s3`
 //! `ESP32S3_ROM_PATH` (offline, R10). Run with `--ignored`.
 
@@ -21,14 +21,14 @@ use std::process::{Child, Command, Stdio};
 
 use client::Client;
 use common::finish;
-use mspice_emu_bridge::protocol::{Encoding, Message};
+use lohuwika_emu_bridge::protocol::{Encoding, Message};
 
 const MS: u64 = 1_000_000_000;
-const WHY: &str = "needs MSPICE_EMU_PACKAGE_DIR (unpacked package; CI package job)";
+const WHY: &str = "needs LOHUWIKA_EMU_PACKAGE_DIR (unpacked package; CI package job)";
 
 /// The unpacked package folder.
 fn package() -> PathBuf {
-    let dir = PathBuf::from(std::env::var_os("MSPICE_EMU_PACKAGE_DIR").expect(WHY));
+    let dir = PathBuf::from(std::env::var_os("LOHUWIKA_EMU_PACKAGE_DIR").expect(WHY));
     assert!(
         dir.join("manifest.json").is_file(),
         "{}: no manifest.json",
@@ -40,10 +40,10 @@ fn package() -> PathBuf {
 /// `serve` of the package program in an empty folder; connected client after
 /// the handshake.
 fn serve(tag: &str, args: &[&str]) -> (Child, Client, PathBuf) {
-    let work = std::env::temp_dir().join(format!("mspice-emu-pkgrun-{}-{tag}", std::process::id()));
+    let work = std::env::temp_dir().join(format!("lohuwika-emu-pkgrun-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).unwrap();
-    let mut child = Command::new(package().join("mspice-emu"))
+    let mut child = Command::new(package().join("lohuwika-emu"))
         .current_dir(&work)
         .args(["serve", "--encoding", "json"])
         .args(args)
@@ -109,9 +109,9 @@ fn assert_period(edges: &[(u64, u8)], first: u64, period: u64, tolerance: u64, c
 }
 
 #[test]
-#[ignore = "needs MSPICE_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
+#[ignore = "needs LOHUWIKA_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
 fn package_lists_every_target_available() {
-    let out = Command::new(package().join("mspice-emu"))
+    let out = Command::new(package().join("lohuwika-emu"))
         .current_dir(std::env::temp_dir())
         .arg("list-targets")
         .output()
@@ -134,7 +134,7 @@ fn package_lists_every_target_available() {
 }
 
 #[test]
-#[ignore = "needs MSPICE_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
+#[ignore = "needs LOHUWIKA_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
 fn package_runs_avr_blink() {
     // As avr.rs C3: PB1 toggles every 500 ms.
     let firmware = package().join("examples/avr/blink.hex");
@@ -153,7 +153,7 @@ fn package_runs_avr_blink() {
 }
 
 #[test]
-#[ignore = "needs MSPICE_EMU_PACKAGE_DIR and ESP32S3_ROM_PATH (CI package job)"]
+#[ignore = "needs LOHUWIKA_EMU_PACKAGE_DIR and ESP32S3_ROM_PATH (CI package job)"]
 fn package_runs_esp32s3_blink_offline() {
     // As esp32.rs R5: GPIO2 toggles every millisecond after the boot.
     assert!(
@@ -178,7 +178,7 @@ fn package_runs_esp32s3_blink_offline() {
 }
 
 #[test]
-#[ignore = "needs MSPICE_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
+#[ignore = "needs LOHUWIKA_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
 fn package_runs_stm32_blink() {
     // As stm32.rs C3: PA5 toggles every 500 ms, exact to 1 us.
     for (chip, family) in [("stm32f4", "f4"), ("stm32g0", "g0")] {
@@ -194,11 +194,11 @@ fn package_runs_stm32_blink() {
 }
 
 #[test]
-#[ignore = "needs MSPICE_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
+#[ignore = "needs LOHUWIKA_EMU_PACKAGE_DIR (unpacked package; CI package job)"]
 fn package_runs_rtl_blink() {
     // As rtl.rs C7 (needs perl, make and g++ on the machine, R9).
     let design =
-        std::env::temp_dir().join(format!("mspice-emu-pkgrun-{}-design", std::process::id()));
+        std::env::temp_dir().join(format!("lohuwika-emu-pkgrun-{}-design", std::process::id()));
     let _ = std::fs::remove_dir_all(&design);
     std::fs::create_dir_all(&design).unwrap();
     // Embedded at compile time: the test runs without the repository.

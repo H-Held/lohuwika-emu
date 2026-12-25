@@ -7,7 +7,7 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-2.0-or-later"
-repository = "https://github.com/H-Held/mspice-emu"
+repository = "https://github.com/H-Held/lohuwika-emu"
 publish = false
 
 [workspace.lints.rust]

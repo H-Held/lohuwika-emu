@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // blink (emu#005 R2): Timer1 CTC, prescale 256, OCR1A = 31249, hardware
 // toggle of OC1A (PB1). One toggle every 31250 * 256 = 8000000 cycles

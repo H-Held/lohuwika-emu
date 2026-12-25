@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start, start_with};
+use lohuwika_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start, start_with};
 
 #[test]
 // TC-005-1: atmega328p became available (emu#005 R1).
@@ -34,7 +34,7 @@ fn lists_every_target_and_its_status() {
 fn finds_target_by_id() {
     let target = find_target("atmega328p").unwrap();
     assert_eq!((target.name, target.emulator), ("ATmega328P", "simavr"));
-    assert_eq!(target.needs, ["downloads/simavr/mspice-emu-simavr"]);
+    assert_eq!(target.needs, ["downloads/simavr/lohuwika-emu-simavr"]);
     assert_eq!(target.fetch, "avr");
 }
 
@@ -57,7 +57,7 @@ fn atmega328p_needs_firmware_then_the_build() {
     assert_eq!(error.code(), "EMU008");
     assert_eq!(
         error.to_string(),
-        "target 'atmega328p' needs 'downloads/simavr/mspice-emu-simavr'; run scripts/fetch-avr.sh"
+        "target 'atmega328p' needs 'downloads/simavr/lohuwika-emu-simavr'; run scripts/fetch-avr.sh"
     );
 }
 
@@ -148,11 +148,11 @@ fn target_ids_follow_the_draft_rule() {
 #[test]
 fn rtl_names_missing_system_programs() {
     // emu#018 R9: perl, make and g++ must be in PATH for rtl_verilator.
-    let rtl = mspice_emu_bridge::TARGETS
+    let rtl = lohuwika_emu_bridge::TARGETS
         .iter()
         .find(|target| target.id == "rtl_verilator")
         .unwrap();
-    let dir = std::env::temp_dir().join(format!("mspice-emu-tools-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-tools-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = std::ffi::OsString::from(&dir);
@@ -164,7 +164,7 @@ fn rtl_names_missing_system_programs() {
     assert!(rtl.missing_tools_in(Some(&path)).is_empty());
     assert_eq!(rtl.missing_tools_in(None), ["perl", "make", "g++"]);
     // Other targets need no system program.
-    for target in mspice_emu_bridge::TARGETS
+    for target in lohuwika_emu_bridge::TARGETS
         .iter()
         .filter(|t| t.id != "rtl_verilator")
     {

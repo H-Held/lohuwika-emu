@@ -8,7 +8,7 @@
 
 1. Licence (R7, ticket asks for Henry's check before merge): `fpga/` is
    `GPL-2.0-or-later` (own `driver.cpp`). The per-design program
-   `mspice-rtl` compiles the Verilator runtime (`include/verilated*.cpp`,
+   `lohuwika-rtl` compiles the Verilator runtime (`include/verilated*.cpp`,
    `LGPL-3.0-only OR Artistic-2.0`) in and is used under the Artistic-2.0
    option. The program is built on the user's machine into
    `downloads/rtl-cache/` and never committed or shipped. Generated model
@@ -41,11 +41,11 @@
 ## Why it matters
 
 1. Licence of the built program; the ticket makes it a merge condition.
-2. Error codes and `bye` reasons are public; MSpice may match on them.
+2. Error codes and `bye` reasons are public; LoHuWiKa may match on them.
 3. `EMU002` is public; on Linux CI it is no longer tested.
 4. Without the CI step the Linux job on `dev` turns red after the merge.
 5. Engine side has to handle several edges with one time.
-6. MSpice project files store the wire id; two spellings may confuse.
+6. LoHuWiKa project files store the wire id; two spellings may confuse.
 
 ## Options
 
@@ -54,7 +54,7 @@
 | 1A: Artistic-2.0 route, `fpga/` GPL-2.0-or-later (as built) | as ticket R7; `verify` stays in `THIRD_PARTY.md` |
 | 1B: LGPL-3.0 route | built program effectively GPL-3.0; `fpga/` would need GPL-3.0-or-later compatible terms |
 | 2A: `EMU026` error (as built) | no draft change; run ends as an error |
-| 2B: new draft `bye` reason `design finished` | MSpice draft change (MSpice ticket); emu sends `bye` and exits 0 |
+| 2B: new draft `bye` reason `design finished` | LoHuWiKa draft change (LoHuWiKa ticket); emu sends `bye` and exits 0 |
 | 3A: `EMU002` tested on Windows only (as built) | no fake target |
 | 3B: list `rtl-icarus` (Icarus Verilog, ticket "out of scope") as planned | `EMU002` tested everywhere; target list shows a target nobody builds yet |
 | 4A: Verilator step in the same emulator job as 006/007 | one job; cache `downloads/verilator/install`, key from `scripts/fetch-verilator.sh` |
@@ -63,7 +63,7 @@
 | 5B: one edge per `advance` | driver keeps the rest for the next call |
 | 6A: list id `rtl-verilator`, wire id `rtl_verilator` (as built) | ticket texts stay; two spellings |
 | 6B: rename the target to `rtl_verilator` everywhere | one spelling; ticket and eval texts change (C1, C2, C17), `scripts/fetch-verilator.sh` hint unchanged |
-| 6C: MSpice draft allows `-` in target ids | MSpice ticket; emu needs no mapping |
+| 6C: LoHuWiKa draft allows `-` in target ids | LoHuWiKa ticket; emu needs no mapping |
 
 Step for 4A or 4B (Ubuntu runner):
 
@@ -103,7 +103,7 @@ technical check of the licence texts, not legal advice.
   - Verilator (README, SPDX headers): `LGPL-3.0-only OR Artistic-2.0`.
     emu uses the Artistic-2.0 option for the runtime (`include/verilated*.cpp`).
     The LGPL-3.0 route is not taken: combined with the `GPL-2.0-or-later`
-    driver, a distributed `mspice-rtl` could only be passed on under GPL-3.0
+    driver, a distributed `lohuwika-rtl` could only be passed on under GPL-3.0
     terms. The FSF lists Artistic-2.0 as GPL-compatible; for `GPL-2.0-only`
     this is not relied on, `fpga/` is `GPL-2.0-or-later`.
   - Unmodified LGPL or Artistic code also brings duties when it is passed on
@@ -112,7 +112,7 @@ technical check of the licence texts, not legal advice.
     duties. The FAQ says the user's own design and C++ code keep their own
     licence ("like GCC"). It says nothing explicit about the generated model
     code; that stays `verify` in `THIRD_PARTY.md`.
-  - Condition: `mspice-rtl` is built per design on the user's machine and is
+  - Condition: `lohuwika-rtl` is built per design on the user's machine and is
     never committed, uploaded or put into an installer by this project. As
     long as nothing is passed on, no distribution duties arise for it. If that
     changes, this decision must be opened again.
@@ -121,17 +121,17 @@ technical check of the licence texts, not legal advice.
     | Artefact | Licence (as recorded) | How it is combined | Duty if the project passes it on |
     |---|---|---|---|
     | Verilator program (`bin/verilator`) | LGPL-3.0-only OR Artistic-2.0 | separate tool, built locally by `scripts/fetch-verilator.sh` | licence text; source or a way to get it; changes published |
-    | Verilator runtime `include/verilated*.cpp` | same, used as Artistic-2.0 | compiled into `mspice-rtl` on the user's machine | as above, when the sources are shipped |
-    | `fpga/driver.cpp` | GPL-2.0-or-later | compiled into `mspice-rtl` | GPL text and source (it is in this repository) |
-    | `mspice-rtl` | combination of the two rows above plus the user's model | built per design, never passed on | none while never passed on |
+    | Verilator runtime `include/verilated*.cpp` | same, used as Artistic-2.0 | compiled into `lohuwika-rtl` on the user's machine | as above, when the sources are shipped |
+    | `fpga/driver.cpp` | GPL-2.0-or-later | compiled into `lohuwika-rtl` | GPL text and source (it is in this repository) |
+    | `lohuwika-rtl` | combination of the two rows above plus the user's model | built per design, never passed on | none while never passed on |
     | QEMU (Espressif fork) plus `qemu/` patches | GPL-2.0, some files GPL-2.0-only | separate child process | GPL-2.0 text and the complete source including the patches |
-    | `mspice-emu-simavr` | simavr 1.7 `sim/*.c` GPL-3.0-or-later (header scan 2026-12-08), `fifo_declare.h` LGPL-2.1-or-later; `simavr/bridge.c` GPL-2.0-or-later | statically linked into one program | only under GPL-3.0 terms: GPL-3.0 text and the complete source of that program |
-    | mspice-emu itself | GPL-2.0-or-later | own program; MSpice talks to it over a socket | GPL text and source |
+    | `lohuwika-emu-simavr` | simavr 1.7 `sim/*.c` GPL-3.0-or-later (header scan 2026-12-08), `fifo_declare.h` LGPL-2.1-or-later; `simavr/bridge.c` GPL-2.0-or-later | statically linked into one program | only under GPL-3.0 terms: GPL-3.0 text and the complete source of that program |
+    | lohuwika-emu itself | GPL-2.0-or-later | own program; LoHuWiKa talks to it over a socket | GPL text and source |
 
-  - This merge does **not** settle the open question in MSpice
+  - This merge does **not** settle the open question in LoHuWiKa
     `docs/OPEN_QUESTIONS.md` ("may GPL parts and Commons Clause parts ship
     together"). It must be settled before the first installer release that
-    contains GPL components next to MSpice or Studio (Apache-2.0 with Commons
+    contains GPL components next to LoHuWiKa or Studio (Apache-2.0 with Commons
     Clause).
   - `THIRD_PARTY.md`: the column "where it is used" must say per row whether
     it is only fetched and built locally or shipped. Today everything is
@@ -139,7 +139,7 @@ technical check of the licence texts, not legal advice.
     The installer ticket updates these rows when it ships anything.
 - 2026-12-09, Henry, point 2: **2A** for emu#008 (`EMU026`, close without
   `bye`, as `EMU012`). Every run-ending emulator error gets the same follow-up:
-  emu#010 sends it as `bye` with the MSpice#043 code. emu#010 now names
+  emu#010 sends it as `bye` with the LoHuWiKa#043 code. emu#010 now names
   `EMU012` (AVR and STM32) and `EMU026` (RTL) explicitly. The edge case line
   in emu#008 ("`bye` reason `design finished`") changes to `EMU026`.
 - 2026-12-09, Henry, point 3: **3A, and macOS is `planned` too (differs).**

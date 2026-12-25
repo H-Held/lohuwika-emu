@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Release package for Windows x86_64 (emu#018 R1, R5, R6):
 #   powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 # needs the filled downloads\ folder and writes to dist\:
-#   mspice-emu-<version>-x86_64-pc-windows-msvc.zip
-#     mspice-emu.exe, emulators\ (layout: docs/PACKAGE.md), examples\,
+#   lohuwika-emu-<version>-x86_64-pc-windows-msvc.zip
+#     lohuwika-emu.exe, emulators\ (layout: docs/PACKAGE.md), examples\,
 #     licenses\, manifest.json (version, SHA-256 and size per file, R6)
 #   its line in dist\SHA256SUMS
 # Inputs (the Windows QEMU and the example firmware are built on Linux, the
@@ -20,8 +20,8 @@
 # Never shipped: the ESP32-S3 ROM (R10, downloaded at the first start).
 # Same commit and inputs give the same bytes (sorted entries, commit time).
 # Needs: git, cargo (MSVC), Python 3 (`python` or `py -3`).
-# $env:MSPICE_EMU_PACKAGE_BINARY = <path>: use this mspice-emu.exe instead of
-# building it (tests). $env:MSPICE_EMU_PACKAGE_ANY_OS = 1: run on another OS
+# $env:LOHUWIKA_EMU_PACKAGE_BINARY = <path>: use this lohuwika-emu.exe instead of
+# building it (tests). $env:LOHUWIKA_EMU_PACKAGE_ANY_OS = 1: run on another OS
 # (tests of the script logic only).
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -34,8 +34,8 @@ function Fail([string]$Text) {
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 # $IsWindows is missing in Windows PowerShell 5.1: there the OS is Windows.
-# MSPICE_EMU_PACKAGE_ANY_OS=1: tests of the script logic on Linux (pwsh).
-if ((Test-Path variable:IsWindows) -and -not $IsWindows -and -not $env:MSPICE_EMU_PACKAGE_ANY_OS) {
+# LOHUWIKA_EMU_PACKAGE_ANY_OS=1: tests of the script logic on Linux (pwsh).
+if ((Test-Path variable:IsWindows) -and -not $IsWindows -and -not $env:LOHUWIKA_EMU_PACKAGE_ANY_OS) {
     Fail 'only Windows x86_64 is supported'
 }
 if ([Environment]::Is64BitOperatingSystem -eq $false) { Fail 'only x86_64 is supported' }
@@ -80,24 +80,24 @@ foreach ($candidate in @(@('python'), @('py', '-3'), @('python3'))) {
 }
 if (-not $python) { Fail 'Python 3.8 or newer not found (python, py -3)' }
 
-$binary = $env:MSPICE_EMU_PACKAGE_BINARY
+$binary = $env:LOHUWIKA_EMU_PACKAGE_BINARY
 if (-not $binary) {
     $old = $env:RUSTFLAGS
     # Paths remapped: no local paths of the build machine in the binary.
     $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
-    $env:RUSTFLAGS = "$old --remap-path-prefix=$cargoHome=cargo --remap-path-prefix=$root=mspice-emu".Trim()
-    cargo build --release --locked -p mspice-emu
+    $env:RUSTFLAGS = "$old --remap-path-prefix=$cargoHome=cargo --remap-path-prefix=$root=lohuwika-emu".Trim()
+    cargo build --release --locked -p lohuwika-emu
     $build = $LASTEXITCODE
     $env:RUSTFLAGS = $old
     if ($build -ne 0) { Fail 'cargo build failed' }
-    $binary = 'target\release\mspice-emu.exe'
+    $binary = 'target\release\lohuwika-emu.exe'
 }
 if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { Fail "binary $binary not found" }
 
 $platform = 'x86_64-pc-windows-msvc'
-$name = "mspice-emu-$version-$platform"
-$sourceName = "mspice-emu-$version-source"
-$work = Join-Path ([IO.Path]::GetTempPath()) ("mspice-emu-package-" + [Guid]::NewGuid())
+$name = "lohuwika-emu-$version-$platform"
+$sourceName = "lohuwika-emu-$version-source"
+$work = Join-Path ([IO.Path]::GetTempPath()) ("lohuwika-emu-package-" + [Guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null
 try {
     # -------------------------------------------------------------- package
@@ -107,14 +107,14 @@ try {
     foreach ($dir in @($stage, $e, $l, (Join-Path $stage 'examples'), (Join-Path $e 'esp32/qemu'))) {
         New-Item -ItemType Directory -Force $dir | Out-Null
     }
-    Copy-Item -LiteralPath $binary (Join-Path $stage 'mspice-emu.exe')
+    Copy-Item -LiteralPath $binary (Join-Path $stage 'lohuwika-emu.exe')
     foreach ($f in 'LICENSE', 'THIRD_PARTY.md', 'README.md', 'CHANGELOG.md') { Copy-Item $f $stage }
     # QEMU with its DLLs; data without the Espressif ROM images (R10).
     Copy-Item -Recurse (Join-Path $d 'esp32/qemu-win/bin') (Join-Path $e 'esp32/qemu/bin')
     Copy-Item -Recurse (Join-Path $d 'esp32/qemu-win/share') (Join-Path $e 'esp32/qemu/share')
     Get-ChildItem -Recurse -File (Join-Path $e 'esp32/qemu/share') -Filter 'esp32*_rom*.bin' | Remove-Item
     Copy-Item -Recurse (Join-Path $d 'renode') (Join-Path $e 'renode')
-    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $e 'renode/.mspice-sha256')
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $e 'renode/.lohuwika-sha256')
     # Built example firmware only (no build folders or logs); no AVR on Windows.
     foreach ($sub in 'esp32s3', 'stm32/f4', 'stm32/g0') {
         $from = Join-Path $d "examples/$sub"
@@ -126,7 +126,7 @@ try {
             ForEach-Object { Copy-Item -LiteralPath $_.FullName $to }
     }
 
-    Copy-Item LICENSE (Join-Path $l 'mspice-emu-GPL-2.0-or-later.txt')
+    Copy-Item LICENSE (Join-Path $l 'lohuwika-emu-GPL-2.0-or-later.txt')
     Copy-Item (Join-Path $d 'esp32/qemu-win/licenses/QEMU-COPYING.txt') $l
     Copy-Item (Join-Path $d 'esp32/qemu-win/licenses/QEMU-COPYING.LIB.txt') $l
     New-Item -ItemType Directory -Force (Join-Path $l 'qemu-dlls') | Out-Null
@@ -134,11 +134,11 @@ try {
         Where-Object { $_.Name -notlike 'QEMU-COPYING*' } |
         ForEach-Object { Copy-Item -Recurse -LiteralPath $_.FullName (Join-Path $l 'qemu-dlls') }
     $readme = @"
-# Licences of mspice-emu $version ($platform)
+# Licences of lohuwika-emu $version ($platform)
 
 | Part | Licence | Text |
 |---|---|---|
-| ``mspice-emu.exe`` | GPL-2.0-or-later | ``mspice-emu-GPL-2.0-or-later.txt`` |
+| ``lohuwika-emu.exe`` | GPL-2.0-or-later | ``lohuwika-emu-GPL-2.0-or-later.txt`` |
 | ``emulators/esp32/qemu/`` (QEMU, Espressif fork, with the patches in ``qemu/`` of the source) | GPL-2.0, some files GPL-2.0-only; parts LGPL-2.1 | ``QEMU-COPYING.txt``, ``QEMU-COPYING.LIB.txt`` |
 | ``emulators/esp32/qemu/bin/*.dll`` (MinGW-w64 libraries of QEMU) | per library | ``qemu-dlls/libraries.md``, ``qemu-dlls/<package>/`` |
 | ``emulators/renode/`` (Renode portable with its .NET runtime) | MIT; bundled parts: own licences | ``emulators/renode/licenses/`` |
@@ -152,22 +152,22 @@ Source: ``SOURCE.md``. Versions and SHA-256: ``THIRD_PARTY.md``.
 
 The complete corresponding source of this package is the archive
 ``$sourceName.zip``, published next to this package
-(<https://github.com/H-Held/mspice-emu/releases/tag/v$version>). It holds
-the mspice-emu repository at the commit of this package (with the QEMU
+(<https://github.com/H-Held/lohuwika-emu/releases/tag/v$version>). It holds
+the lohuwika-emu repository at the commit of this package (with the QEMU
 patches in ``qemu/``), the unchanged upstream source archive of QEMU and the
 source packages of the QEMU DLLs (``upstream/windows/``); the scripts in
 ``scripts/`` rebuild every shipped program from them.
 
 Written offer: for three years after this release, anyone can get the same
 source on a physical medium for no more than the cost of copying, by opening
-an issue at <https://github.com/H-Held/mspice-emu/issues>.
+an issue at <https://github.com/H-Held/lohuwika-emu/issues>.
 "@
     [IO.File]::WriteAllText((Join-Path $l 'SOURCE.md'), ($source -replace "`r`n", "`n") + "`n")
     # R5: no RTL model program in the package.
-    if (Get-ChildItem -Recurse -LiteralPath $stage -Filter 'mspice-rtl*') { Fail 'mspice-rtl must not be shipped' }
+    if (Get-ChildItem -Recurse -LiteralPath $stage -Filter 'lohuwika-rtl*') { Fail 'lohuwika-rtl must not be shipped' }
 
     $zip = Join-Path $work "$name.zip"
-    & $python[0] @($python | Select-Object -Skip 1) -I scripts/package_zip.py $stage $zip $epoch manifest mspice-emu $version $platform
+    & $python[0] @($python | Select-Object -Skip 1) -I scripts/package_zip.py $stage $zip $epoch manifest lohuwika-emu $version $platform
     if ($LASTEXITCODE -ne 0) { Fail 'package_zip.py failed' }
 
     # --------------------------------------------------------------- output

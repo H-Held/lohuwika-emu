@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Helper of scripts/package.sh (emu#018 R1, R6). Run with python3 -I:
 #   package_zip.py <folder> <zip> <epoch> [manifest <name> <version> <platform>]

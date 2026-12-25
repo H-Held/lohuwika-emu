@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#018 R10: ESP32-S3 ROM from `ESP32S3_ROM_PATH`, the QEMU build, the
 //! cache or a download, always checked against the pinned SHA-256. Test
@@ -12,8 +12,8 @@ use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mspice_emu_bridge::Error;
-use mspice_emu_bridge::rom::{ROM_NAME, ROM_URL, RomSource, rom_dir, sha256_hex};
+use lohuwika_emu_bridge::Error;
+use lohuwika_emu_bridge::rom::{ROM_NAME, ROM_URL, RomSource, rom_dir, sha256_hex};
 
 const BYTES: &[u8] = b"fake ESP32-S3 ROM for tests\n";
 
@@ -22,7 +22,7 @@ fn sha() -> String {
 }
 
 fn temp(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-rom-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-rom-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir

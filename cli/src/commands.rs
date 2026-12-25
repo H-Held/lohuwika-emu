@@ -1,31 +1,55 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Write;
 
-use mspice_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
-use mspice_emu_bridge::session::{self, SessionEnd};
-use mspice_emu_bridge::transport::{ListenSpec, Listener};
-use mspice_emu_bridge::{
-    EMU_VERSION, Error, SimTime, StartOptions, Stop, TARGETS, Target, start, version_json,
+use lohuwika_emu_bridge::module::find_module;
+use lohuwika_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
+use lohuwika_emu_bridge::session::{self, SessionEnd};
+use lohuwika_emu_bridge::trace::{Trace, TraceOptions, TraceWriter, replay};
+use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
+use lohuwika_emu_bridge::{
+    EMU_VERSION, Error, FlashEndurance, SimTime, StartOptions, Stop, TARGETS, Target, start,
+    version_json,
 };
 
 const HELP: &str = "\
-Usage: mspice-emu <command>
+Usage: lohuwika-emu <command>
 
 Commands:
   list-targets           Show all targets and their status
   demo [--target <id>]   Run a demo and print its pin events (default: scripted)
   serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]
-                         Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
+                         Serve one engine over the draft protocol (LoHuWiKa docs/protocol/DRAFT.md)
                          firmware: Intel HEX or ELF (atmega328p), flash image (esp32, esp32s3), ELF (stm32f4, stm32g0)
                          rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
                          esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the
                          board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port
+                         esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;
+                         --module or --mem-report <file.json> print the memory report of the firmware
+                         (lohuwika_mem component) at the end, --mem-report also writes it as JSON
+                         esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the
+                         simulated radio medium ([radio], [[radio.node]], [[radio.ap]])
+                         esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]
+                         reports the first erase past <cycles> of a 4 KiB flash sector:
+                         warning EMU045 (warn, default) or error EMU046 (error, ends the session)
+                         atmega328p: --pwm-notice-edges <n> notice EMU035 when timer PWM gives more
+                         edges of a pin in one horizon (default 100000, 0: never)
+                         --trace <file> records every message as a JSON line; --trace-wall adds
+                         the real time, --trace-max-msg-bytes <n> cuts longer messages
+  replay <trace> --target <id> [--firmware <file>]
+                         Send the engine messages of a trace again and compare every answer;
+                         the other target options as for serve
+  trace stats <trace> [--json]
+                         Count and bytes per message type, largest messages, time span
+  modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory
+  mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]
+                         Memory use of an ESP-IDF app per region and in its app partition;
+                         default files next to the ELF: <name>.map, partition_table/partition-table.bin
   upload <image> --port <address> [--baud <n>]
                          Write a flash image (offset 0) through the ROM bootloader of a served
                          esp32s3 (its --serial address); default baud 115200
@@ -78,7 +102,7 @@ impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bridge(error) => error.fmt(f),
-            Self::Arguments(reason) => write!(f, "{reason}; see 'mspice-emu --help'"),
+            Self::Arguments(reason) => write!(f, "{reason}; see 'lohuwika-emu --help'"),
             Self::Listen(reason) => f.write_str(reason),
             Self::Output(error) => write!(f, "cannot write output: {error}"),
             Self::Protocol(error) => f.write_str(&error.text),
@@ -112,7 +136,7 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
     match args.as_slice() {
         [] => Err(CliError::Arguments("missing command".to_string())),
         ["--help"] => Ok(out.write_all(HELP.as_bytes())?),
-        ["--version"] => Ok(writeln!(out, "mspice-emu {EMU_VERSION}")?),
+        ["--version"] => Ok(writeln!(out, "lohuwika-emu {EMU_VERSION}")?),
         ["--version", "--json"] => Ok(writeln!(out, "{}", version_json())?),
         ["--version", "--json", extra, ..] => Err(CliError::Arguments(format!(
             "unexpected argument '{extra}'"
@@ -124,35 +148,397 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
         )),
         ["demo", "--target", id] => demo(id, out),
         ["serve", options @ ..] => serve(options, out),
+        ["modules"] => modules(false, out),
+        ["modules", "--json"] => modules(true, out),
+        ["mem", options @ ..] => mem(options, out),
         ["upload", options @ ..] => upload(options, out),
+        ["replay", options @ ..] => replay_trace(options, out),
+        ["trace", "stats", path] => trace_stats(path, false, out),
+        ["trace", "stats", path, "--json"] | ["trace", "stats", "--json", path] => {
+            trace_stats(path, true, out)
+        }
+        ["trace", "stats"] => Err(CliError::Arguments("missing trace file".to_string())),
+        ["trace", "stats", _, extra, ..] => Err(CliError::Arguments(format!(
+            "unexpected argument '{extra}'"
+        ))),
+        ["trace", ..] => Err(CliError::Arguments(
+            "'trace' needs the command 'stats'".to_string(),
+        )),
         ["demo", "--target", _, extra, ..]
-        | ["--help" | "--version" | "list-targets" | "demo", extra, ..] => Err(
-            CliError::Arguments(format!("unexpected argument '{extra}'")),
-        ),
+        | ["modules", "--json", extra, ..]
+        | [
+            "--help" | "--version" | "list-targets" | "demo" | "modules",
+            extra,
+            ..,
+        ] => Err(CliError::Arguments(format!(
+            "unexpected argument '{extra}'"
+        ))),
         [other, ..] => Err(CliError::Arguments(format!("unknown command '{other}'"))),
     }
 }
 
+/// Options of `serve` and `replay` that describe the target.
+#[derive(Default)]
+struct TargetArgs<'a> {
+    target: Option<&'a str>,
+    firmware: Option<&'a str>,
+    design: Option<&'a str>,
+    pins: Option<&'a str>,
+    clock_hz: Option<&'a str>,
+    module: Option<&'a str>,
+    radio: Option<&'a str>,
+    radio_node: Option<&'a str>,
+    endurance: Option<&'a str>,
+    endurance_action: Option<&'a str>,
+    pwm_notice: Option<&'a str>,
+}
+
+impl<'a> TargetArgs<'a> {
+    fn slot(&mut self, option: &str) -> Option<&mut Option<&'a str>> {
+        Some(match option {
+            "--target" => &mut self.target,
+            "--firmware" => &mut self.firmware,
+            "--design" => &mut self.design,
+            "--pins" => &mut self.pins,
+            "--clock-hz" => &mut self.clock_hz,
+            "--module" => &mut self.module,
+            "--radio" => &mut self.radio,
+            "--radio-node" => &mut self.radio_node,
+            "--flash-endurance" => &mut self.endurance,
+            "--flash-endurance-action" => &mut self.endurance_action,
+            "--pwm-notice-edges" => &mut self.pwm_notice,
+            _ => return None,
+        })
+    }
+
+    fn target(&self) -> Result<&'a str, CliError> {
+        self.target
+            .ok_or_else(|| CliError::Arguments("missing option '--target'".to_string()))
+    }
+
+    /// Start options without the serial port.
+    fn start_options(&self) -> Result<StartOptions, CliError> {
+        let target = self.target()?;
+        let clock_hz = self
+            .clock_hz
+            .map(|text| number::<u64>("--clock-hz", text))
+            .transpose()?;
+        let module = self.module.map(find_module).transpose()?;
+        let flash_endurance = flash_endurance(target, self.endurance, self.endurance_action)?;
+        if (self.radio.is_some() || self.radio_node.is_some())
+            && !matches!(target, "esp32" | "esp32s3")
+        {
+            return Err(CliError::Arguments(format!(
+                "'--radio' is for targets esp32 and esp32s3, not '{target}'"
+            )));
+        }
+        let pwm_notice_edges = match self.pwm_notice {
+            None => None,
+            Some(_) if target != "atmega328p" => {
+                return Err(CliError::Arguments(format!(
+                    "'--pwm-notice-edges' is for target atmega328p, not '{target}'"
+                )));
+            }
+            Some(text) => Some(number::<u64>("--pwm-notice-edges", text)?),
+        };
+        Ok(StartOptions {
+            module,
+            firmware: self.firmware.map(std::path::PathBuf::from),
+            design: self.design.map(std::path::PathBuf::from),
+            pins: self.pins.map(std::path::PathBuf::from),
+            clock_hz,
+            serial: None,
+            radio: self.radio.map(std::path::PathBuf::from),
+            radio_node: self.radio_node.map(str::to_string),
+            flash_endurance,
+            pwm_notice_edges,
+        })
+    }
+}
+
+/// `text` of `option` as a number.
+fn number<T: std::str::FromStr>(option: &str, text: &str) -> Result<T, CliError> {
+    text.parse()
+        .map_err(|_| CliError::Arguments(format!("invalid value '{text}' for '{option}'")))
+}
+
+/// Puts the value after `option` into `slot`; an option given twice is an
+/// error.
+fn set_value<'a>(
+    slot: Option<&mut Option<&'a str>>,
+    option: &str,
+    rest: &mut std::slice::Iter<'_, &'a str>,
+) -> Result<(), CliError> {
+    let slot = slot
+        .filter(|slot| slot.is_none())
+        .ok_or_else(|| CliError::Arguments(format!("unexpected argument '{option}'")))?;
+    let value = rest
+        .next()
+        .ok_or_else(|| CliError::Arguments(format!("missing value for '{option}'")))?;
+    *slot = Some(*value);
+    Ok(())
+}
+
 fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
-    let mut target = None;
+    let mut args = TargetArgs::default();
     let mut listen = None;
     let mut encoding = None;
-    let mut firmware = None;
-    let mut design = None;
-    let mut pins = None;
-    let mut clock_hz = None;
     let mut serial = None;
+    let mut mem_report = None;
+    let mut trace = None;
+    let mut trace_max = None;
+    let mut trace_wall = false;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
-            "--target" => &mut target,
-            "--listen" => &mut listen,
-            "--encoding" => &mut encoding,
-            "--firmware" => &mut firmware,
-            "--design" => &mut design,
-            "--pins" => &mut pins,
-            "--clock-hz" => &mut clock_hz,
-            "--serial" => &mut serial,
+            "--trace-wall" if !trace_wall => {
+                trace_wall = true;
+                continue;
+            }
+            "--listen" => Some(&mut listen),
+            "--encoding" => Some(&mut encoding),
+            "--serial" => Some(&mut serial),
+            "--mem-report" => Some(&mut mem_report),
+            "--trace" => Some(&mut trace),
+            "--trace-max-msg-bytes" => Some(&mut trace_max),
+            other => args.slot(other),
+        };
+        set_value(slot, option, &mut rest)?;
+    }
+    let target = args.target()?;
+    let encoding = match encoding {
+        None => Encoding::Cbor,
+        Some(text) => Encoding::parse(text).ok_or_else(|| {
+            CliError::Arguments(format!("invalid encoding '{text}'; expected cbor or json"))
+        })?,
+    };
+    let address = listen.unwrap_or("tcp:127.0.0.1:0");
+    let spec = ListenSpec::parse(address).map_err(CliError::Listen)?;
+    let trace_options = trace_options(trace, trace_wall, trace_max)?;
+    let mut options = args.start_options()?;
+    options.serial = match serial {
+        None => None,
+        Some(address) => Some(serial_port(address, target, out)?),
+    };
+    let mut endpoint = Endpoint::for_target_with(target, &options)?;
+    if let Some(path) = trace {
+        // Before the client can connect: no session without its trace.
+        endpoint.set_trace(TraceWriter::create(
+            std::path::Path::new(path),
+            trace_options,
+        )?);
+    }
+    let listener = Listener::bind(&spec)
+        .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
+    writeln!(out, "listening on {}", listener.spec())?;
+    out.flush()?;
+    let end = session::serve(&listener, encoding, &mut endpoint)
+        .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
+    if options.module.is_some() || mem_report.is_some() {
+        run_report(&endpoint, mem_report, out)?;
+    }
+    match end {
+        SessionEnd::Done => Ok(()),
+        SessionEnd::Sent(error) => Err(CliError::Protocol(error)),
+        SessionEnd::PeerError { code, text } => Err(CliError::Protocol(ProtocolError {
+            // The decoder accepts only known codes.
+            code: Code::parse(&code).unwrap_or(Code::P0004),
+            text,
+        })),
+        SessionEnd::Lost => Err(CliError::Bridge(Error::ConnectionLost)),
+        SessionEnd::Adapter(error) => Err(CliError::Bridge(error)),
+    }
+}
+
+/// `--trace-wall` and `--trace-max-msg-bytes <n>` of `serve` (emu#012).
+fn trace_options(
+    path: Option<&str>,
+    wall: bool,
+    max: Option<&str>,
+) -> Result<TraceOptions, CliError> {
+    if path.is_none() && (wall || max.is_some()) {
+        let option = if wall {
+            "--trace-wall"
+        } else {
+            "--trace-max-msg-bytes"
+        };
+        return Err(CliError::Arguments(format!(
+            "'{option}' needs '--trace <file>'"
+        )));
+    }
+    let max_msg_bytes = match max {
+        None => 0,
+        Some(text) => number("--trace-max-msg-bytes", text)?,
+    };
+    Ok(TraceOptions {
+        wall,
+        max_msg_bytes,
+    })
+}
+
+/// `lohuwika-emu replay` (emu#012 R4).
+fn replay_trace(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
+    let mut args = TargetArgs::default();
+    let mut path = None;
+    let mut rest = options.iter();
+    while let Some(option) = rest.next() {
+        if !option.starts_with("--") && path.is_none() {
+            path = Some(*option);
+            continue;
+        }
+        set_value(args.slot(option), option, &mut rest)?;
+    }
+    let path = path.ok_or_else(|| CliError::Arguments("missing trace file".to_string()))?;
+    let target = args.target()?;
+    let options = args.start_options()?;
+    // Checked before the emulator starts.
+    let trace = Trace::read(std::path::Path::new(path))?;
+    trace.check_replay(target)?;
+    let mut endpoint = Endpoint::for_target_with(target, &options)?;
+    let result = replay(&trace, &mut endpoint)?;
+    writeln!(out, "replay ok: {} messages", result.messages)?;
+    if let Some(note) = result.note {
+        writeln!(out, "note: {note}")?;
+    }
+    Ok(())
+}
+
+/// `lohuwika-emu trace stats` (emu#012 R5).
+fn trace_stats(path: &str, json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let stats = Trace::read(std::path::Path::new(path))?.stats();
+    if json {
+        writeln!(out, "{}", stats.json())?;
+    } else {
+        out.write_all(stats.text().as_bytes())?;
+    }
+    Ok(())
+}
+
+/// Runtime memory report at the end of `serve` (emu#022 R4): text on
+/// `out`, JSON into `path`. Targets without a report: nothing.
+fn run_report(
+    endpoint: &Endpoint,
+    path: Option<&str>,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let Some(report) = endpoint.run_report() else {
+        return Ok(());
+    };
+    out.write_all(report.text().as_bytes())?;
+    out.flush()?;
+    if let Some(path) = path {
+        std::fs::write(path, format!("{}\n", report.json())).map_err(|error| {
+            CliError::Output(std::io::Error::other(format!("'{path}': {error}")))
+        })?;
+    }
+    Ok(())
+}
+
+/// `--flash-endurance <cycles>` and `--flash-endurance-action warn|error`
+/// of `serve` (emu#050).
+fn flash_endurance(
+    target: &str,
+    cycles: Option<&str>,
+    action: Option<&str>,
+) -> Result<Option<FlashEndurance>, CliError> {
+    let Some(text) = cycles else {
+        return match action {
+            None => Ok(None),
+            Some(_) => Err(CliError::Arguments(
+                "'--flash-endurance-action' needs '--flash-endurance <cycles>'".to_string(),
+            )),
+        };
+    };
+    if !matches!(target, "esp32" | "esp32s3") {
+        return Err(CliError::Arguments(format!(
+            "'--flash-endurance' needs target esp32 or esp32s3, not '{target}'"
+        )));
+    }
+    let cycles = text.parse::<u32>().ok().filter(|n| *n > 0).ok_or_else(|| {
+        CliError::Arguments(format!(
+            "invalid value '{text}' for '--flash-endurance'; expected 1 to {}",
+            u32::MAX
+        ))
+    })?;
+    let error = match action {
+        None | Some("warn") => false,
+        Some("error") => true,
+        Some(other) => {
+            return Err(CliError::Arguments(format!(
+                "invalid value '{other}' for '--flash-endurance-action'; expected warn or error"
+            )));
+        }
+    };
+    Ok(Some(FlashEndurance { cycles, error }))
+}
+
+/// `lohuwika-emu modules` (emu#022 R1).
+fn modules(json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let modules = lohuwika_emu_bridge::module::modules();
+    if json {
+        let all: Vec<String> = modules.iter().map(|m| m.json()).collect();
+        writeln!(out, "[{}]", all.join(","))?;
+        return Ok(());
+    }
+    let rows: Vec<[String; 7]> = std::iter::once(
+        [
+            "name", "chip", "sram", "rtc fast", "rtc slow", "psram", "flash",
+        ]
+        .map(str::to_string),
+    )
+    .chain(modules.iter().map(|m| {
+        [
+            m.name.clone(),
+            m.chip.to_string(),
+            format!("{} KiB", m.sram_kib),
+            format!("{} KiB", m.rtc_fast_kib),
+            format!("{} KiB", m.rtc_slow_kib),
+            match m.psram_mib {
+                0 => "none".to_string(),
+                mib => format!("{mib} MiB {}", m.psram_mode.as_str()),
+            },
+            format!("{} MiB", m.flash_mib),
+        ]
+    }))
+    .collect();
+    let widths: Vec<usize> = (0..7)
+        .map(|c| rows.iter().map(|r| r[c].len()).max().unwrap_or(0) + 2)
+        .collect();
+    for row in &rows {
+        let mut line = String::new();
+        for (c, cell) in row.iter().enumerate() {
+            if c + 1 == row.len() {
+                line.push_str(cell);
+            } else {
+                line.push_str(&format!("{cell:<width$}", width = widths[c]));
+            }
+        }
+        writeln!(out, "{line}")?;
+    }
+    Ok(())
+}
+
+/// `lohuwika-emu mem` (emu#022 R3, R5).
+fn mem(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
+    let mut elf = None;
+    let mut module = None;
+    let mut map = None;
+    let mut partitions = None;
+    let mut json = false;
+    let mut rest = options.iter();
+    while let Some(option) = rest.next() {
+        let slot = match *option {
+            "--module" => &mut module,
+            "--map" => &mut map,
+            "--partitions" => &mut partitions,
+            "--json" if !json => {
+                json = true;
+                continue;
+            }
+            other if !other.starts_with("--") && elf.is_none() => {
+                elf = Some(other);
+                continue;
+            }
             other => {
                 return Err(CliError::Arguments(format!(
                     "unexpected argument '{other}'"
@@ -169,51 +555,23 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             .ok_or_else(|| CliError::Arguments(format!("missing value for '{option}'")))?;
         *slot = Some(*value);
     }
-    let target =
-        target.ok_or_else(|| CliError::Arguments("missing option '--target'".to_string()))?;
-    let encoding = match encoding {
-        None => Encoding::Cbor,
-        Some(text) => Encoding::parse(text).ok_or_else(|| {
-            CliError::Arguments(format!("invalid encoding '{text}'; expected cbor or json"))
-        })?,
-    };
-    let address = listen.unwrap_or("tcp:127.0.0.1:0");
-    let spec = ListenSpec::parse(address).map_err(CliError::Listen)?;
-    let clock_hz = match clock_hz {
-        None => None,
-        Some(text) => Some(text.parse::<u64>().map_err(|_| {
-            CliError::Arguments(format!("invalid value '{text}' for '--clock-hz'"))
-        })?),
-    };
-    let serial = match serial {
-        None => None,
-        Some(address) => Some(serial_port(address, target, out)?),
-    };
-    let options = StartOptions {
-        firmware: firmware.map(std::path::PathBuf::from),
-        design: design.map(std::path::PathBuf::from),
-        pins: pins.map(std::path::PathBuf::from),
-        clock_hz,
-        serial,
-    };
-    let mut endpoint = Endpoint::for_target_with(target, &options)?;
-    let listener = Listener::bind(&spec)
-        .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
-    writeln!(out, "listening on {}", listener.spec())?;
-    out.flush()?;
-    let end = session::serve(&listener, encoding, &mut endpoint)
-        .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
-    match end {
-        SessionEnd::Done => Ok(()),
-        SessionEnd::Sent(error) => Err(CliError::Protocol(error)),
-        SessionEnd::PeerError { code, text } => Err(CliError::Protocol(ProtocolError {
-            // The decoder accepts only known codes.
-            code: Code::parse(&code).unwrap_or(Code::P0004),
-            text,
-        })),
-        SessionEnd::Lost => Err(CliError::Bridge(Error::ConnectionLost)),
-        SessionEnd::Adapter(error) => Err(CliError::Bridge(error)),
+    let elf = elf.ok_or_else(|| CliError::Arguments("missing ELF file".to_string()))?;
+    let module =
+        module.ok_or_else(|| CliError::Arguments("missing option '--module'".to_string()))?;
+    let module = find_module(module)?;
+    let map = map.map(std::path::Path::new);
+    let partitions = partitions.map(std::path::Path::new);
+    let report = lohuwika_emu_bridge::mem::static_report(
+        std::path::Path::new(elf),
+        module,
+        &lohuwika_emu_bridge::mem::Inputs { map, partitions },
+    )?;
+    if json {
+        writeln!(out, "{}", report.json())?;
+    } else {
+        out.write_all(report.text().as_bytes())?;
     }
+    Ok(())
 }
 
 /// Binds the port of `serve --serial` (emu#023) and prints its address.
@@ -239,7 +597,7 @@ fn serial_port(
     Ok(std::sync::Arc::new(listener))
 }
 
-/// `mspice-emu upload` (emu#023 R3): hands the image to the serial port of
+/// `lohuwika-emu upload` (emu#023 R3): hands the image to the serial port of
 /// a served esp32s3 and prints its steps.
 fn upload(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut image = None;
@@ -297,7 +655,7 @@ fn upload(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         .map_err(|error| port_error(format!("cannot connect to '{port}': {error}")))?;
     let mut request = format!(
         "{} {baud} {}\n",
-        mspice_emu_bridge::upload::port::HEADER,
+        lohuwika_emu_bridge::upload::port::HEADER,
         data.len()
     )
     .into_bytes();
@@ -424,6 +782,8 @@ fn demo(id: &str, out: &mut impl Write) -> Result<(), CliError> {
                     ),
                 }));
             }
+            // The demo lists pin activity only; `serve` reports power states.
+            Stop::Power(_) => {}
             Stop::Reached(time) => return Ok(writeln!(out, "{time}  end")?),
         }
     }
@@ -449,7 +809,7 @@ mod tests {
     fn writes_to_working_output() {
         let mut out = Vec::new();
         run(["--version".into()].into_iter(), &mut out).unwrap();
-        assert_eq!(String::from_utf8(out).unwrap(), "mspice-emu 0.0.0\n");
+        assert_eq!(String::from_utf8(out).unwrap(), "lohuwika-emu 0.0.0\n");
     }
 
     #[test]
@@ -484,7 +844,7 @@ mod tests {
         assert_eq!(error.exit_code(), 2);
         assert_eq!(
             error.to_string(),
-            "argument 1 is not valid Unicode; see 'mspice-emu --help'"
+            "argument 1 is not valid Unicode; see 'lohuwika-emu --help'"
         );
         assert!(out.is_empty());
     }

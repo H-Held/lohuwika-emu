@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#025): builds the Wi-Fi mailbox device lohuwika-wifi
+# (qemu/hooks/lohuwika_wifi.c); the lohuwika-emu object adds it to the esp32
+# or esp32s3 machine with wifi=on (QAPI: LoHuWiKaEmuProperties in
+# qapi/qom.json). No change to the machine files.
+# Applies after 0001 and 0010 (emu#028, same meson.build line) to Espressif
+# QEMU esp-develop-9.2.2-20261109.
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -7,7 +7,7 @@
+ system_ss.add(when: 'CONFIG_UNIMP', if_true: files('unimp.c'))
+ # lohuwika-emu (emu#006): bridge core and QEMU glue, used by unimp.c and the
+ # ESP32 device models
+-system_ss.add(files('lohuwika_emu_core.c', 'lohuwika_emu_qemu.c', 'lohuwika_emu_cpu.c'))
++system_ss.add(files('lohuwika_emu_core.c', 'lohuwika_emu_qemu.c', 'lohuwika_emu_cpu.c', 'lohuwika_wifi.c'))
+ system_ss.add(when: 'CONFIG_EMPTY_SLOT', if_true: files('empty_slot.c'))
+ system_ss.add(when: 'CONFIG_LED', if_true: files('led.c'))
+ system_ss.add(when: 'CONFIG_PVPANIC_COMMON', if_true: files('pvpanic.c'))
+--- a/qapi/qom.json
++++ b/qapi/qom.json
+@@ -756,6 +756,18 @@
+   'if': 'CONFIG_LINUX' }
+ 
+ ##
++# @LoHuWiKaEmuProperties:
++#
++# Properties for lohuwika-emu objects (lohuwika-emu bridge).
++#
++# @wifi: add the Wi-Fi mailbox device lohuwika-wifi (default: false)
++#
++# Since: 9.2
++##
++{ 'struct': 'LoHuWiKaEmuProperties',
++  'data': { '*wifi': 'bool' } }
++
++##
+ # @PrManagerHelperProperties:
+ #
+ # Properties for pr-manager-helper objects.
+@@ -1193,6 +1205,7 @@
+       'memory-backend-ram':         'MemoryBackendProperties',
+       'memory-backend-shm':         { 'type': 'MemoryBackendShmProperties',
+                                       'if': 'CONFIG_POSIX' },
++      'lohuwika-emu':                 'LoHuWiKaEmuProperties',
+       'pr-manager-helper':          { 'type': 'PrManagerHelperProperties',
+                                       'if': 'CONFIG_LINUX' },
+       'qtest':                      'QtestProperties',

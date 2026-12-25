@@ -1,0 +1,15 @@
+{"seq":1,"dir":"in","sim_t_ps":0,"bytes":168,"msg":{"type":"hello","role":"engine","protocol":{"min":0,"max":0},"software":{"name":"lohuwika-test","version":"0.0.0"},"capabilities":["sample","uart"],"timeout_ms":10000}}
+{"seq":2,"dir":"out","sim_t_ps":0,"bytes":1016,"msg":{"type":"hello","role":"endpoint","protocol":{"min":0,"max":0},"software":{"name":"lohuwika-emu","version":"0.0.0"},"capabilities":["power","pwm","sample","uart"],"selected":0,"targets":[{"id":"atmega328p","name":"ATmega328P","resolution_ps":62500,"pins":[{"name":"PB0","modes":["out","in"]},{"name":"PB1","modes":["out","in"]},{"name":"PB2","modes":["out","in"]},{"name":"PB3","modes":["out","in"]},{"name":"PB4","modes":["out","in"]},{"name":"PB5","modes":["out","in"]},{"name":"PC0","modes":["out","in","adc"]},{"name":"PC1","modes":["out","in","adc"]},{"name":"PC2","modes":["out","in","adc"]},{"name":"PC3","modes":["out","in","adc"]},{"name":"PC4","modes":["out","in","adc"]},{"name":"PC5","modes":["out","in","adc"]},{"name":"PD0","modes":["out","in"]},{"name":"PD1","modes":["out","in"]},{"name":"PD2","modes":["out","in"]},{"name":"PD3","modes":["out","in"]},{"name":"PD4","modes":["out","in"]},{"name":"PD5","modes":["out","in"]},{"name":"PD6","modes":["out","in"]},{"name":"PD7","modes":["out","in"]}]}]}}
+{"seq":3,"dir":"in","sim_t_ps":0,"bytes":94,"msg":{"type":"pinmap","target":"atmega328p","pins":[{"pin":"PB1","node":"node_PB1","mode":"out"}]}}
+{"seq":4,"dir":"in","sim_t_ps":0,"bytes":41,"msg":{"type":"advance","until":2000000000000}}
+{"seq":5,"dir":"out","sim_t_ps":500000062500,"bytes":55,"msg":{"type":"edge","t":500000062500,"pin":"PB1","level":1}}
+{"seq":6,"dir":"out","sim_t_ps":500000062500,"bytes":54,"msg":{"type":"stopped","at":500000062500,"reason":"event"}}
+{"seq":7,"dir":"in","sim_t_ps":500000062500,"bytes":41,"msg":{"type":"advance","until":2000000000000}}
+{"seq":8,"dir":"out","sim_t_ps":1000000062500,"bytes":56,"msg":{"type":"edge","t":1000000062500,"pin":"PB1","level":0}}
+{"seq":9,"dir":"out","sim_t_ps":1000000062500,"bytes":55,"msg":{"type":"stopped","at":1000000062500,"reason":"event"}}
+{"seq":10,"dir":"in","sim_t_ps":1000000062500,"bytes":41,"msg":{"type":"advance","until":2000000000000}}
+{"seq":11,"dir":"out","sim_t_ps":1500000062500,"bytes":56,"msg":{"type":"edge","t":1500000062500,"pin":"PB1","level":1}}
+{"seq":12,"dir":"out","sim_t_ps":1500000062500,"bytes":55,"msg":{"type":"stopped","at":1500000062500,"reason":"event"}}
+{"seq":13,"dir":"in","sim_t_ps":1500000062500,"bytes":41,"msg":{"type":"advance","until":2000000000000}}
+{"seq":14,"dir":"out","sim_t_ps":2000000000000,"bytes":57,"msg":{"type":"stopped","at":2000000000000,"reason":"horizon"}}
+{"seq":15,"dir":"in","sim_t_ps":2000000000000,"bytes":31,"msg":{"type":"bye","reason":"done"}}

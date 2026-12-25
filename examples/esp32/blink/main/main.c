@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // blink (emu#021 R3, as examples/esp32s3/blink): GPIO2 toggles every 1 ms,
 // driven by a periodic esp_timer (ISR dispatch). The timer starts at a

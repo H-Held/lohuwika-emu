@@ -3,7 +3,7 @@
 ## Setup
 
 Rust 1.100.0. `cargo build --release --locked`. CLI:
-`target/release/mspice-emu`. JSON check with `python3 -c 'import json,sys;
+`target/release/lohuwika-emu`. JSON check with `python3 -c 'import json,sys;
 json.loads(sys.stdin.read())'` or `jq .`. Temp copies of the repo are removed
 afterwards.
 
@@ -11,12 +11,12 @@ afterwards.
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | `mspice-emu --version --json \| jq .` | exit 0; one line; keys in order `name`, `version`, `protocol`; `protocol.min` and `.max` are integers; `version` equals `mspice-emu --version` |
-| C2 | R1 | negative | `cargo test -p mspice-emu --release --locked --test cli version_json_rejects` (output write fails, closed stdout) | `error EMU007: cannot write output: ...`, exit 1, no panic |
-| C3 | R2 | positive | `mspice-emu --version`; `mspice-emu --help` | `mspice-emu <X.Y.Z>` exactly; help contains `--version [--json]` |
-| C4 | R2 | negative | `mspice-emu --version --yaml` | exit 2; stderr `error EMU006: unexpected argument '--yaml'; see 'mspice-emu --help'`; stdout empty |
-| C5 | R3 | positive | `mspice-emu --version --json` twice | identical output (deterministic) |
-| C6 | R3 | negative | `mspice-emu --json`; `mspice-emu --json --version`; `mspice-emu --version --json x` | exit 2 each; `error EMU006: unknown command '--json'; see 'mspice-emu --help'` (twice) and `error EMU006: unexpected argument 'x'; see 'mspice-emu --help'`; stdout empty |
+| C1 | R1 | positive | `lohuwika-emu --version --json \| jq .` | exit 0; one line; keys in order `name`, `version`, `protocol`; `protocol.min` and `.max` are integers; `version` equals `lohuwika-emu --version` |
+| C2 | R1 | negative | `cargo test -p lohuwika-emu --release --locked --test cli version_json_rejects` (output write fails, closed stdout) | `error EMU007: cannot write output: ...`, exit 1, no panic |
+| C3 | R2 | positive | `lohuwika-emu --version`; `lohuwika-emu --help` | `lohuwika-emu <X.Y.Z>` exactly; help contains `--version [--json]` |
+| C4 | R2 | negative | `lohuwika-emu --version --yaml` | exit 2; stderr `error EMU006: unexpected argument '--yaml'; see 'lohuwika-emu --help'`; stdout empty |
+| C5 | R3 | positive | `lohuwika-emu --version --json` twice | identical output (deterministic) |
+| C6 | R3 | negative | `lohuwika-emu --json`; `lohuwika-emu --json --version`; `lohuwika-emu --version --json x` | exit 2 each; `error EMU006: unknown command '--json'; see 'lohuwika-emu --help'` (twice) and `error EMU006: unexpected argument 'x'; see 'lohuwika-emu --help'`; stdout empty |
 | C7 | R4 | positive | `grep -rn "PROTOCOL_MIN" bridge cli` | defined once in `bridge/src/version.rs`, used by CLI; no other literal protocol number in code |
 | C8 | R4 | negative | temp copy: set `PROTOCOL_MIN` above `PROTOCOL_MAX`, `cargo build` | build fails with the const assertion message |
 | C9 | R5 | positive | `cargo test --workspace --release --locked readme_table` | pass |

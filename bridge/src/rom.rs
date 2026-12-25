@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! ESP32-S3 ROM image (emu#018 R10). Not shipped in the package until its
 //! redistribution terms are settled (Henry, 2026-12-09). Order:

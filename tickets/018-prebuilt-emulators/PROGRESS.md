@@ -80,7 +80,7 @@ cache folder was removed afterwards.
   `manifest.json`; Python because `zip` is not installed everywhere and the
   bytes must not depend on its version). Layout in `docs/PACKAGE.md`.
 - Tests `cli/tests/package.rs` (6, Linux): contents and modes, no ROM / `_dbg` /
-  `mspice-rtl` / compiler / ESP-IDF / build folders, licences, manifest hashes
+  `lohuwika-rtl` / compiler / ESP-IDF / build folders, licences, manifest hashes
   and sizes, source archive (repository and upstream archives, no downloads),
   same bytes twice and `sha256sum -c`, missing input, dirty tree and wrong
   tag, damaged file found through the manifest. Mutation: ROM filter removed
@@ -92,13 +92,13 @@ cache folder was removed afterwards.
 
 | When | What | Why |
 |---|---|---|
-| 2026-12-11 | archive has one top folder `mspice-emu-<version>-<platform>/`; `manifest.json` in it | as the Studio and MSpice archives (MSpice#077); unpacking never spills files |
-| 2026-12-11 | platform name `x86_64-unknown-linux-gnu` | Rust target name, as MSpice#077 |
+| 2026-12-11 | archive has one top folder `lohuwika-emu-<version>-<platform>/`; `manifest.json` in it | as the Studio and LoHuWiKa archives (LoHuWiKa#077); unpacking never spills files |
+| 2026-12-11 | platform name `x86_64-unknown-linux-gnu` | Rust target name, as LoHuWiKa#077 |
 | 2026-12-11 | all Espressif ROM images (`esp32*_rom*.bin`) left out, not only the ESP32-S3 one | same open terms for every Espressif ROM; QEMU needs only the ESP32-S3 one, which comes by download |
 | 2026-12-11 | Renode licences: its own `licenses/` folder ships unchanged, `licenses/README.md` points to it | Renode portable brings the texts of its bundled parts |
 | 2026-12-11 | source archive = `git archive HEAD` plus the unchanged upstream archives; Renode not included | GPL/LGPL need source; Renode is MIT (no source duty) |
 | 2026-12-11 | written offer text in `licenses/SOURCE.md` (three years, by issue) `(assumed)` | R3 asks for a written offer; the wording is a legal promise by Henry: ask him |
-| 2026-12-11 | libraries the shipped programs load (for example libelf of `mspice-emu-simavr`) and their sources: step 4 (R8) | R8 bundles them in `lib/` with licence texts |
+| 2026-12-11 | libraries the shipped programs load (for example libelf of `lohuwika-emu-simavr`) and their sources: step 4 (R8) | R8 bundles them in `lib/` with licence texts |
 
 ## Step 4 (2026-12-11)
 
@@ -133,7 +133,7 @@ cache folder was removed afterwards.
 
 - `THIRD_PARTY.md`: "Used as" says per row "shipped in the package" for
   QEMU, simavr, libelf, Renode, Verilator; new rows libgcrypt/libgpg-error
-  and zlib (bundled); the Verilator note names only `mspice-rtl` as never
+  and zlib (bundled); the Verilator note names only `lohuwika-rtl` as never
   shipped (R4).
 - Found while writing the R2 check: the RTL driver `fpga/driver.cpp` was
   read relative to the working directory, so a package started elsewhere
@@ -154,7 +154,7 @@ cache folder was removed afterwards.
 
 - `scripts/build-qemu-windows.sh`: cross build of `qemu-system-xtensa.exe`
   (MinGW-w64, pinned Fedora 41 container) through `scripts/build-qemu.sh`
-  (new switch `MSPICE_QEMU_CROSS`; `--disable-fdt`). libslirp 4.8.0 built
+  (new switch `LOHUWIKA_QEMU_CROSS`; `--disable-fdt`). libslirp 4.8.0 built
   from its pinned source (Fedora has no MinGW package). DLLs copied
   transitively next to the program; licence files, `libraries.md` and the
   Fedora source packages written.
@@ -169,7 +169,7 @@ cache folder was removed afterwards.
 - `scripts/package.sh`: Windows DLL sources into `upstream/windows/` of the
   source archive (test `source_archive_has_the_windows_dll_sources_when_built`,
   with negative case).
-- Checked under Wine 11.11 (no Windows machine here): `mspice-emu.exe
+- Checked under Wine 11.11 (no Windows machine here): `lohuwika-emu.exe
   list-targets` (`x86_64-pc-windows-gnu`) in the package layout shows
   `esp32s3 available`; the cross-built QEMU with only its bundled DLLs boots
   `blink` with the bridge object (`-D NUL` and `-D /dev/null`), first ROM

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Radio medium (emu#024): synthetic nodes, no firmware.
 
@@ -9,7 +9,7 @@
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
-use mspice_emu_bridge::radio::{
+use lohuwika_emu_bridge::radio::{
     Channel, ChannelKind, Delivery, Interferer, InterfererKind, Medium, Node, RadioConfig,
     RadioError, Wall,
 };
@@ -789,9 +789,10 @@ fn config_errors_name_line_and_reason() {
             "[radio.node]\n",
             "radio config line 1: use [[radio.node]] (array of tables)",
         ),
+        // TC-025-1: was `[[radio.ap]]`, a known table since emu#025 R2.
         (
-            "[[radio.ap]]\n",
-            "radio config line 1: unknown table [[radio.ap]]",
+            "[[radio.sta]]\n",
+            "radio config line 1: unknown table [[radio.sta]]",
         ),
         (
             "[[radio.node]]\nposition = [0, 0, 0]\n",

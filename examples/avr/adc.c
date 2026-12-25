@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // adc (emu#005 R4): reference AVcc, channel ADC0 (PC0), 10 bit. Every 10 ms
 // one conversion; the result goes out over USART0 as decimal text and a

@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! [`Host`] against a fake ESP32-S3: two-transistor auto-reset circuit, EN
 //! with or without RC delay, ROM bootloader replies as traced from the
 //! real ROM (status 2 bytes + 2 reserved).
 
 use std::collections::VecDeque;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use super::rom::{Decoded, SlipDecoder, slip};
 use super::*;
+use crate::{Adapter, SimTime, Stop, UartEvent};
 
 const US: u64 = 1_000_000;
 /// EN crossing V_IH with 10 kOhm / 1 uF (0.75 VDD: 1.386 tau).
@@ -29,6 +34,10 @@ struct Faults {
     silent: Option<u8>,
     /// The flash keeps a wrong byte.
     corrupt: bool,
+    /// Until the first SYNC the ROM listens to UART0 and UART1 in turn, 2 ms
+    /// each (ESP32-S3 ROM, emu#052): offset of this cycle. A SYNC that starts
+    /// while it listens to UART1 is lost.
+    listen_offset: Option<u64>,
 }
 
 struct Chip {
@@ -133,6 +142,12 @@ impl Chip {
     fn receive(&mut self, time: u64, baud: u64, data: &[u8]) {
         if self.boot != Some(Boot::Download) || baud != self.baud {
             return;
+        }
+        if let Some(offset) = self.faults.listen_offset {
+            if (time + offset) % (4 * MS) >= 2 * MS {
+                return;
+            }
+            self.faults.listen_offset = None;
         }
         let frame = 10 * 1_000_000_000_000 / baud;
         for (i, byte) in data.iter().enumerate() {
@@ -439,4 +454,183 @@ fn md5_mismatch_is_emu053() {
     );
     // No hard reset after a failed check.
     assert_eq!(run.chip.boots.len(), 1);
+}
+
+/// [`Chip`] as the emulator inside [`port::UsbUart`] (emu#060). Like QEMU:
+/// a byte reaches the chip at its start bit; `discard_inputs_after` drops
+/// bytes that start later.
+struct Emulator {
+    now: u64,
+    chip: Chip,
+    /// For [`Chip::pin`] and [`Chip::rise`]; the real host is in `UsbUart`.
+    host: Host,
+    /// UART0 RX bytes not yet reached: start, baud, format, byte.
+    rx: Vec<(u64, u64, String, u8)>,
+}
+
+struct FakeAdapter {
+    pins: Vec<String>,
+    emulator: Arc<Mutex<Emulator>>,
+}
+
+impl Adapter for FakeAdapter {
+    fn pins(&self) -> &[String] {
+        &self.pins
+    }
+
+    fn now(&self) -> SimTime {
+        SimTime::from_ps(self.emulator.lock().unwrap().now)
+    }
+
+    fn level(&self, _: &str) -> Result<Level, Error> {
+        Ok(Level::High)
+    }
+
+    fn advance(&mut self, until: SimTime) -> Result<Stop, Error> {
+        let emulator = &mut *self.emulator.lock().unwrap();
+        loop {
+            let chip = &mut emulator.chip;
+            let baud = chip.baud;
+            let rx = emulator.rx.first().map(|(start, ..)| *start);
+            let tx = chip.out.front().map(|(end, _)| end - frame_ps(baud));
+            let next = [chip.en_rise, rx, tx].into_iter().flatten().min();
+            let Some(next) = next.filter(|next| *next <= until.as_ps()) else {
+                emulator.now = until.as_ps();
+                return Ok(Stop::Reached(until));
+            };
+            emulator.now = emulator.now.max(next);
+            if chip.en_rise == Some(next) {
+                chip.rise(next, &mut emulator.host);
+            } else if rx == Some(next) {
+                let (start, baud, _, byte) = emulator.rx.remove(0);
+                chip.receive(start, baud, &[byte]);
+            } else if let Some((_, byte)) = chip.out.pop_front() {
+                return Ok(Stop::Uart(UartEvent {
+                    time: SimTime::from_ps(next),
+                    pin: "GPIO43".to_string(),
+                    baud,
+                    format: "8N1".to_string(),
+                    data: vec![byte],
+                }));
+            }
+        }
+    }
+
+    fn input_uart(&mut self, uart: &UartEvent) -> Result<(), Error> {
+        assert_eq!(uart.pin, "GPIO44");
+        let rx = &mut self.emulator.lock().unwrap().rx;
+        for (i, byte) in uart.data.iter().enumerate() {
+            let start = uart.time.as_ps() + i as u64 * frame_ps(uart.baud);
+            rx.push((start, uart.baud, uart.format.clone(), *byte));
+        }
+        rx.sort_by_key(|(start, ..)| *start);
+        Ok(())
+    }
+
+    fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
+        let rx = &mut self.emulator.lock().unwrap().rx;
+        rx.retain(|(start, ..)| *start <= time.as_ps());
+        Ok(())
+    }
+}
+
+/// Upload of `data` through [`port::UsbUart`] with a rollback every 5 ms.
+/// Returns the lines of the client, the flash and the bauds of the bytes
+/// each rollback dropped.
+fn upload_with_rollbacks(data: &[u8], baud: u64) -> (String, Vec<u8>, Vec<u64>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    listener.set_nonblocking(true).unwrap();
+    writeln!(client, "{} {baud} {}", port::HEADER, data.len()).unwrap();
+    client.write_all(data).unwrap();
+
+    let emulator = Arc::new(Mutex::new(Emulator {
+        now: 0,
+        chip: Chip::new(Some(EN_RC_DELAY), Faults::default()),
+        host: Host::new(&[], FLASH, ROM_BAUD).unwrap(),
+        rx: Vec::new(),
+    }));
+    let adapter = FakeAdapter {
+        pins: vec!["GPIO43".to_string(), "GPIO44".to_string()],
+        emulator: Arc::clone(&emulator),
+    };
+    let mut uart = port::UsbUart::new(Box::new(adapter), Arc::new(listener), FLASH);
+    let mut rolled_back = Vec::new();
+    let mut end = 10_000 * MS;
+    while uart.now().as_ps() < end {
+        let until = SimTime::from_ps(uart.now().as_ps() + 5 * MS);
+        let stop = uart.advance(until).unwrap();
+        let before = {
+            let emulator = &mut *emulator.lock().unwrap();
+            if let Stop::Event(event) = &stop {
+                let time = event.time.as_ps();
+                emulator
+                    .chip
+                    .pin(time, &event.pin, event.level, &mut emulator.host);
+            }
+            if let Some((boot, _)) = emulator.chip.boots.iter().find(|(_, b)| *b == Boot::Flash) {
+                end = end.min(boot + 200 * MS);
+            }
+            emulator.rx.clone()
+        };
+        let now = uart.now();
+        uart.discard_inputs_after(now).unwrap();
+        let emulator = emulator.lock().unwrap();
+        // R1: same times, baud and format; a byte already begun is neither
+        // dropped nor sent twice.
+        assert_eq!(emulator.rx, before, "rollback at {} ps", now.as_ps());
+        rolled_back.extend(before.iter().map(|(_, baud, ..)| *baud));
+    }
+    drop(uart);
+    let mut lines = String::new();
+    client.read_to_string(&mut lines).unwrap();
+    let flash = emulator.lock().unwrap().chip.flash.clone();
+    (lines, flash, rolled_back)
+}
+
+#[test]
+fn rollback_after_the_baud_change_keeps_the_baud() {
+    // emu#060 C1, C3: before, the bytes came again with 115200 baud.
+    let data = image(20_000);
+    let (lines, flash, rolled_back) = upload_with_rollbacks(&data, 921_600);
+    let last = lines.lines().last().unwrap();
+    assert!(last.starts_with("done "), "{lines}");
+    assert_eq!(&flash[..data.len()], &data[..]);
+    // More than one data block: rollbacks inside `FLASH_DEFL_DATA`.
+    let fast = rolled_back.iter().filter(|baud| **baud == 921_600).count();
+    assert!(fast > 2 * BLOCK, "{fast}");
+}
+
+#[test]
+fn rollback_without_baud_change_keeps_115200() {
+    // emu#060 C2.
+    let data = image(5_000);
+    let (lines, flash, rolled_back) = upload_with_rollbacks(&data, ROM_BAUD);
+    assert!(
+        lines.lines().last().unwrap().starts_with("done "),
+        "{lines}"
+    );
+    assert_eq!(&flash[..data.len()], &data[..]);
+    assert!(rolled_back.len() > 2 * BLOCK);
+    assert!(rolled_back.iter().all(|baud| *baud == ROM_BAUD));
+}
+
+#[test]
+fn sync_gets_through_at_every_phase_of_the_rom_listening_cycle() {
+    // emu#052: attempts that repeat after a multiple of the ROM's 4 ms cycle
+    // would all be lost. The pause of esptool after a failed attempt (50 ms)
+    // moves every second attempt into the other half.
+    for step in 0..16 {
+        let faults = Faults {
+            listen_offset: Some(step * 250 * US),
+            ..Faults::default()
+        };
+        let data = image(1000);
+        let run = upload(&data, ROM_BAUD, Some(EN_RC_DELAY), faults);
+        assert_eq!(run.host.outcome(), &Outcome::Done, "offset {step} x 250 us");
+        assert_eq!(&run.chip.flash[..data.len()], &data[..]);
+    }
 }

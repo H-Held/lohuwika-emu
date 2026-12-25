@@ -20,7 +20,7 @@ This ticket adds the classic ESP32 with the same features as emu#006.
 
 ## Requirements
 
-- R1: Target `esp32` in `mspice-emu targets` with pins GPIO0..39 (input-only
+- R1: Target `esp32` in `lohuwika-emu targets` with pins GPIO0..39 (input-only
   34..39 marked), UART0..2, LEDC.
 - R2: Same device hooks as emu#006 (GPIO edges, LEDC PWM as `pwm`, UART as
   `uart`), with ESP32 register maps; conformance with the protocol draft.

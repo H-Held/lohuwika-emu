@@ -34,9 +34,9 @@
 
 ## Why it matters
 
-1. Error codes are public (README table); MSpice may match on them.
+1. Error codes are public (README table); LoHuWiKa may match on them.
 2. Eval C9 cannot pass as written; the replacement check must be accepted.
-3. Rule conflict ticket vs. draft; the draft is the contract with MSpice.
+3. Rule conflict ticket vs. draft; the draft is the contract with LoHuWiKa.
 4. Without the CI step the Linux job on `dev` turns red after the merge.
 5. WORKFLOW calls wrong time classes manipulation.
 
@@ -49,7 +49,7 @@
 | 2A: edges after boot at n x 1 ms (as built) | checks R5's 10 us limit on every edge; the start time is not fixed |
 | 2B: also fix the boot time (e.g. first edge within 40 to 50 ms) | catches boot regressions; breaks with every ESP-IDF or QEMU update |
 | 3A: draft rule, `P0010` (as built) | same behaviour on all targets |
-| 3B: allow `until == t_acc` | draft change in MSpice first; all endpoints change |
+| 3B: allow `until == t_acc` | draft change in LoHuWiKa first; all endpoints change |
 | 4A: add the ESP32 step to the Linux job, timeout 30 -> 45 min, cache `downloads/esp32` | one job; cache key from the hashes of `scripts/fetch-esp32.sh`, `scripts/build-qemu.sh`, `scripts/build-examples-esp32.sh`, `qemu/**`, `examples/esp32s3/**` |
 | 4B: own job `esp32` (Linux, 45 min) | AVR and the rest stay fast; one more job to keep |
 | 5A: keep all QEMU tests in `speed_medium` (as built) | fast run without downloads; same as 3A of 005 |
@@ -94,7 +94,7 @@ after discussing every point; recorded as his answer.
   10 us of a whole millisecond. No fixed boot time. Eval C9 is replaced by the
   check described in point 2.
 - 2026-12-09, Henry, point 3: **3A.** `advance` with `until` = `t_acc` gives
-  `P0010` on all targets, as DRAFT section 7 and MSpice#043 R3 say. The ticket
+  `P0010` on all targets, as DRAFT section 7 and LoHuWiKa#043 R3 say. The ticket
   line "advance to the current time: allowed" is obsolete (also in emu#008).
 - 2026-12-09, Henry, point 4: **4B, as one shared job `emulators`** (not
   `esp32`): one Linux job holds the ESP32 (this point), STM32 (2026-12-09-007

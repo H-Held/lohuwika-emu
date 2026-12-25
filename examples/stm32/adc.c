@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // adc (emu#007 R4): ADC channel 0 (PA0), 12 bit, reference 3.3 V. Every
 // 10 ms one conversion; the result goes out over USART2 as decimal text and

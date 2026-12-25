@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # ESP-IDF settings shared by all examples: no logs on UART0 (the ROM still
 # prints its banner), no image check at boot (faster under -icount), 4 MB

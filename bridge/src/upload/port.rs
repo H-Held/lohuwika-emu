@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Virtual USB-UART bridge of an ESP32-S3 board (emu#023 R2, R3): output
 //! pins `DTR` and `RTS` for the engine's auto-reset circuit, TXD/RXD
 //! wired to UART0 (GPIO44/GPIO43) inside the endpoint, and a TCP port
-//! where `mspice-emu upload` hands in an image.
+//! where `lohuwika-emu upload` hands in an image.
 //!
 //! Port protocol (one upload per connection, lines end with `\n`):
-//! client sends `mspice-emu-upload 1 <baud> <size>` and `<size>` image
+//! client sends `lohuwika-emu-upload 1 <baud> <size>` and `<size>` image
 //! bytes; the endpoint answers `step <ps> <text>` lines, then `done <ps>`
 //! or `error <code> <text>`.
 
@@ -23,7 +23,7 @@ use crate::{Adapter, Error, Level, PinCaps, PinEvent, SimTime, Stop, UartEvent};
 /// UART0 of the ESP32-S3 (ESP-IDF default pins).
 const CHIP_TX: &str = "GPIO43";
 const CHIP_RX: &str = "GPIO44";
-pub const HEADER: &str = "mspice-emu-upload 1";
+pub const HEADER: &str = "lohuwika-emu-upload 1";
 /// Time to read the request after the connection (the client sends it at
 /// once; the run does not wait longer for a stuck client).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -31,6 +31,18 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 struct Job {
     host: Host,
     stream: TcpStream,
+}
+
+/// Format of the host's bytes.
+const FORMAT: &str = "8N1";
+
+/// One byte given to UART0 RX.
+#[derive(Clone, Copy)]
+struct Sent {
+    /// Start bit, ps.
+    time: u64,
+    baud: u64,
+    byte: u8,
 }
 
 /// Wraps the `esp32s3` adapter.
@@ -46,8 +58,8 @@ pub struct UsbUart {
     queue: VecDeque<Stop>,
     /// Bytes given to UART0 RX that lie in the future of the chip:
     /// `discard_inputs_after` drops them in the emulator, so they are sent
-    /// again (time ps, byte).
-    sent: Vec<(u64, u8)>,
+    /// again unchanged. A byte that has begun stays in the emulator.
+    sent: Vec<Sent>,
     /// EN inputs from the engine not yet reached (for the diagnosis).
     en: Vec<(u64, Level)>,
 }
@@ -85,10 +97,9 @@ impl UsbUart {
         if self.job.is_some() {
             return;
         }
-        let Ok((stream, _)) = self.listener.accept() else {
+        let Ok((mut stream, _)) = self.listener.accept() else {
             return;
         };
-        let mut stream = stream;
         match self.request(&stream) {
             Ok(mut host) => {
                 host.start(self.inner.now().as_ps());
@@ -179,16 +190,17 @@ impl UsbUart {
                 }
                 HostOut::Tx { time, baud, data } => {
                     let frame = super::frame_ps(baud);
-                    self.sent.extend(
-                        data.iter()
-                            .enumerate()
-                            .map(|(i, byte)| (time + i as u64 * frame, *byte)),
-                    );
+                    self.sent
+                        .extend(data.iter().enumerate().map(|(i, byte)| Sent {
+                            time: time + i as u64 * frame,
+                            baud,
+                            byte: *byte,
+                        }));
                     self.inner.input_uart(&UartEvent {
                         time: SimTime::from_ps(time),
                         pin: CHIP_RX.to_string(),
                         baud,
-                        format: "8N1".to_string(),
+                        format: FORMAT.to_string(),
                         data,
                     })?;
                 }
@@ -279,7 +291,7 @@ impl Adapter for UsbUart {
             }
             let stop = self.inner.advance(target)?;
             let now = self.inner.now().as_ps();
-            self.sent.retain(|(time, _)| *time > now);
+            self.sent.retain(|sent| sent.time > now);
             if let (Stop::Uart(uart), Some(job)) = (&stop, &mut self.job)
                 && uart.pin == CHIP_TX
             {
@@ -340,19 +352,19 @@ impl Adapter for UsbUart {
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         self.inner.discard_inputs_after(time)?;
         self.en.retain(|(at, _)| *at <= time.as_ps());
-        let resend: Vec<(u64, u8)> = self
+        let resend: Vec<Sent> = self
             .sent
             .iter()
             .copied()
-            .filter(|(at, _)| *at > time.as_ps())
+            .filter(|sent| sent.time > time.as_ps())
             .collect();
-        for (at, byte) in resend {
+        for sent in resend {
             self.inner.input_uart(&UartEvent {
-                time: SimTime::from_ps(at),
+                time: SimTime::from_ps(sent.time),
                 pin: CHIP_RX.to_string(),
-                baud: 115_200,
-                format: "8N1".to_string(),
-                data: vec![byte],
+                baud: sent.baud,
+                format: FORMAT.to_string(),
+                data: vec![sent.byte],
             })?;
         }
         Ok(())
@@ -360,5 +372,9 @@ impl Adapter for UsbUart {
 
     fn stopper(&self) -> Option<crate::Stopper> {
         self.inner.stopper()
+    }
+
+    fn run_report(&self) -> Option<crate::mem::RunReport> {
+        self.inner.run_report()
     }
 }

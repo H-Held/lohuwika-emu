@@ -1,0 +1,720 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#088): I2C master signals SCL and SDA on the GPIO matrix
+# pins, both chips. The ESP32 I2C model turns each transaction into steps of
+# the two lines (start, 8 bits and the acknowledge clock per byte, stop) at
+# the times of the timing registers and plays them with a timer; interrupts,
+# RX bytes and done bits come at their times, BUS_BUSY from the start to the
+# stop. A NACK where an ACK is expected ends with a stop. The model answers
+# the GPIO matrix for I2CEXTn_SCL_OUT and I2CEXTn_SDA_OUT and passes other
+# signals on (LEDC). ESP32-S3: two instances of the model with its registers
+# (opcodes, 8 commands, I2C_SCLK divider, FSM reset, bus clear done at once);
+# no device on its bus. The master's own drive is reported; a released line
+# is 1. Number 0023 belongs to emu#091, 0024 to emu#086, 0025 to emu#087,
+# 0026 to emu#094 (its branch).
+# emu#097: after an address NACK without ack check the rest of the WRITE
+# goes out as data bytes that no device takes; a command that adds no line
+# change keeps the levels (after END); the ESP32 stop hold time has 14 bits.
+--- a/include/hw/i2c/esp32_i2c.h
++++ b/include/hw/i2c/esp32_i2c.h
+@@ -5,6 +5,8 @@
+ #include "qemu/fifo8.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/registerfields.h"
++#include "hw/gpio/esp32_gpio.h"   /* lohuwika-emu (emu#088) */
++#include "qemu/timer.h"
+ 
+ #define TYPE_ESP32_I2C "esp32.i2c"
+ #define Esp32_I2C(obj) OBJECT_CHECK(Esp32I2CState, (obj), TYPE_ESP32_I2C)
+@@ -38,6 +40,25 @@
+     uint32_t stop_hold_reg;
+     uint32_t stop_setup_reg;
+     uint32_t cmd_reg[ESP32_I2C_CMD_COUNT];
++
++    /* lohuwika-emu (emu#088): SCL and SDA on the GPIO matrix. A transaction
++     * becomes steps of the two lines, played at their times by a timer. */
++    bool s3;                    /* ESP32-S3 registers: opcodes, 8 commands */
++    uint32_t scl_signal;        /* GPIO matrix output signals */
++    uint32_t sda_signal;
++    Esp32GpioState *gpio;
++    int (*next_wave)(void *opaque, unsigned signal, struct esp32_gpio_wave *wave);
++    void *next_opaque;
++    uint32_t regs[ESP32_I2C_MEM_SIZE / 4];  /* other registers, read back */
++    int scl;                    /* levels the master drives (1: released) */
++    int sda;
++    QEMUTimer *timer;
++    GArray *wire;               /* struct esp32_i2c_step */
++    guint wire_pos;
++    int64_t wire_start_ns;
++    uint64_t wire_ps;           /* time of the last step from wire_start_ns */
++    bool trans_nack;            /* lohuwika-emu (emu#097): the address got no ACK;
++                                 * the rest of the transfer reaches no device */
+ } Esp32I2CState;
+ 
+ 
+@@ -88,6 +109,23 @@
+ REG32(I2C_STOP_HOLD, 0x48);
+ REG32(I2C_STOP_SETUP, 0x4c);
+ 
++/* lohuwika-emu (emu#088) */
++REG32(I2C_SCL_FILTER_CFG, 0x50);    /* ESP32 */
++    FIELD(I2C_SCL_FILTER_CFG, THRES, 0, 3);
++    FIELD(I2C_SCL_FILTER_CFG, EN, 3, 1);
++REG32(I2C_FILTER_CFG, 0x50);        /* ESP32-S3 */
++    FIELD(I2C_FILTER_CFG, SCL_THRES, 0, 4);
++    FIELD(I2C_FILTER_CFG, SCL_EN, 8, 1);
++REG32(I2C_CLK_CONF, 0x54);          /* ESP32-S3 */
++    FIELD(I2C_CLK_CONF, SCLK_DIV_NUM, 0, 8);
++    FIELD(I2C_CLK_CONF, SCLK_SEL, 20, 1);
++REG32(I2C_SCL_SP_CONF, 0x80);       /* ESP32-S3 */
++    FIELD(I2C_SCL_SP_CONF, SCL_RST_SLV_EN, 0, 1);
++#define ESP32S3_I2C_CMD_COUNT 8
++/* ESP32-S3 I2C_CTR: self-clearing bits */
++#define ESP32S3_I2C_CTR_FSM_RST     (1u << 10)
++#define ESP32S3_I2C_CTR_CONF_UPGATE (1u << 11)
++
+ REG32(I2C_CMD, 0x58);
+     FIELD(I2C_CMD, BYTE_NUM, 0, 8);
+     FIELD(I2C_CMD, ACK_CHECK_EN, 8, 1);
+@@ -106,4 +144,11 @@
+     I2C_OPCODE_END    = 4,
+ } i2c_opcode_t;
+ 
++/* lohuwika-emu (emu#088): ESP32-S3 I2C_CMD.OPCODE values */
++#define ESP32S3_I2C_OPCODE_RSTART 6
++#define ESP32S3_I2C_OPCODE_WRITE  1
++#define ESP32S3_I2C_OPCODE_READ   3
++#define ESP32S3_I2C_OPCODE_STOP   2
++#define ESP32S3_I2C_OPCODE_END    4
++
+ #endif /* ESP32_I2C_H */
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -4,10 +4,51 @@
+ #include "qemu/error-report.h"
+ #include "hw/i2c/esp32_i2c.h"
+ #include "hw/irq.h"
++#include "hw/qdev-properties.h"
+ 
+ static void esp32_i2c_do_transaction(Esp32I2CState * s);
+ static void esp32_i2c_update_irq(Esp32I2CState * s);
+ 
++/* lohuwika-emu (emu#088): one change of the lines, <delay_ps> after the step
++ * before. At that time the interrupt bits <raise> go up, <rx> (0 to 255)
++ * goes into the RX FIFO and command <done> - 1 is done. */
++struct esp32_i2c_step {
++    uint64_t delay_ps;
++    int8_t scl;
++    int8_t sda;
++    int16_t rx;
++    uint32_t raise;
++    int done;
++};
++
++/* lohuwika-emu (emu#088): timing of the lines in ps */
++struct esp32_i2c_timing {
++    uint64_t low;
++    uint64_t high;
++    uint64_t hold;          /* SDA change after the falling SCL edge */
++    uint64_t start_hold;
++    uint64_t rstart_setup;
++    uint64_t stop_setup;
++    uint64_t stop_hold;
++};
++
++static unsigned esp32_i2c_cmd_count(Esp32I2CState *s)
++{
++    return s->s3 ? ESP32S3_I2C_CMD_COUNT : ESP32_I2C_CMD_COUNT;
++}
++
++static bool esp32_i2c_busy(Esp32I2CState *s)
++{
++    return s->wire_pos < s->wire->len || !s->scl || !s->sda;
++}
++
++static void esp32_i2c_wire_stop(Esp32I2CState *s)
++{
++    timer_del(s->timer);
++    g_array_set_size(s->wire, 0);
++    s->wire_pos = 0;
++}
++
+ static void esp32_i2c_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32I2CState * s = Esp32_I2C(obj);
+@@ -28,6 +69,12 @@
+     s->stop_hold_reg = 0;
+     s->stop_setup_reg = 0;
+     memset(s->cmd_reg, 0, sizeof(s->cmd_reg));
++    /* lohuwika-emu (emu#088): lines released, no transaction on the wire */
++    memset(s->regs, 0, sizeof(s->regs));
++    esp32_i2c_wire_stop(s);
++    s->scl = 1;
++    s->sda = 1;
++    s->trans_nack = false;
+ 
+     fifo8_reset(&s->tx_fifo);
+     fifo8_reset(&s->rx_fifo);
+@@ -36,7 +83,8 @@
+ static uint32_t esp32_i2c_get_status_reg(Esp32I2CState* s)
+ {
+     uint32_t res = 0;
+-    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, s->trans_ongoing);
++    /* lohuwika-emu (emu#088): busy from the start condition to the stop */
++    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, esp32_i2c_busy(s));
+     res = FIELD_DP32(res, I2C_STATUS, RXFIFO_CNT, fifo8_num_used(&s->rx_fifo));
+     res = FIELD_DP32(res, I2C_STATUS, TXFIFO_CNT, fifo8_num_used(&s->tx_fifo));
+     return res;
+@@ -48,10 +96,234 @@
+     qemu_set_irq(s->irq, irq_state);
+ }
+ 
++/* lohuwika-emu (emu#088): output of the GPIO matrix signals SCL and SDA;
++ * other signals go to the source registered before (LEDC). */
++static int esp32_i2c_signal_wave(void *opaque, unsigned signal, struct esp32_gpio_wave *wave)
++{
++    Esp32I2CState *s = Esp32_I2C(opaque);
++
++    if (signal == s->scl_signal || signal == s->sda_signal) {
++        memset(wave, 0, sizeof(*wave));
++        wave->level = signal == s->scl_signal ? s->scl : s->sda;
++        return 0;
++    }
++    return s->next_wave ? s->next_wave(s->next_opaque, signal, wave) : -1;
++}
++
++/* lohuwika-emu (emu#088): plays the steps whose time has come; arms the timer
++ * for the next one. */
++static void esp32_i2c_wire_run(void *opaque)
++{
++    Esp32I2CState *s = Esp32_I2C(opaque);
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    bool changed = false;
++
++    while (s->wire_pos < s->wire->len) {
++        struct esp32_i2c_step *step = &g_array_index(s->wire, struct esp32_i2c_step, s->wire_pos);
++        uint64_t at_ps = s->wire_ps + step->delay_ps;
++        int64_t at_ns = s->wire_start_ns + (int64_t)((at_ps + 999) / 1000);
++        if (at_ns > now) {
++            /* With the cores idle, arming the earliest timer lets the -icount
++             * clock jump to it at once; the report stops the run and the
++             * bridge then arms its own timer. So the timer stays at now
++             * during the report, and the clock cannot pass the next step. */
++            if (changed && s->gpio) {
++                timer_mod(s->timer, now);
++                esp32_gpio_refresh(s->gpio);
++            }
++            timer_mod(s->timer, at_ns);
++            return;
++        }
++        s->wire_ps = at_ps;
++        changed |= s->scl != step->scl || s->sda != step->sda;
++        s->scl = step->scl;
++        s->sda = step->sda;
++        if (step->rx >= 0) {
++            if (fifo8_num_free(&s->rx_fifo) == 0) {
++                error_report("esp32_i2c: RX FIFO overflow");
++            } else {
++                fifo8_push(&s->rx_fifo, (uint8_t)step->rx);
++            }
++        }
++        if (step->done > 0) {
++            s->cmd_reg[step->done - 1] = FIELD_DP32(s->cmd_reg[step->done - 1], I2C_CMD, DONE, 1);
++        }
++        s->int_raw_reg |= step->raise;
++        s->wire_pos++;
++        if (step->raise) {
++            esp32_i2c_update_irq(s);
++        }
++    }
++    esp32_i2c_wire_stop(s);
++    if (changed && s->gpio) {
++        esp32_gpio_refresh(s->gpio);
++    }
++}
++
++static void esp32_i2c_step(Esp32I2CState *s, uint64_t delay_ps, int scl, int sda)
++{
++    struct esp32_i2c_step step = {
++        .delay_ps = delay_ps, .scl = scl, .sda = sda, .rx = -1,
++    };
++    g_array_append_val(s->wire, step);
++}
++
++/* The last step: <raise>, <rx>, <done> at its time. */
++static struct esp32_i2c_step *esp32_i2c_last(Esp32I2CState *s)
++{
++    /* lohuwika-emu (emu#097): an empty wire keeps the levels (after END) */
++    if (s->wire->len == 0) {
++        esp32_i2c_step(s, 0, s->scl, s->sda);
++    }
++    return &g_array_index(s->wire, struct esp32_i2c_step, s->wire->len - 1);
++}
++
++static struct esp32_i2c_step *esp32_i2c_level(Esp32I2CState *s, int *scl, int *sda)
++{
++    struct esp32_i2c_step *last = s->wire->len ?
++        &g_array_index(s->wire, struct esp32_i2c_step, s->wire->len - 1) : NULL;
++    *scl = last ? last->scl : s->scl;
++    *sda = last ? last->sda : s->sda;
++    return last;
++}
++
++/* Start or repeated start; SCL is low afterwards. */
++static void esp32_i2c_wire_start(Esp32I2CState *s, const struct esp32_i2c_timing *t)
++{
++    int scl, sda;
++    esp32_i2c_level(s, &scl, &sda);
++    if (!scl) {
++        esp32_i2c_step(s, t->hold, 0, 1);
++        esp32_i2c_step(s, t->low - t->hold, 1, 1);
++        esp32_i2c_step(s, t->rstart_setup, 1, 0);
++    } else {
++        if (!sda) {
++            esp32_i2c_step(s, 0, 1, 1);
++        }
++        esp32_i2c_step(s, s->wire->len ? t->rstart_setup : 0, 1, 0);
++    }
++    esp32_i2c_step(s, t->start_hold, 0, 0);
++}
++
++/* One clock with SDA at <bit>; SCL is low before and after. */
++static void esp32_i2c_wire_bit(Esp32I2CState *s, const struct esp32_i2c_timing *t, int bit)
++{
++    esp32_i2c_step(s, t->hold, 0, bit);
++    esp32_i2c_step(s, t->low - t->hold, 1, bit);
++    esp32_i2c_step(s, t->high, 0, bit);
++}
++
++/* 8 data bits, MSB first, and the acknowledge clock with SDA at <ack>. */
++static void esp32_i2c_wire_byte(Esp32I2CState *s, const struct esp32_i2c_timing *t,
++                                uint8_t byte, int ack)
++{
++    for (int bit = 7; bit >= 0; bit--) {
++        esp32_i2c_wire_bit(s, t, (byte >> bit) & 1);
++    }
++    esp32_i2c_wire_bit(s, t, ack);
++}
++
++/* Stop condition; both lines are released afterwards. */
++static void esp32_i2c_wire_stop_condition(Esp32I2CState *s, const struct esp32_i2c_timing *t)
++{
++    int scl, sda;
++    esp32_i2c_level(s, &scl, &sda);
++    if (scl && sda) {
++        return;
++    }
++    if (!scl) {
++        esp32_i2c_step(s, t->hold, 0, 0);
++        esp32_i2c_step(s, t->low - t->hold, 1, 0);
++    } else {
++        esp32_i2c_step(s, 0, 1, 0);
++    }
++    esp32_i2c_step(s, t->stop_setup, 1, 1);
++    esp32_i2c_step(s, t->stop_hold, 1, 1);
++}
++
++/* lohuwika-emu (emu#088): line timing from the registers. ESP32: APB clock
++ * 80 MHz, SCL low LOW_PERIOD + 1 cycles, high HIGH_PERIOD plus 7 (no
++ * filter), 8 (filter threshold up to 2) or 6 + threshold cycles. ESP32-S3:
++ * I2C_SCLK (XTAL 40 MHz, or RC_FAST 17.5 MHz) / (SCLK_DIV_NUM + 1), low
++ * SCL_LOW_PERIOD + 1, high SCL_HIGH_PERIOD + SCL_WAIT_HIGH_PERIOD cycles.
++ * The fractional divider is not modelled. Unset timing: 100 kHz. */
++static void esp32_i2c_timing(Esp32I2CState *s, struct esp32_i2c_timing *t)
++{
++    uint64_t cycle_ps, low, high;
++
++    if (s->s3) {
++        uint32_t clk = s->regs[A_I2C_CLK_CONF / 4];
++        uint64_t hz = FIELD_EX32(clk, I2C_CLK_CONF, SCLK_SEL) ? 17500000 : 40000000;
++        cycle_ps = 1000000000000ull * (FIELD_EX32(clk, I2C_CLK_CONF, SCLK_DIV_NUM) + 1) / hz;
++        low = (s->low_period_reg & 0x1ff) + 1;
++        high = (s->high_period_reg & 0x1ff) + ((s->high_period_reg >> 9) & 0x7f);
++    } else {
++        uint32_t filter = s->regs[A_I2C_SCL_FILTER_CFG / 4];
++        uint32_t thres = FIELD_EX32(filter, I2C_SCL_FILTER_CFG, THRES);
++        cycle_ps = 12500;
++        low = (s->low_period_reg & 0x3fff) + 1;
++        high = s->high_period_reg & 0x3fff;
++        if (!FIELD_EX32(filter, I2C_SCL_FILTER_CFG, EN)) {
++            high += 7;
++        } else {
++            high += thres <= 2 ? 8 : 6 + thres;
++        }
++    }
++    t->low = low * cycle_ps;
++    t->high = high * cycle_ps;
++    if (s->low_period_reg == 0 || s->high_period_reg == 0) {
++        t->low = 5000000;
++        t->high = 5000000;
++    }
++    uint32_t mask = s->s3 ? 0x1ff : 0x3ff;
++    /* lohuwika-emu (emu#097): ESP32 I2C_SCL_STOP_HOLD_TIME has 14 bits */
++    uint32_t stop_hold_mask = s->s3 ? 0x1ff : 0x3fff;
++    uint64_t half = t->high;
++    t->hold = (s->sda_hold_reg & mask) * cycle_ps;
++    t->start_hold = (s->start_hold_reg & mask) * cycle_ps;
++    t->rstart_setup = (s->rstart_setup_reg & mask) * cycle_ps;
++    t->stop_setup = (s->stop_setup_reg & mask) * cycle_ps;
++    t->stop_hold = (s->stop_hold_reg & stop_hold_mask) * cycle_ps;
++    if (t->hold == 0 || t->hold >= t->low) {
++        t->hold = t->low / 4;
++    }
++    t->start_hold = t->start_hold ? t->start_hold : half;
++    t->rstart_setup = t->rstart_setup ? t->rstart_setup : half;
++    t->stop_setup = t->stop_setup ? t->stop_setup : half;
++    t->stop_hold = t->stop_hold ? t->stop_hold : half;
++}
++
++/* lohuwika-emu (emu#088): the opcode in the numbers of the ESP32 */
++static int esp32_i2c_opcode(Esp32I2CState *s, uint32_t cmd)
++{
++    int op = FIELD_EX32(cmd, I2C_CMD, OPCODE);
++    if (!s->s3) {
++        return op;
++    }
++    switch (op) {
++    case ESP32S3_I2C_OPCODE_RSTART:
++        return I2C_OPCODE_RSTART;
++    case ESP32S3_I2C_OPCODE_WRITE:
++        return I2C_OPCODE_WRITE;
++    case ESP32S3_I2C_OPCODE_READ:
++        return I2C_OPCODE_READ;
++    case ESP32S3_I2C_OPCODE_STOP:
++        return I2C_OPCODE_STOP;
++    case ESP32S3_I2C_OPCODE_END:
++        return I2C_OPCODE_END;
++    default:
++        return -1;
++    }
++}
++
+ static uint64_t esp32_i2c_read(void * opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32I2CState * s = Esp32_I2C(opaque);
+ 
++    /* lohuwika-emu (emu#088): 8 command registers on the ESP32-S3 */
++    if (addr >= A_I2C_CMD && addr < A_I2C_CMD + 4 * esp32_i2c_cmd_count(s)) {
++        return s->cmd_reg[(addr - A_I2C_CMD) / 4];
++    }
+     switch(addr) {
+     case A_I2C_CTR:
+         return s->ctr_reg;
+@@ -71,8 +343,6 @@
+         return s->int_ena_reg;
+     case A_I2C_INT_ST:
+         return s->int_raw_reg & s->int_ena_reg;
+-    case A_I2C_CMD ... (A_I2C_CMD + ESP32_I2C_CMD_COUNT * 4):
+-        return s->cmd_reg[(addr - A_I2C_CMD) / 4];
+     case A_I2C_TIMEOUT:
+         return s->timeout_reg;
+     case A_I2C_SDA_HOLD:
+@@ -92,7 +362,8 @@
+     case A_I2C_STOP_SETUP:
+         return s->stop_setup_reg;
+     default:
+-        return 0;
++        /* lohuwika-emu (emu#088): filter, clock and other registers */
++        return addr < ESP32_I2C_MEM_SIZE ? s->regs[addr / 4] : 0;
+     }
+ }
+ 
+@@ -100,12 +371,38 @@
+ {
+     Esp32I2CState * s = Esp32_I2C(opaque);
+ 
++    /* lohuwika-emu (emu#088): 8 command registers on the ESP32-S3; the old
++     * range also wrote one entry past cmd_reg */
++    if (addr >= A_I2C_CMD && addr < A_I2C_CMD + 4 * esp32_i2c_cmd_count(s)) {
++        s->cmd_reg[(addr - A_I2C_CMD) / 4] = value;
++        return;
++    }
+     switch(addr) {
+     case A_I2C_CTR:
+-        if (FIELD_EX32(value, I2C_CTR, MS_MODE) != 1) {
++        /* lohuwika-emu (emu#088): only a start in slave mode is reported;
++         * drivers write the register before they set master mode */
++        if (FIELD_EX32(value, I2C_CTR, MS_MODE) != 1 && FIELD_EX32(value, I2C_CTR, TRANS_START)) {
+             error_report("esp32_i2c: slave mode not implemented");
+         }
++        if (s->s3) {
++            /* lohuwika-emu (emu#088): FSM reset ends a transaction on the
++             * wire, the lines are released */
++            if (value & ESP32S3_I2C_CTR_FSM_RST) {
++                esp32_i2c_wire_stop(s);
++                s->trans_ongoing = false;
++                if (!s->scl || !s->sda) {
++                    s->scl = 1;
++                    s->sda = 1;
++                    if (s->gpio) {
++                        esp32_gpio_refresh(s->gpio);
++                    }
++                }
++            }
++            value &= ~(uint64_t)(ESP32S3_I2C_CTR_FSM_RST | ESP32S3_I2C_CTR_CONF_UPGATE);
++        }
+         if (FIELD_EX32(value, I2C_CTR, TRANS_START)) {
++            /* the value first: the transaction may read it */
++            s->ctr_reg = value & ~R_I2C_CTR_TRANS_START_MASK;
+             esp32_i2c_do_transaction(s);
+             value &= ~ R_I2C_CTR_TRANS_START_MASK;
+         }
+@@ -121,6 +418,7 @@
+         if (FIELD_EX32(value, I2C_FIFO_CONF, TX_FIFO_RST)) {
+             fifo8_reset(&s->tx_fifo);
+         }
++        s->regs[addr / 4] = value;
+         break;
+     case A_I2C_FIFO_DATA:
+         if (fifo8_num_free(&s->tx_fifo) == 0) {
+@@ -137,9 +435,6 @@
+         s->int_ena_reg = value;
+         esp32_i2c_update_irq(s);
+         break;
+-    case A_I2C_CMD ... (A_I2C_CMD + ESP32_I2C_CMD_COUNT * 4):
+-        s->cmd_reg[(addr - A_I2C_CMD) / 4] = value;
+-        break;
+     case A_I2C_TIMEOUT:
+         s->timeout_reg = value;
+         break;
+@@ -167,77 +462,120 @@
+     case A_I2C_STOP_SETUP:
+         s->stop_setup_reg = value;
+         break;
++    case A_I2C_SCL_SP_CONF:
++        /* lohuwika-emu (emu#088): ESP32-S3 bus clear is done at once */
++        if (s->s3) {
++            value &= ~(uint64_t)R_I2C_SCL_SP_CONF_SCL_RST_SLV_EN_MASK;
++        }
++        s->regs[addr / 4] = value;
++        break;
+     default:
++        /* lohuwika-emu (emu#088): filter, clock and other registers */
++        if (addr < ESP32_I2C_MEM_SIZE) {
++            s->regs[addr / 4] = value;
++        }
+         break;
+     }
+ }
+ 
++/* lohuwika-emu (emu#088): the commands run against the devices of the bus at
++ * once (the result decides the acknowledge bits); their lines, interrupts,
++ * RX bytes and done bits come at their times on the wire. A NACK where an
++ * ACK is expected ends the transaction with a stop condition. A start while
++ * the wire still plays is ignored. */
+ static void esp32_i2c_do_transaction(Esp32I2CState * s)
+ {
++    struct esp32_i2c_timing t;
+     bool stop_or_end = false;
+-    for (int i_cmd = 0; i_cmd < ESP32_I2C_CMD_COUNT && !stop_or_end; ++i_cmd) {
++
++    if (s->wire_pos < s->wire->len) {
++        qemu_log_mask(LOG_GUEST_ERROR, "esp32_i2c: start while a transaction runs\n");
++        return;
++    }
++    esp32_i2c_wire_stop(s);
++    esp32_i2c_timing(s, &t);
++
++    for (int i_cmd = 0; i_cmd < esp32_i2c_cmd_count(s) && !stop_or_end; ++i_cmd) {
+         uint32_t cmd = s->cmd_reg[i_cmd];
+-        char opcode = FIELD_EX32(cmd, I2C_CMD, OPCODE);
++        int opcode = esp32_i2c_opcode(s, cmd);
++        uint32_t raise = 0;
++        bool nacked = false;
+         switch (opcode) {
+             case I2C_OPCODE_RSTART:
+                 i2c_end_transfer(s->bus);
+                 s->trans_ongoing = false;
++                esp32_i2c_wire_start(s, &t);
+                 break;
+             case I2C_OPCODE_WRITE: {
+                 size_t length = FIELD_EX32(cmd, I2C_CMD, BYTE_NUM);
+-                if (!s->trans_ongoing) {
+-                    s->trans_ongoing = true;
+-                    uint8_t data = fifo8_pop(&s->tx_fifo);
+-                    uint8_t addr = data >> 1;
+-                    uint8_t is_read = data & 0x1;
+-                    if (i2c_start_transfer(s->bus, addr, is_read) != 0) {
+-                        /* NACK */
+-                        if (FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN)
+-                            && FIELD_EX32(cmd, I2C_CMD, ACK_EXP) == 0) {
+-                            s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, ACK_ERR, 1);
+-                            stop_or_end = true;
+-                        }
+-                        s->trans_ongoing = false;
++                bool check = FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN) &&
++                             FIELD_EX32(cmd, I2C_CMD, ACK_EXP) == 0;
++                for (size_t nbytes = 0; nbytes < length && !stop_or_end; ++nbytes) {
++                    if (fifo8_num_used(&s->tx_fifo) == 0) {
++                        error_report("esp32_i2c: write with an empty TX FIFO");
+                         break;
+                     }
+-                    s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, ACK_ERR, 0);
+-                    length -= 1;
+-                }
+-                for (size_t nbytes = 0; nbytes < length; ++nbytes) {
+                     uint8_t data = fifo8_pop(&s->tx_fifo);
+-                    i2c_send(s->bus, data);
++                    int nack;
++                    /* lohuwika-emu (emu#097): after an address NACK without
++                     * ack check the master sends the rest as data bytes; no
++                     * device takes them and none acknowledges them */
++                    if (!s->trans_ongoing) {
++                        s->trans_ongoing = true;
++                        s->trans_nack = i2c_start_transfer(s->bus, data >> 1, data & 0x1) != 0;
++                        nack = s->trans_nack;
++                    } else {
++                        nack = s->trans_nack || i2c_send(s->bus, data) != 0;
++                    }
++                    /* The master releases SDA for the acknowledge bit. */
++                    esp32_i2c_wire_byte(s, &t, data, 1);
++                    if (nack && check) {
++                        esp32_i2c_last(s)->raise |= R_I2C_INT_RAW_ACK_ERR_MASK;
++                        i2c_end_transfer(s->bus);
++                        s->trans_ongoing = false;
++                        esp32_i2c_wire_stop_condition(s, &t);
++                        stop_or_end = true;
++                        nacked = true;
++                    }
+                 }
+                 break;
+             }
+             case I2C_OPCODE_READ: {
+                 size_t length = FIELD_EX32(cmd, I2C_CMD, BYTE_NUM);
++                int ack = FIELD_EX32(cmd, I2C_CMD, ACK_VAL);
+                 for (size_t nbytes = 0; nbytes < length; ++nbytes) {
+-                    if (fifo8_num_free(&s->rx_fifo) == 0) {
+-                        error_report("esp32_i2c: RX FIFO overflow");
+-                    } else {
+-                        uint8_t data = i2c_recv(s->bus);
+-                        fifo8_push(&s->rx_fifo, data);
+-                    }
++                    uint8_t data = i2c_recv(s->bus);
++                    /* The slave drives the data bits: the master releases SDA. */
++                    esp32_i2c_wire_byte(s, &t, 0xff, ack);
++                    esp32_i2c_last(s)->rx = data;
+                 }
+                 break;
+             }
+             case I2C_OPCODE_STOP:
+                 i2c_end_transfer(s->bus);
+                 s->trans_ongoing = false;
+-                s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TRANS_COMPLETE, 1);
++                esp32_i2c_wire_stop_condition(s, &t);
++                raise = R_I2C_INT_RAW_TRANS_COMPLETE_MASK;
+                 stop_or_end = true;
+                 break;
+             case I2C_OPCODE_END:
+-                s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, END_DETECT, 1);
++                raise = R_I2C_INT_RAW_END_DETECT_MASK;
+                 stop_or_end = true;
+                 break;
+             default:
+                 error_report("esp32_i2c: Invalid command %d opcode %d", i_cmd, opcode);
+                 break;
+         }
+-        s->cmd_reg[i_cmd] = FIELD_DP32(s->cmd_reg[i_cmd], I2C_CMD, DONE, 1);
++        struct esp32_i2c_step *last = esp32_i2c_last(s);
++        last->raise |= raise;
++        if (!nacked) {
++            last->done = i_cmd + 1;
++        }
+     }
+-    esp32_i2c_update_irq(s);
++    s->wire_start_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    s->wire_ps = 0;
++    s->wire_pos = 0;
++    esp32_i2c_wire_run(s);
+ }
+ 
+ static const MemoryRegionOps esp32_i2c_ops = {
+@@ -259,12 +597,42 @@
+ 
+     fifo8_create(&s->tx_fifo, ESP32_I2C_FIFO_LENGTH);
+     fifo8_create(&s->rx_fifo, ESP32_I2C_FIFO_LENGTH);
++
++    /* lohuwika-emu (emu#088) */
++    s->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, esp32_i2c_wire_run, s);
++    s->wire = g_array_new(FALSE, TRUE, sizeof(struct esp32_i2c_step));
++    s->scl = 1;
++    s->sda = 1;
+ }
+ 
++/* lohuwika-emu (emu#088): SCL and SDA join the GPIO matrix outputs. */
++static void esp32_i2c_realize(DeviceState *dev, Error **errp)
++{
++    Esp32I2CState *s = Esp32_I2C(dev);
++
++    if (s->gpio && s->scl_signal && s->sda_signal) {
++        s->next_wave = s->gpio->signal_wave;
++        s->next_opaque = s->gpio->signal_opaque;
++        s->gpio->signal_wave = esp32_i2c_signal_wave;
++        s->gpio->signal_opaque = s;
++    }
++}
++
++static Property esp32_i2c_properties[] = {
++    DEFINE_PROP_BOOL("s3", Esp32I2CState, s3, false),
++    DEFINE_PROP_UINT32("scl-signal", Esp32I2CState, scl_signal, 0),
++    DEFINE_PROP_UINT32("sda-signal", Esp32I2CState, sda_signal, 0),
++    DEFINE_PROP_LINK("gpio", Esp32I2CState, gpio, TYPE_ESP32_GPIO, Esp32GpioState *),
++    DEFINE_PROP_END_OF_LIST(),
++};
++
+ static void esp32_i2c_class_init(ObjectClass * klass, void * data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
+     ResettableClass *rc = RESETTABLE_CLASS(klass);
+     rc->phases.hold = esp32_i2c_reset_hold;
++    dc->realize = esp32_i2c_realize;
++    device_class_set_props(dc, esp32_i2c_properties);
+ }
+ 
+ static const TypeInfo esp32_i2c_type_info = {
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -715,6 +715,11 @@
+         const hwaddr i2c_base[] = {
+             DR_REG_I2C_EXT_BASE, DR_REG_I2C1_EXT_BASE
+         };
++        /* lohuwika-emu (emu#088): SCL and SDA through the GPIO matrix,
++         * signals I2CEXTn_SCL_OUT and I2CEXTn_SDA_OUT */
++        object_property_set_link(OBJECT(&s->i2c[i]), "gpio", OBJECT(&s->gpio), &error_fatal);
++        qdev_prop_set_uint32(DEVICE(&s->i2c[i]), "scl-signal", i ? 95 : 29);
++        qdev_prop_set_uint32(DEVICE(&s->i2c[i]), "sda-signal", i ? 96 : 30);
+         qdev_realize(DEVICE(&s->i2c[i]), &s->periph_bus, &error_fatal);
+ 
+         esp32_soc_add_periph_device(sys_mem, &s->i2c[i], i2c_base[i]);
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -23,6 +23,7 @@
+ #include "hw/misc/lohuwika_esp32_sens.h"
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
++#include "hw/i2c/esp32_i2c.h"   /* lohuwika-emu (emu#088) */
+ #include "hw/qdev-properties.h"
+ 
+ #include "qemu/osdep.h"
+@@ -1183,6 +1184,21 @@
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_LEDC_BASE, mr, 0);
+     }
+ 
++    /* lohuwika-emu (emu#088): I2C0 and I2C1 (ESP32 model, ESP32-S3 registers),
++     * SCL and SDA through the GPIO matrix (I2CEXTn_SCL_OUT, I2CEXTn_SDA_OUT).
++     * No device on the bus. Above the catch-all I/O region. */
++    for (int i = 0; i < 2; i++) {
++        DeviceState *i2c = qdev_new(TYPE_ESP32_I2C);
++        qdev_prop_set_bit(i2c, "s3", true);
++        qdev_prop_set_uint32(i2c, "scl-signal", 89 + 2 * i);
++        qdev_prop_set_uint32(i2c, "sda-signal", 90 + 2 * i);
++        object_property_set_link(OBJECT(i2c), "gpio", OBJECT(&ss->gpio), &error_fatal);
++        sysbus_realize_and_unref(SYS_BUS_DEVICE(i2c), &error_fatal);
++        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(i2c), 0, i ? DR_REG_I2C1_EXT_BASE : DR_REG_I2C_EXT_BASE, 1);
++        sysbus_connect_irq(SYS_BUS_DEVICE(i2c), 0,
++                           qdev_get_gpio_in(intmatrix_dev, ETS_I2C_EXT0_INTR_SOURCE + i));
++    }
++
+     {
+         qdev_realize(DEVICE(&ss->rng), &ss->periph_bus, &error_fatal);
+         esp32s3_soc_add_periph_device(sys_mem, &ss->rng, ESP32S3_RNG_BASE);

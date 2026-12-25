@@ -12,15 +12,15 @@ cargo build --release --locked
 ```
 
 Without network or fetched files the checks that need them are `failed`, not
-skipped. Test client: `bridge/tests` helper from emu#004 with a fake MSpice
+skipped. Test client: `bridge/tests` helper from emu#004 with a fake LoHuWiKa
 side that answers `sample` with a fixed voltage per node.
 
 ## Checks
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | `mspice-emu list-targets`; `mspice-emu serve --target atmega328p --firmware downloads/examples/avr/blink.hex --listen tcp:127.0.0.1:0` | `atmega328p` is `available`; handshake works; stop with `bye` leaves no `mspice-emu-simavr` process |
-| C2 | R1 | negative | before the build: `mspice-emu serve --target atmega328p ...` | `error EMU008: target 'atmega328p' needs 'downloads/simavr/mspice-emu-simavr'; run scripts/fetch-avr.sh`, exit 1, stdout empty |
+| C1 | R1 | positive | `lohuwika-emu list-targets`; `lohuwika-emu serve --target atmega328p --firmware downloads/examples/avr/blink.hex --listen tcp:127.0.0.1:0` | `atmega328p` is `available`; handshake works; stop with `bye` leaves no `lohuwika-emu-simavr` process |
+| C2 | R1 | negative | before the build: `lohuwika-emu serve --target atmega328p ...` | `error EMU008: target 'atmega328p' needs 'downloads/simavr/lohuwika-emu-simavr'; run scripts/fetch-avr.sh`, exit 1, stdout empty |
 | C3 | R2 | positive | client: run `blink` for 2.1 s (2100000000000 ps) | `edge` on PB1 at 500000000000, 1000000000000, 1500000000000, 2000000000000 ps, each +-62500 ps, levels alternate |
 | C4 | R2 | negative | client: `advance` to 400000000000 ps | no edge, `stopped` exactly at 400000000000; then `advance` to a time below it gives the draft's error and state is unchanged |
 | C5 | R3 | positive | client: run `pwm` for 3 periods | rising edges 1024000000 ps apart, high time 260000000 ps, all +-62500 ps; `pwm` message (if defined) says 976.5625 Hz, duty 25.390625 % |
@@ -33,13 +33,13 @@ side that answers `sample` with a fixed voltage per node.
 | C12 | R6 | negative | `--firmware nope.hex`; a text file; an ELF built for another chip (fixture built at check time) | `error EMU011: firmware 'nope.hex' not found or not a valid AVR image` (and `... is not for atmega328p` for the third), exit 1, stdout empty |
 | C13 | R7 | positive | run `blink`, `pwm`, `uart_echo` twice, diff event lists | byte-identical |
 | C14 | R7 | negative | temp copy: let the bridge use wall-clock time for one event | diff of the two runs fails |
-| C15 | R8 | positive | `mspice-emu-hygiene check .`; `git status --short downloads` | exit 0; `downloads/` untracked and ignored; `THIRD_PARTY.md` rows for simavr and avr-gcc/avr-libc present |
+| C15 | R8 | positive | `lohuwika-emu-hygiene check .`; `git status --short downloads` | exit 0; `downloads/` untracked and ignored; `THIRD_PARTY.md` rows for simavr and avr-gcc/avr-libc present |
 | C16 | R8 | negative | temp copy: add `x.hex` and `esp-idf/a` and a `#include "sim_avr.h"` in `qemu/h.c` | hygiene reports `HYG001`, `HYG004`, `HYG006` with exact texts of emu#002 |
 | C17 | R8 | negative | `sh scripts/fetch.sh <simavr-url> <wrong-sha256> downloads/simavr.tar.gz` | `error FETCH001: sha256 mismatch for downloads/simavr.tar.gz: expected ..., got ...`, file removed |
 | C18 | R9 | positive | `cargo test --workspace --release --locked` | pass; simavr tests sit in `speed_medium`/`speed_slow` |
 | C19 | R9 | negative | run the simavr test group without the build | tests fail (not skipped) with `EMU008` text |
 | C19a | R9 | positive | CI run of the branch on Windows, Linux, macOS | all three `Test` jobs green; Linux job ran the simavr tests |
-| C19b | R9 | negative | Windows or macOS: `mspice-emu serve --target atmega328p --firmware <hex>` | exit 1 with the `EMU008` text; test exists and passes there |
+| C19b | R9 | negative | Windows or macOS: `lohuwika-emu serve --target atmega328p --firmware <hex>` | exit 1 with the `EMU008` text; test exists and passes there |
 
 ## Required tests
 

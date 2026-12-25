@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used)]
 
-use mspice_emu_bridge::{Adapter, Level, PinEvent, Script, ScriptedMcu, SimTime, Stop};
+use lohuwika_emu_bridge::{Adapter, Level, PinEvent, Script, ScriptedMcu, SimTime, Stop};
 
 fn mcu(script: &str) -> ScriptedMcu {
     ScriptedMcu::new(Script::parse(script).unwrap())

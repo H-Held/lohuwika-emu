@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
-// USART models for the STM32 targets of mspice-emu (emu#007), written from
+// USART models for the STM32 targets of lohuwika-emu (emu#007), written from
 // the reference manuals: STM32F4 (RM0090 section 30) and STM32G0 (RM0444
 // section 33, FIFO off). Asynchronous mode, oversampling 16, 16 MHz
 // kernel clock: bit time = BRR / 16 MHz.
 //
 // The line takes time: a byte written to TDR goes to the shift register
 // when it is free; TXE is clear while TDR waits, TC is set when the last
-// frame ends. At the start of each frame the byte goes to mspice-emu
-// (`MspiceTransmit`). Received bytes come from mspice-emu
-// (`MspiceReceive`) at the end of their stop bit. Renode's own STM32 UART
+// frame ends. At the start of each frame the byte goes to lohuwika-emu
+// (`LoHuWiKaTransmit`). Received bytes come from lohuwika-emu
+// (`LoHuWiKaReceive`) at the end of their stop bit. Renode's own STM32 UART
 // models send without line time and delay received bytes by an extra frame.
 //
 // Not modelled: synchronous, LIN, IrDA, smartcard and half-duplex modes,
@@ -24,25 +24,25 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.UART
 {
-    public abstract class MspiceStm32UsartBase : IDoubleWordPeripheral, IKnownSize
+    public abstract class LoHuWiKaStm32UsartBase : IDoubleWordPeripheral, IKnownSize
     {
-        protected MspiceStm32UsartBase(IMachine machine)
+        protected LoHuWiKaStm32UsartBase(IMachine machine)
         {
             this.machine = (Machine)machine;
         }
 
         // Set by the endpoint: (bit time in ps, format like "8N1", byte) at
         // the start of a frame.
-        public Action<long, string, byte> MspiceTransmit { get; set; }
+        public Action<long, string, byte> LoHuWiKaTransmit { get; set; }
 
         // Frame time in ps with the current settings (0: BRR not set).
-        public long MspiceFramePs => BitPs * FrameBits;
+        public long LoHuWiKaFramePs => BitPs * FrameBits;
 
         // The receiver is on (UE and RE): it sees a start bit now.
-        public bool MspiceReceiverOn => Enabled && ReceiverEnabled;
+        public bool LoHuWiKaReceiverOn => Enabled && ReceiverEnabled;
 
         // A byte whose stop bit ends now. `false`: receiver off, dropped.
-        public bool MspiceReceive(byte value)
+        public bool LoHuWiKaReceive(byte value)
         {
             if(!Enabled || !ReceiverEnabled)
             {
@@ -158,12 +158,12 @@ namespace Antmicro.Renode.Peripherals.UART
             tdrFull = false;
             shifting = true;
             tc = false;
-            var frame = MspiceFramePs;
+            var frame = LoHuWiKaFramePs;
             var gen = ++generation;
             UpdateInterrupt();
-            MspiceTransmit?.Invoke(BitPs, Format, value);
+            LoHuWiKaTransmit?.Invoke(BitPs, Format, value);
             var delayNs = (ulong)Math.Max(1, (frame + 999) / 1000);
-            machine.ScheduleAction(TimeInterval.FromNanoseconds(delayNs), _ => FrameDone(gen), "mspice-usart");
+            machine.ScheduleAction(TimeInterval.FromNanoseconds(delayNs), _ => FrameDone(gen), "lohuwika-usart");
         }
 
         private void FrameDone(int gen)
@@ -198,9 +198,9 @@ namespace Antmicro.Renode.Peripherals.UART
 
     // STM32F4 USART (RM0090 30.6): SR 0x00, DR 0x04, BRR 0x08, CR1 0x0C,
     // CR2 0x10, CR3 0x14.
-    public class MspiceStm32F4Usart : MspiceStm32UsartBase
+    public class LoHuWiKaStm32F4Usart : LoHuWiKaStm32UsartBase
     {
-        public MspiceStm32F4Usart(IMachine machine) : base(machine)
+        public LoHuWiKaStm32F4Usart(IMachine machine) : base(machine)
         {
             Reset();
         }
@@ -275,9 +275,9 @@ namespace Antmicro.Renode.Peripherals.UART
 
     // STM32G0 USART (RM0444 33.8): CR1 0x00, CR2 0x04, CR3 0x08, BRR 0x0C,
     // ISR 0x1C, ICR 0x20, RDR 0x24, TDR 0x28.
-    public class MspiceStm32G0Usart : MspiceStm32UsartBase
+    public class LoHuWiKaStm32G0Usart : LoHuWiKaStm32UsartBase
     {
-        public MspiceStm32G0Usart(IMachine machine) : base(machine)
+        public LoHuWiKaStm32G0Usart(IMachine machine) : base(machine)
         {
             Reset();
         }

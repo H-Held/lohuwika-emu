@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Targets `stm32f4` and `stm32g0` (emu#007) through `mspice-emu serve`:
+//! Targets `stm32f4` and `stm32g0` (emu#007) through `lohuwika-emu serve`:
 //! Renode with the platform files, models and endpoint of `renode/`, the
 //! example firmware of `examples/stm32/`, protocol. Needs
 //! `sh scripts/fetch-stm32.sh` and `sh scripts/build-examples-stm32.sh`;
@@ -30,6 +30,7 @@ const PROGRAM: &str = "downloads/renode/renode";
 const PROGRAM: &str = "downloads/renode/renode.exe";
 const DEPS: &str = "downloads/renode/Renode.deps.json";
 const CHIPS: [&str; 2] = ["stm32f4", "stm32g0"];
+const SCRIPTS_ENV: &str = "LOHUWIKA_EMU_RENODE_SCRIPTS";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -37,7 +38,7 @@ fn root() -> PathBuf {
 
 /// Empty folder for one test.
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -141,11 +142,181 @@ fn invalid_firmware_is_emu019() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Smallest ARM ELF the firmware check accepts: header, `.shstrtab` and
+/// `.ARM.attributes` with `Tag_CPU_arch` = `arch` (13: Cortex-M4, 12:
+/// Cortex-M0+). Not runnable.
+fn arm_elf(arch: u8) -> Vec<u8> {
+    let names = b"\0.shstrtab\0.ARM.attributes\0";
+    let file = [1u8, 7, 0, 0, 0, 6, arch];
+    let mut attributes = vec![b'A'];
+    attributes.extend_from_slice(&((4 + 6 + file.len()) as u32).to_le_bytes());
+    attributes.extend_from_slice(b"aeabi\0");
+    attributes.extend_from_slice(&file);
+    let mut data = vec![0u8; 52];
+    data[..6].copy_from_slice(b"\x7fELF\x01\x01");
+    data[18..20].copy_from_slice(&40u16.to_le_bytes());
+    let names_at = data.len();
+    data.extend_from_slice(names);
+    let attributes_at = data.len();
+    data.extend_from_slice(&attributes);
+    let sections = data.len() as u32;
+    data[32..36].copy_from_slice(&sections.to_le_bytes());
+    data[46..48].copy_from_slice(&40u16.to_le_bytes());
+    data[48..50].copy_from_slice(&3u16.to_le_bytes());
+    data[50..52].copy_from_slice(&1u16.to_le_bytes());
+    for (name, offset, size) in [
+        (0u32, 0, 0),
+        (1, names_at, names.len()),
+        (11, attributes_at, attributes.len()),
+    ] {
+        let mut entry = [0u8; 40];
+        entry[..4].copy_from_slice(&name.to_le_bytes());
+        entry[16..20].copy_from_slice(&(offset as u32).to_le_bytes());
+        entry[20..24].copy_from_slice(&(size as u32).to_le_bytes());
+        data.extend_from_slice(&entry);
+    }
+    data
+}
+
+/// Temp folder with a stand-in Renode 1.17.1 and `f4.elf`, `g0.elf` that
+/// pass the firmware check. The path is the one `serve` sees as its
+/// working directory.
+fn lookup_dir(name: &str) -> PathBuf {
+    let dir = temp_dir(name);
+    #[cfg(not(windows))]
+    let dir = dir.canonicalize().unwrap();
+    fake_renode(&dir, "1.17.1");
+    std::fs::write(dir.join("f4.elf"), arm_elf(13)).unwrap();
+    std::fs::write(dir.join("g0.elf"), arm_elf(12)).unwrap();
+    dir
+}
+
+/// Exit code, stdout, stderr of `serve --target <chip> --firmware
+/// <firmware>` in `dir`, with `LOHUWIKA_EMU_RENODE_SCRIPTS` = `scripts` or
+/// unset.
+fn serve_scripts(
+    dir: &Path,
+    scripts: Option<&Path>,
+    chip: &str,
+    firmware: &str,
+) -> (Option<i32>, String, String) {
+    let mut command = scripts_command(Path::new(env!("CARGO_BIN_EXE_lohuwika-emu")), dir, scripts);
+    command.args(["serve", "--target", chip, "--firmware", firmware]);
+    finish(command.spawn().unwrap())
+}
+
+/// `program` in `cwd` with piped output and `LOHUWIKA_EMU_RENODE_SCRIPTS` =
+/// `scripts` or unset.
+fn scripts_command(program: &Path, cwd: &Path, scripts: Option<&Path>) -> Command {
+    let mut command = Command::new(program);
+    command
+        .current_dir(cwd)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    match scripts {
+        Some(scripts) => command.env(SCRIPTS_ENV, scripts),
+        None => command.env_remove(SCRIPTS_ENV),
+    };
+    command
+}
+
+/// `renode/` next to the test binary of `lohuwika-emu`.
+fn next_to_program() -> PathBuf {
+    let program = Path::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
+    #[cfg(not(windows))]
+    let program = program.canonicalize().unwrap();
+    program.parent().unwrap().join("renode")
+}
+
+#[test]
+fn missing_platform_files_are_emu091_before_renode_starts() {
+    // emu#081 C4: no `renode/` next to the program or in the working
+    // directory. The stand-in Renode cannot start, so EMU091 also shows
+    // that Renode was not started.
+    let dir = lookup_dir("stm32-lookup-none");
+    let result = serve_scripts(&dir, None, "stm32f4", "f4.elf");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        result,
+        (
+            Some(1),
+            String::new(),
+            format!(
+                "error EMU091: renode platform files not found; searched: {}, {}\n",
+                next_to_program().display(),
+                dir.join("renode").display()
+            )
+        )
+    );
+}
+
+#[test]
+fn missing_env_folder_is_emu091_without_fallback_to_the_working_directory() {
+    // emu#081 C5: `renode/` with all files in the working directory, the
+    // env var names a missing folder.
+    let dir = lookup_dir("stm32-lookup-env");
+    write(
+        &dir,
+        &[
+            "renode/lohuwika.resc",
+            "renode/stm32f4.repl",
+            "renode/stm32g0.repl",
+        ],
+        "",
+    );
+    let missing = dir.join("missing");
+    let result = serve_scripts(&dir, Some(&missing), "stm32f4", "f4.elf");
+    // Positive: without the env var the working directory is a hit and the
+    // start goes on to the (not startable) stand-in Renode.
+    let fallback = serve_scripts(&dir, None, "stm32f4", "f4.elf");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        result,
+        (
+            Some(1),
+            String::new(),
+            format!(
+                "error EMU091: renode platform files not found; searched: {}\n",
+                missing.display()
+            )
+        )
+    );
+    assert!(
+        fallback.2.starts_with("error EMU009: cannot start '"),
+        "{fallback:?}"
+    );
+}
+
+#[test]
+fn folder_without_the_chip_repl_is_emu091_for_that_chip_only() {
+    // emu#081 C6: `stm32g0.repl` missing; stm32f4 passes the lookup and
+    // reaches the start of the stand-in Renode.
+    let dir = lookup_dir("stm32-lookup-repl");
+    let scripts = dir.join("scripts");
+    write(&scripts, &["lohuwika.resc", "stm32f4.repl"], "");
+    let g0 = serve_scripts(&dir, Some(&scripts), "stm32g0", "g0.elf");
+    let f4 = serve_scripts(&dir, Some(&scripts), "stm32f4", "f4.elf");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        g0,
+        (
+            Some(1),
+            String::new(),
+            format!(
+                "error EMU091: renode platform files not found; searched: {}\n",
+                scripts.display()
+            )
+        )
+    );
+    assert!(f4.2.starts_with("error EMU009: cannot start '"), "{f4:?}");
+}
+
 #[test]
 fn list_targets_status_follows_the_fetch() {
     let dir = temp_dir("stm32-list");
     let status = |dir: &Path| {
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(dir)
             .arg("list-targets")
             .output()
@@ -181,9 +352,9 @@ mod speed_medium {
     use std::process::Child;
     use std::time::{Duration, Instant};
 
-    use super::client::{Client, Got, STEP};
+    use super::client::{Client, STEP};
     use super::*;
-    use mspice_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;
@@ -234,7 +405,12 @@ mod speed_medium {
     /// Runs `serve` for `firmware` on `chip`; returns the process and a
     /// connected client after the handshake with `sample` and `uart`.
     fn serve(chip: &str, firmware: &str) -> (Child, Client) {
-        let mut child = spawn_in(
+        serve_with(chip, firmware, &["sample", "uart"])
+    }
+
+    /// Like [`serve`], with the engine capabilities `caps`.
+    fn serve_with(chip: &str, firmware: &str, caps: &[&str]) -> (Child, Client) {
+        let child = spawn_in(
             &root(),
             &[
                 "serve",
@@ -246,13 +422,19 @@ mod speed_medium {
                 "json",
             ],
         );
+        handshake(child, caps)
+    }
+
+    /// Handshake with the started `serve` process `child`.
+    fn handshake(mut child: Child, caps: &[&str]) -> (Child, Client) {
         let Ok(spec) = common::read_listening(&mut child) else {
             let (code, _, stderr) = finish(child);
             panic!("serve did not start (exit {code:?}): {stderr}");
         };
         let mut client = Client::connect(&spec, Encoding::Json);
-        let hello = client.hello_with(&["sample", "uart"]);
-        assert_eq!(hello.capabilities, ["sample", "uart"]);
+        let hello = client.hello_with(caps);
+        // Test-Change TC-028-2: `power` offered too (emu#028 R1).
+        assert_eq!(hello.capabilities, ["power", "sample", "uart"]);
         (child, client)
     }
 
@@ -326,11 +508,73 @@ mod speed_medium {
             .collect()
     }
 
+    /// Every message but `stopped` of `advance` steps until `t_acc` is
+    /// `end`.
+    fn run_until(client: &mut Client, end: u64) -> Vec<Message> {
+        let mut events = Vec::new();
+        while client.accepted_time() < end {
+            let step = client.advance(end).unwrap();
+            events.extend(
+                step.into_iter()
+                    .filter(|message| !matches!(message, Message::Stopped { .. })),
+            );
+        }
+        events
+    }
+
+    fn power_trace(chip: &str) {
+        // emu#028 C4: run -> sleep (WFI, SysTick after 1 ms) -> run ->
+        // run 8 MHz (HPRE /2) -> stop (SLEEPDEEP).
+        let _slot = renode_slot();
+        let (child, mut client) = serve_with(chip, &firmware(chip, "power"), &["power", "uart"]);
+        client.pinmap_modes(chip, &[("PA5", "out")]);
+        let events = run_until(&mut client, 5 * MS);
+        close(client, child);
+        let trace = common::power_lines(&events);
+        let expected = match chip {
+            "stm32f4" => include_str!("traces/stm32f4_power.power"),
+            _ => include_str!("traces/stm32g0_power.power"),
+        };
+        common::check_power_trace(&trace, expected)
+            .unwrap_or_else(|error| panic!("{chip}: {error}\n{}", trace.join("\n")));
+        // C7: the trace check sees one swapped state.
+        let swapped = expected.replacen(" cpu sleep", " cpu stop", 1);
+        assert!(common::check_power_trace(&trace, &swapped).is_err());
+    }
+
+    #[test]
+    fn power_states_of_wfi_stop_and_clock_f4() {
+        power_trace("stm32f4");
+    }
+
+    #[test]
+    fn power_states_of_wfi_stop_and_clock_g0() {
+        power_trace("stm32g0");
+    }
+
+    #[test]
+    fn busy_loop_reports_no_sleep() {
+        // emu#028 C9: uart_echo polls the USART, never WFI.
+        let _slot = renode_slot();
+        for chip in CHIPS {
+            let (child, mut client) =
+                serve_with(chip, &firmware(chip, "uart_echo"), &["power", "uart"]);
+            client.pinmap_modes(chip, &[("PA2", "out"), ("PA3", "in")]);
+            let events = run_until(&mut client, 5 * MS);
+            close(client, child);
+            assert_eq!(
+                common::power_lines(&events),
+                ["0 cpu run 16000000"],
+                "{chip}: {events:?}"
+            );
+        }
+    }
+
     #[test]
     fn serve_starts_and_stops_renode() {
         let _renode = renode_slot();
         // C1, C11
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(root())
             .arg("list-targets")
             .output()
@@ -357,9 +601,14 @@ mod speed_medium {
     }
 
     fn blink(chip: &str) {
+        let (child, client) = serve(chip, &firmware(chip, "blink"));
+        check_blink(chip, child, client);
+    }
+
+    /// Blink edges of the session `child`, `client`.
+    fn check_blink(chip: &str, child: Child, mut client: Client) {
         // C3: TIM2 CH1 toggles PA5 every 500000 ticks; the counter starts
         // about 750 ns after reset, the first match is at CNT = 499999.
-        let (child, mut client) = serve(chip, &firmware(chip, "blink"));
         client.pinmap_modes(chip, &[("PA5", "out")]);
         let events = edges(&run_to(&mut client, 1_600 * MS, &|_| 0.0), "PA5");
         close(client, child);
@@ -387,6 +636,85 @@ mod speed_medium {
     fn blink_toggles_pa5_every_half_second_g0() {
         let _renode = renode_slot();
         blink("stm32g0");
+    }
+
+    /// Copies `from` (files only) into the new folder `to`.
+    fn copy_dir(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_file() {
+                std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+
+    /// `serve --target stm32f4` with blink in `cwd` by `program`, with
+    /// `LOHUWIKA_EMU_RENODE_SCRIPTS` = `scripts` or unset.
+    fn spawn_blink(program: &Path, cwd: &Path, scripts: Option<&Path>) -> Child {
+        let firmware = root()
+            .join(firmware("stm32f4", "blink"))
+            .canonicalize()
+            .unwrap();
+        scripts_command(program, cwd, scripts)
+            .arg("serve")
+            .args(["--target", "stm32f4", "--encoding", "json", "--firmware"])
+            .arg(firmware)
+            .spawn()
+            .unwrap()
+    }
+
+    #[test]
+    fn platform_files_next_to_the_program_or_from_the_env_folder() {
+        // emu#081 R5, C1, C2, C9, C10: program and a copy of `renode/` in a
+        // temp folder outside the repository; the working directory is
+        // another temp folder that has only `downloads` (Renode itself is
+        // still found there).
+        let _renode = renode_slot();
+        let base = temp_dir("stm32-next-to-program").canonicalize().unwrap();
+        let install = base.join("install");
+        let cwd = base.join("cwd");
+        std::fs::create_dir_all(&install).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+        let program = install.join("lohuwika-emu");
+        std::fs::copy(env!("CARGO_BIN_EXE_lohuwika-emu"), &program).unwrap();
+        copy_dir(&root().join("renode"), &install.join("renode"));
+        std::os::unix::fs::symlink(
+            root().join("downloads").canonicalize().unwrap(),
+            cwd.join("downloads"),
+        )
+        .unwrap();
+
+        // C2, C9: `renode/` next to the program.
+        let (child, client) = handshake(spawn_blink(&program, &cwd, None), &["sample", "uart"]);
+        check_blink("stm32f4", child, client);
+
+        // C1: env folder, the program of the build without `renode/` next
+        // to it.
+        let scripts = base.join("scripts");
+        std::fs::rename(install.join("renode"), &scripts).unwrap();
+        let build = Path::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
+        let (child, client) = handshake(
+            spawn_blink(build, &cwd, Some(&scripts)),
+            &["sample", "uart"],
+        );
+        check_blink("stm32f4", child, client);
+
+        // C10: `renode/` removed from the temp folder: the lookup fails.
+        let result = finish(spawn_blink(&program, &cwd, None));
+        std::fs::remove_dir_all(&base).unwrap();
+        assert_eq!(
+            result,
+            (
+                Some(1),
+                String::new(),
+                format!(
+                    "error EMU091: renode platform files not found; searched: {}, {}\n",
+                    install.join("renode").display(),
+                    cwd.join("renode").display()
+                )
+            )
+        );
     }
 
     #[test]
@@ -521,15 +849,12 @@ mod speed_medium {
             let (child, mut client) = serve(chip, &firmware(chip, "adc"));
             client.pinmap_modes(chip, &[("PA1", "adc"), ("PA2", "out")]);
             client.send(&Message::Advance { until: 100 * MS });
-            let mut got = Vec::new();
-            loop {
-                match client.recv(STEP) {
-                    Got::Closed => break,
-                    Got::Timeout => panic!("{chip}: hang after EMU012: {got:?}"),
-                    other => got.push(other),
-                }
-            }
-            assert!(got.is_empty(), "{chip}: {got:?}");
+            // TC-010-1: the reason comes as `bye` `P0014` (emu#010).
+            assert_eq!(
+                client.expect_endpoint_error(),
+                "EMU012: ADC channel 0 has no mapped node",
+                "{chip}"
+            );
             let (code, stdout, stderr) = finish(child);
             assert_eq!(code, Some(1));
             assert!(stdout.is_empty());
@@ -766,5 +1091,44 @@ mod speed_medium {
     fn two_runs_give_identical_event_lists_g0() {
         let _renode = renode_slot();
         twice("stm32g0");
+    }
+}
+
+/// emu#028: `*` times in an expected power trace (no emulator needed).
+mod trace_check {
+    use super::common::check_power_trace;
+
+    fn lines(text: &str) -> Vec<String> {
+        text.lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn star_time_matches_any_time_but_not_another_state() {
+        let trace = lines("0 cpu run 16000000\n40915732000 cpu idle");
+        assert_eq!(
+            check_power_trace(&trace, "0 cpu run 16000000\n* cpu idle"),
+            Ok(())
+        );
+        assert_eq!(
+            check_power_trace(&trace, "0 cpu run 16000000\n* cpu active"),
+            Err("power message 1: got '40915732000 cpu idle', expected '* cpu active'".to_string())
+        );
+        // A fixed time still has to match exactly.
+        assert_eq!(
+            check_power_trace(&trace, "0 cpu run 16000000\n40915752000 cpu idle"),
+            Err(
+                "power message 1: got '40915732000 cpu idle', expected '40915752000 cpu idle'"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn time_going_down_is_rejected() {
+        let trace = lines("5000 cpu run 16000000\n4000 cpu idle");
+        assert_eq!(
+            check_power_trace(&trace, "* cpu run 16000000\n* cpu idle"),
+            Err("power message 1: time of '4000 cpu idle' not a number or before 5000".to_string())
+        );
     }
 }

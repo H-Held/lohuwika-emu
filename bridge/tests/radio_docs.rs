@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! `docs/radio.md` and the trace schema (emu#024 R5, R6): the example config
 //! parses, trace lines match the schema, links are valid.
@@ -12,8 +12,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use mspice_emu_bridge::protocol::item::{Item, from_json};
-use mspice_emu_bridge::radio::{Channel, Medium, RadioConfig};
+mod links;
+
+use links::broken_links;
+use lohuwika_emu_bridge::protocol::item::{Item, from_json};
+use lohuwika_emu_bridge::radio::{Channel, Medium, RadioConfig};
 
 fn docs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs")
@@ -25,7 +28,8 @@ fn read(name: &str) -> String {
 
 /// File in the temp folder, unique per test process.
 fn temp_file(name: &str, text: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("mspice-emu-radio-{}-{name}", std::process::id()));
+    let path =
+        std::env::temp_dir().join(format!("lohuwika-emu-radio-{}-{name}", std::process::id()));
     fs::write(&path, text).unwrap();
     path
 }
@@ -69,7 +73,7 @@ fn load_reads_a_file() {
 
 #[test]
 fn load_of_a_missing_file_fails() {
-    let path = std::env::temp_dir().join("mspice-emu-radio-missing.toml");
+    let path = std::env::temp_dir().join("lohuwika-emu-radio-missing.toml");
     let error = RadioConfig::load(&path).unwrap_err();
     let reason = fs::read_to_string(&path).unwrap_err().to_string();
     assert_eq!(
@@ -244,70 +248,6 @@ fn trace_check_rejects_wrong_lines() {
 }
 
 // ---------------------------------------------------------------- links
-
-/// GitHub heading anchor.
-fn slug(heading: &str) -> String {
-    heading
-        .trim()
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
-        .map(|c| if c == ' ' { '-' } else { c })
-        .collect()
-}
-
-fn anchors(markdown: &str) -> Vec<String> {
-    markdown
-        .lines()
-        .filter_map(|l| l.strip_prefix('#'))
-        .map(|l| slug(l.trim_start_matches('#')))
-        .collect()
-}
-
-/// Broken relative links and anchors in `markdown`; paths relative to
-/// `base`. Web links are not fetched.
-fn broken_links(markdown: &str, base: &Path) -> Vec<String> {
-    let mut broken = Vec::new();
-    let mut in_code = false;
-    for line in markdown.lines() {
-        if line.starts_with("```") {
-            in_code = !in_code;
-            continue;
-        }
-        if in_code {
-            continue;
-        }
-        let mut rest = line;
-        while let Some(start) = rest.find("](") {
-            let after = &rest[start + 2..];
-            let Some(end) = after.find(')') else { break };
-            let target = &after[..end];
-            rest = &after[end..];
-            if target.starts_with("http://") || target.starts_with("https://") {
-                continue;
-            }
-            let (file, anchor) = target.split_once('#').unwrap_or((target, ""));
-            let path = if file.is_empty() {
-                None
-            } else {
-                Some(base.join(file))
-            };
-            let text = match &path {
-                Some(path) if !path.exists() => {
-                    broken.push(target.to_string());
-                    continue;
-                }
-                Some(_) if anchor.is_empty() => continue,
-                Some(path) => fs::read_to_string(path).unwrap_or_default(),
-                None => markdown.to_string(),
-            };
-            if !anchors(&text).contains(&anchor.to_string()) {
-                broken.push(target.to_string());
-            }
-        }
-    }
-    broken
-}
 
 #[test]
 fn links_in_radio_docs_are_valid() {

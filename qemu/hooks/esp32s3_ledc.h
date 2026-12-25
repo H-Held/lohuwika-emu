@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright 2026 The MSpice Authors */
+/* Copyright 2026 The LoHuWiKa Authors */
 
 /*
  * ESP32-S3 LED PWM controller (LEDC), low-speed channels 0 to 7 and

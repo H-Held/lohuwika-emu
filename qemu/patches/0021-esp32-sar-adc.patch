@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#047): SAR ADC of the ESP32 and ESP32-S3, conversions that
+# software starts (SENS, ESP-IDF "oneshot"). New device model
+# hw/misc/lohuwika_esp32_sens.c in both machines: a start asks the bridge for
+# the voltage of the pin (lohuwika_emu_sample). The other SENS registers read 0
+# and ignore writes as before.
+# Applies after 0001 to 0017 (scripts/build-qemu.sh), with or without 0018 to
+# 0020, which belong to emu#053, emu#052 and emu#063.
+--- /dev/null
++++ b/hw/misc/lohuwika_esp32_sens.c
+@@ -0,0 +1,238 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Copyright 2026 The LoHuWiKa Authors */
++
++/*
++ * SAR ADC of the ESP32 and ESP32-S3 (emu#047): the part of SENS that
++ * software starts (RTC controller, ESP-IDF "oneshot"). A start asks
++ * lohuwika-emu for the voltage of the pin at that moment; the result is ready
++ * after the conversion time. Other SENS registers read 0 and ignore writes,
++ * as before. Not modelled: DMA ("continuous") and ULP conversions, Hall
++ * sensor, touch, DAC, noise.
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "exec/address-spaces.h"
++#include "sysemu/reset.h"
++#include "hw/misc/lohuwika_emu.h"
++#include "hw/misc/lohuwika_esp32_sens.h"
++
++#define SENS_SIZE 0x400
++#define CODE_MAX 4095
++
++/* MEASn_START / MEASn_CTRL2, same bits on both chips */
++#define MEAS_DATA 0xffffu
++#define MEAS_DONE (1u << 16)
++#define MEAS_START (1u << 17)
++#define MEAS_START_FORCE (1u << 18) /* 1: software starts, 0: ULP */
++#define MEAS_PAD_SHIFT 19
++#define MEAS_PAD_MASK 0xfffu
++
++enum { R_CTRL, R_MEAS, R_ATTEN, R_COUNT };
++
++struct sens_unit {
++    uint16_t offset[R_COUNT]; /* of the registers */
++    uint32_t invert;          /* SARn_DATA_INV in R_CTRL */
++    int8_t gpio[10];          /* per channel, -1: none */
++    /* Voltage at code 0 and span of 4096 codes per attenuation, in uV */
++    int32_t zero_uv[4];
++    int32_t span_uv[4];
++    /* Bend of 12 dB above code 2880: codes per V^2 */
++    int32_t bend;
++};
++
++struct sens_chip {
++    struct sens_unit unit[2];
++    /* DATA_INV set gives the true code (ESP32), else cleared (ESP32-S3) */
++    bool invert_is_true;
++    uint16_t width_offset;    /* SAR_START_FORCE with 2 width bits per unit; 0: 12 bit only */
++    int64_t conversion_ns;
++};
++
++/*
++ * ESP32: zero, span and bend follow what ESP-IDF's calibration gives for a
++ * chip without eFuse values (Vref 1100 mV), so a calibrated reading gives the
++ * voltage of the engine. Conversion: 200 ksps (datasheet).
++ */
++static const struct sens_chip esp32_chip = {
++    .unit = {
++        {
++            .offset = { 0x00, 0x54, 0x34 },
++            .invert = 1u << 28,
++            .gpio = { 36, 37, 38, 39, 32, 33, 34, 35, -1, -1 },
++            .zero_uv = { 75000, 78000, 107000, 142000 },
++            .span_uv = { 963970, 1279600, 1770460, 3299880 },
++            .bend = 843,
++        },
++        {
++            .offset = { 0x90, 0x94, 0x38 },
++            .invert = 1u << 29,
++            .gpio = { 4, 0, 2, 15, 13, 12, 14, 27, 25, 26 },
++            .zero_uv = { 63000, 66000, 89000, 128000 },
++            .span_uv = { 960690, 1278580, 1773760, 3309420 },
++            .bend = 878,
++        },
++    },
++    .invert_is_true = true,
++    .width_offset = 0x2c,
++    .conversion_ns = 5000,
++};
++
++/* ESP32-S3: linear over the input ranges ESP-IDF documents (950, 1250, 1750,
++ * 3100 mV). Conversion: 100 ksps (datasheet). */
++static const struct sens_chip esp32s3_chip = {
++    .unit = {
++        {
++            .offset = { 0x00, 0x0c, 0x14 },
++            .invert = 1u << 28,
++            .gpio = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 },
++            .span_uv = { 950232, 1250305, 1750427, 3100757 },
++        },
++        {
++            .offset = { 0x24, 0x30, 0x38 },
++            .invert = 1u << 29,
++            .gpio = { 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 },
++            .span_uv = { 950232, 1250305, 1750427, 3100757 },
++        },
++    },
++    .conversion_ns = 10000,
++};
++
++struct sens_state {
++    MemoryRegion mr;
++    MemoryRegion alias;
++    const struct sens_chip *chip;
++    uint32_t reg[2][R_COUNT];
++    uint32_t width;
++    uint32_t code[2];
++    int64_t done_at[2];       /* 0: no conversion since the last start bit 0 */
++};
++
++static const struct lohuwika_emu_model sens_model = { LOHUWIKA_EMU_ABI, "esp32.sens" };
++
++static uint32_t to_code(const struct sens_unit *unit, unsigned atten, int64_t uv)
++{
++    int64_t above = MIN(MAX(uv, 0), 10000000) - unit->zero_uv[atten];
++    if (above <= 0) {
++        return 0;
++    }
++    int64_t code = (above * 4096 + unit->span_uv[atten] / 2) / unit->span_uv[atten];
++    if (atten == 3 && unit->bend) {
++        int64_t over = above - (int64_t)unit->span_uv[3] * 2880 / 4096;
++        if (over > 0) {
++            code += over * over / 1000000 * unit->bend / 1000000;
++        }
++    }
++    return MIN(code, CODE_MAX);
++}
++
++static void convert(struct sens_state *s, int n)
++{
++    const struct sens_unit *unit = &s->chip->unit[n];
++    uint32_t pads = (s->reg[n][R_MEAS] >> MEAS_PAD_SHIFT) & MEAS_PAD_MASK;
++    uint32_t code = 0;
++
++    /* No pad: ESP-IDF's self calibration on the internal ground. */
++    if (pads) {
++        unsigned channel = ctz32(pads);
++        int gpio = channel < ARRAY_SIZE(unit->gpio) ? unit->gpio[channel] : -1;
++        int64_t uv = 0;
++        if (gpio >= 0) {
++            lohuwika_emu_sample(&sens_model, gpio, n + 1, channel, &uv);
++        }
++        code = to_code(unit, (s->reg[n][R_ATTEN] >> (2 * channel)) & 3, uv);
++    }
++    if (!(s->reg[n][R_CTRL] & unit->invert) == s->chip->invert_is_true) {
++        code = CODE_MAX - code;
++    }
++    if (s->chip->width_offset) {
++        /* 0: 9 bit to 3: 12 bit */
++        code >>= 3 - ((s->width >> (2 * n)) & 3);
++    }
++    s->code[n] = code;
++    s->done_at[n] = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + s->chip->conversion_ns;
++}
++
++static uint64_t sens_read(void *opaque, hwaddr addr, unsigned size)
++{
++    struct sens_state *s = opaque;
++
++    for (int n = 0; n < 2; n++) {
++        for (int r = 0; r < R_COUNT; r++) {
++            if (addr != s->chip->unit[n].offset[r]) {
++                continue;
++            }
++            uint32_t value = s->reg[n][r];
++            if (r == R_MEAS && s->done_at[n] &&
++                qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) >= s->done_at[n]) {
++                value |= MEAS_DONE | s->code[n];
++            }
++            return value;
++        }
++    }
++    return s->chip->width_offset && addr == s->chip->width_offset ? s->width : 0;
++}
++
++static void sens_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    struct sens_state *s = opaque;
++
++    for (int n = 0; n < 2; n++) {
++        for (int r = 0; r < R_COUNT; r++) {
++            if (addr != s->chip->unit[n].offset[r]) {
++                continue;
++            }
++            uint32_t before = s->reg[n][r];
++            if (r != R_MEAS) {
++                s->reg[n][r] = value;
++                return;
++            }
++            s->reg[n][r] = value & ~(MEAS_DONE | MEAS_DATA);
++            if (!(value & MEAS_START)) {
++                s->done_at[n] = 0;
++            } else if (!(before & MEAS_START) && (value & MEAS_START_FORCE)) {
++                convert(s, n);
++            }
++            return;
++        }
++    }
++    if (s->chip->width_offset && addr == s->chip->width_offset) {
++        s->width = value;
++    }
++}
++
++static const MemoryRegionOps sens_ops = {
++    .read = sens_read,
++    .write = sens_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 4,
++    .impl.max_access_size = 4,
++};
++
++static void sens_reset(void *opaque)
++{
++    struct sens_state *s = opaque;
++
++    memset(s->reg, 0, sizeof(s->reg));
++    memset(s->done_at, 0, sizeof(s->done_at));
++    s->width = 0xf;
++}
++
++void lohuwika_esp32_sens_create(MemoryRegion *sys_mem, bool esp32s3, hwaddr base, hwaddr apb_base)
++{
++    struct sens_state *s = g_new0(struct sens_state, 1);
++
++    s->chip = esp32s3 ? &esp32s3_chip : &esp32_chip;
++    lohuwika_emu_register(&sens_model);
++    memory_region_init_io(&s->mr, NULL, &sens_ops, s, "lohuwika.sens", SENS_SIZE);
++    /* Above the RTC_CNTL block and the catch-all region of the machine. */
++    memory_region_add_subregion_overlap(sys_mem, base, &s->mr, 1);
++    if (apb_base) {
++        memory_region_init_alias(&s->alias, NULL, "lohuwika.sens-apb", &s->mr, 0, SENS_SIZE);
++        memory_region_add_subregion_overlap(sys_mem, apb_base, &s->alias, 1);
++    }
++    sens_reset(s);
++    qemu_register_reset(sens_reset, s);
++}
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -151,6 +151,7 @@
+   'ssi_psram.c',
+   'lohuwika_esp32_ledc.c',
+   'lohuwika_esp32_uart.c',
++  'lohuwika_esp32_sens.c',
+ ))
+ 
+ system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -21,6 +21,7 @@
+ #include "hw/i2c/esp32_i2c.h"
+ #include "hw/xtensa/xtensa_memory.h"
+ #include "hw/misc/unimp.h"
++#include "hw/misc/lohuwika_esp32_sens.h"
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties.h"
+@@ -762,7 +763,9 @@
+ 
+     esp32_soc_add_quiet_device(sys_mem, "esp32.analog", DR_REG_ANA_BASE, 0x1000);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.rtcio", DR_REG_RTCIO_BASE, 0x400);
+-    esp32_soc_add_quiet_device(sys_mem, "esp32.rtcio", DR_REG_SENS_BASE, 0x400);
++    /* lohuwika-emu (emu#047): SAR ADC, the rest of SENS stays quiet */
++    lohuwika_esp32_sens_create(sys_mem, false, DR_REG_SENS_BASE,
++                             DR_REG_SENS_BASE - DR_REG_DPORT_APB_BASE + APB_REG_BASE);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000);
+     esp32_soc_add_quiet_ops(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000, &esp32_slc_ops);
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -20,6 +20,7 @@
+ #include "hw/sysbus.h"
+ #include "hw/xtensa/xtensa_memory.h"
+ #include "hw/misc/unimp.h"
++#include "hw/misc/lohuwika_esp32_sens.h"
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties.h"
+@@ -1172,6 +1173,9 @@
+         memory_region_add_subregion_overlap(sys_mem, esp32s3_memmap[ESP32S3_MEMREGION_FRAMEBUF].base, &ss->rgb.vram, 0);
+     }
+ 
++    /* lohuwika-emu (emu#047): SAR ADC, the rest of SENS stays quiet */
++    lohuwika_esp32_sens_create(sys_mem, true, DR_REG_SENS_BASE, 0);
++
+     esp32s3_soc_add_visible_unimp_device("esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
+     esp32s3_soc_add_visible_unimp_device("esp32s3.rmt-apb", DR_REG_RMT_BASE + APB_REG_BASE, 0x1000);
+     esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+--- /dev/null
++++ b/include/hw/misc/lohuwika_esp32_sens.h
+@@ -0,0 +1,14 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Copyright 2026 The LoHuWiKa Authors */
++
++/* SAR ADC in SENS of the ESP32 and ESP32-S3 (emu#047). */
++
++#ifndef LOHUWIKA_ESP32_SENS_H
++#define LOHUWIKA_ESP32_SENS_H
++
++#include "exec/memory.h"
++
++/* Maps SENS at <base> and, if not 0, at <apb_base>. */
++void lohuwika_esp32_sens_create(MemoryRegion *sys_mem, bool esp32s3, hwaddr base, hwaddr apb_base);
++
++#endif

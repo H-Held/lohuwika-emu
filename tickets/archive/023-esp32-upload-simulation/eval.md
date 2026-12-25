@@ -2,7 +2,7 @@
 
 ## Setup
 
-Commands from `docs/TESTING.md`; MSpice with `--cosim` (MSpice#057) for C6/C7, else the test engine.
+Commands from `docs/TESTING.md`; LoHuWiKa with `--cosim` (LoHuWiKa#057) for C6/C7, else the test engine.
 
 ## Checks
 
@@ -11,7 +11,7 @@ Commands from `docs/TESTING.md`; MSpice with `--cosim` (MSpice#057) for C6/C7, e
 | C1 | R1 | positive | GPIO0 low at EN rise | UART0 prints the ROM download-mode banner |
 | C2 | R1 | negative | GPIO0 high at EN rise | normal boot of the flashed app |
 | C3 | R1 | negative | invalid strapping combination | `EMU050` `invalid strapping at EN rise: ...` |
-| C4 | R2 | positive | `mspice-emu upload blink.bin` | sync, write, MD5 verify ok; exit 0 |
+| C4 | R2 | positive | `lohuwika-emu upload blink.bin` | sync, write, MD5 verify ok; exit 0 |
 | C5 | R2 | negative | upload without download mode | exit 1, `EMU051` `no sync from ROM bootloader within ... ms` |
 | C6 | R3, R5 | positive | `examples/esp32s3-upload/` with auto-reset circuit | upload ok, app boots (R4: blink edges after reset) |
 | C7 | R5 | negative | same without EN capacitor | upload fails with `EMU051`, report names the reset step |

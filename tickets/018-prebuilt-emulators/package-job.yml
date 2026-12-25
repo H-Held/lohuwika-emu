@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Proposal for .github/workflows/rust.yml (Henry's file; emu#018 step 7):
 # job "package" below `jobs:`. Builds the Linux package on Ubuntu 22.04
@@ -50,11 +50,11 @@
       - name: Run the package in a fresh Ubuntu 22.04 without network (R2)
         run: |
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          name="mspice-emu-$version-x86_64-unknown-linux-gnu"
+          name="lohuwika-emu-$version-x86_64-unknown-linux-gnu"
           mkdir -p /tmp/r2
           unzip -q "dist/$name.zip" -d /tmp/r2
           # Test program built here (glibc 2.35), run in the container.
-          test_exe=$(cargo test --release --locked -p mspice-emu --test package_run --no-run \
+          test_exe=$(cargo test --release --locked -p lohuwika-emu --test package_run --no-run \
             --message-format=json | jq -r 'select(.profile.test == true and .target.name == "package_run") | .executable')
           cp "$test_exe" /tmp/r2/package_run
           # ROM for the offline esp32s3 run (R10), from the QEMU source.
@@ -63,18 +63,18 @@
           printf 'FROM ubuntu:22.04\nRUN apt-get update && apt-get install -y --no-install-recommends perl make g++ && rm -rf /var/lib/apt/lists/*\n' \
             | docker build -t r2 -
           docker run --rm --network none -v /tmp/r2:/r2:ro \
-            -e MSPICE_EMU_PACKAGE_DIR="/r2/$name" \
+            -e LOHUWIKA_EMU_PACKAGE_DIR="/r2/$name" \
             -e ESP32S3_ROM_PATH=/r2/esp32s3_rev0_rom.bin \
             -e HOME=/tmp \
             r2 /r2/package_run --ignored --test-threads 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mspice-emu-linux-x86_64
+          name: lohuwika-emu-linux-x86_64
           path: dist/
 
 # Windows package (step 6): QEMU is cross-built on Linux (Docker, pinned
 # Fedora 41 container), the package is put together on Windows (Renode for
-# Windows, MSVC build of mspice-emu.exe).
+# Windows, MSVC build of lohuwika-emu.exe).
 
   qemu-windows:
     name: QEMU for Windows (MinGW-w64 cross build)
@@ -120,14 +120,14 @@
       - name: Package
         run: pwsh scripts/package.ps1
       - name: Package tests (contents, licences, manifest)
-        run: cargo test --release --locked -p mspice-emu --test package_windows
+        run: cargo test --release --locked -p lohuwika-emu --test package_windows
       - name: Run the package (list-targets, esp32s3 blink)
         run: |
           $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
-          $name = "mspice-emu-$v-x86_64-pc-windows-msvc"
+          $name = "lohuwika-emu-$v-x86_64-pc-windows-msvc"
           Expand-Archive "dist/$name.zip" -DestinationPath "$env:RUNNER_TEMP/r2"
-          & "$env:RUNNER_TEMP/r2/$name/mspice-emu.exe" list-targets
+          & "$env:RUNNER_TEMP/r2/$name/lohuwika-emu.exe" list-targets
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mspice-emu-windows-x86_64
+          name: lohuwika-emu-windows-x86_64
           path: dist/

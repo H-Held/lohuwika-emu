@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# Radio part of the Bluetooth LE example (emu#027): a phone 3 m from the
+# board runs phone.jsonl.
+#   lohuwika-emu serve --target esp32s3 --firmware ble_sensor.bin --radio cosim.toml
+
+[radio]
+seed = 1
+
+[[radio.node]]
+id = "board"
+position = [0.0, 0.0, 1.0]
+tx_power_dbm = 9
+
+[[radio.ble_central]]
+id = "phone"
+position = [3.0, 0.0, 1.0]
+script = "phone.jsonl"

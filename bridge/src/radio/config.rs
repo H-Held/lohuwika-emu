@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! `[radio]` section of the co-simulation file (TOML). Own reader for a
 //! TOML subset, std only: one value per line; strings, numbers, booleans,
@@ -107,6 +107,239 @@ pub enum InterfererKind {
         mains_hz: u64,
         sweep_mhz: (f64, f64),
     },
+}
+
+/// Host network behind a simulated access point (emu#025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostBridge {
+    /// No host network: DHCP and ping of the access point only.
+    None,
+    /// User-mode NAT: TCP and UDP to host sockets.
+    Nat,
+    /// TAP device: not supported; `EMU070` at start, radio part runs.
+    Tap,
+}
+
+/// Simulated access point `[[radio.ap]]` (emu#025): a radio node that
+/// answers scans, lets stations join (open or WPA2-PSK) and runs DHCP.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccessPoint {
+    /// Radio node id; default `ap<k>` (k from 1, file order).
+    pub id: String,
+    /// 1 to 32 bytes.
+    pub ssid: String,
+    /// Passphrase, 8 to 63 printable ASCII characters; empty: open network.
+    pub psk: String,
+    pub channel: Channel,
+    /// x, y, z in m.
+    pub position: [f64; 3],
+    pub tx_power_dbm: f64,
+    pub antenna_gain_dbi: f64,
+    /// `None`: `RadioConfig::sensitivity_dbm`.
+    pub sensitivity_dbm: Option<f64>,
+    pub bridge: HostBridge,
+    /// IPv4 address of the access point in its /24 network; DHCP hands out
+    /// the addresses 100 to 199 of it.
+    pub address: [u8; 4],
+}
+
+impl AccessPoint {
+    /// Open access point on `channel` at the origin, 20 dBm, 192.168.4.1,
+    /// no host bridge.
+    pub fn new(id: &str, ssid: &str, channel: Channel) -> Self {
+        Self {
+            id: id.to_string(),
+            ssid: ssid.to_string(),
+            psk: String::new(),
+            channel,
+            position: [0.0; 3],
+            tx_power_dbm: 20.0,
+            antenna_gain_dbi: 0.0,
+            sensitivity_dbm: None,
+            bridge: HostBridge::None,
+            address: [192, 168, 4, 1],
+        }
+    }
+
+    /// The radio node of this access point.
+    pub fn node(&self) -> Node {
+        Node {
+            id: self.id.clone(),
+            position: self.position,
+            tx_power_dbm: self.tx_power_dbm,
+            antenna_gain_dbi: self.antenna_gain_dbi,
+            sensitivity_dbm: self.sensitivity_dbm,
+        }
+    }
+
+    /// Reads every `[[radio.ap]]` of a co-simulation file (file order).
+    /// Errors: `EMU064` with the line, `EMU061` channel, `EMU063` tx power.
+    pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
+        read_list(text, |tables| tables.aps, access_point)
+    }
+
+    /// Checks values and ranges; `reason` without line.
+    pub fn validate(&self) -> Result<(), RadioError> {
+        let config = |reason: String| RadioError::Config { line: None, reason };
+        self.check().map_err(config)?;
+        tx_power(self.tx_power_dbm)
+    }
+
+    /// Value checks except tx power and channel (typed).
+    fn check(&self) -> Result<(), String> {
+        if self.id.is_empty() {
+            return Err("access point id must not be empty".to_string());
+        }
+        if self.ssid.is_empty() || self.ssid.len() > 32 {
+            return Err(format!(
+                "ssid of '{}' must have 1 to 32 bytes, has {}",
+                self.id,
+                self.ssid.len()
+            ));
+        }
+        let printable = self.psk.bytes().all(|b| (0x20..0x7f).contains(&b));
+        if !self.psk.is_empty() && (!(8..=63).contains(&self.psk.len()) || !printable) {
+            return Err(format!(
+                "psk of '{}' must be empty (open) or 8 to 63 printable ASCII characters",
+                self.id
+            ));
+        }
+        position(&self.position)?;
+        in_range("antenna_gain_dbi", self.antenna_gain_dbi, -20.0, 20.0)?;
+        if let Some(sensitivity) = self.sensitivity_dbm {
+            in_range("sensitivity_dbm", sensitivity, -120.0, 0.0)?;
+        }
+        let [a, _, _, d] = self.address;
+        if a == 0 || a == 127 || a >= 224 || d == 0 || d == 255 || (100..200).contains(&d) {
+            let [a, b, c, d] = self.address;
+            return Err(format!(
+                "address {a}.{b}.{c}.{d} of '{}' is no unicast host address outside .100 to .199",
+                self.id
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Simulated phone `[[radio.ble_central]]` (emu#027): a radio node that runs
+/// a script as Bluetooth LE central.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BleCentral {
+    /// Radio node; default id `phone<k>` (k from 1, file order), 8 dBm.
+    pub node: Node,
+    /// Script file (JSON lines), relative to the co-simulation file.
+    pub script: String,
+    /// File for the log; `None`: stderr.
+    pub log: Option<String>,
+}
+
+impl BleCentral {
+    /// Reads every `[[radio.ble_central]]` of a co-simulation file (file
+    /// order). Errors: `EMU064` with the line, `EMU063` tx power.
+    pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
+        read_list(text, |tables| tables.centrals, ble_central)
+    }
+}
+
+/// Further board `[[radio.board]]` (emu#026): a radio node with its own
+/// emulator and firmware.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Board {
+    /// Radio node; default id `board<k>` (k from 1, file order), 20 dBm.
+    pub node: Node,
+    /// `esp32` or `esp32s3`; `None`: as the endpoint.
+    pub target: Option<String>,
+    /// Flash image, relative to the co-simulation file.
+    pub firmware: String,
+    /// File for the output of UART0; `None`: stderr.
+    pub log: Option<String>,
+    /// Base MAC address; default `02:4d:53:01:00:<4 k>`.
+    pub mac: [u8; 6],
+}
+
+impl Board {
+    /// Reads every `[[radio.board]]` of a co-simulation file (file order).
+    /// Errors: `EMU064` with the line, `EMU063` tx power.
+    pub fn parse(text: &str) -> Result<Vec<Self>, RadioError> {
+        read_list(text, |tables| tables.boards, board)
+    }
+}
+
+fn board(mut r: Reader, k: usize) -> Result<Board, RadioError> {
+    let firmware = r.text("firmware")?.ok_or_else(|| r.missing("firmware"))?;
+    let target = r.text("target")?;
+    if let Some(target) = &target
+        && !["esp32", "esp32s3"].contains(&target.as_str())
+    {
+        let reason = format!("target must be \"esp32\" or \"esp32s3\", not \"{target}\"");
+        return Err(RadioError::config(r.line("target"), reason));
+    }
+    let mac = match r.text("mac")? {
+        None => [0x02, 0x4d, 0x53, 0x01, (k >> 6) as u8, (k << 2) as u8],
+        Some(text) => parse_mac(&text).ok_or_else(|| {
+            let reason =
+                format!("mac must be a unicast address \"xx:xx:xx:xx:xx:xx\", not \"{text}\"");
+            RadioError::config(r.line("mac"), reason)
+        })?,
+    };
+    let log = r.text("log")?;
+    let node = placed_node(&mut r, &format!("board{k}"), 20.0)?;
+    r.finish()?;
+    Ok(Board {
+        node,
+        target,
+        firmware,
+        log,
+        mac,
+    })
+}
+
+/// Unicast address from `xx:xx:xx:xx:xx:xx`.
+fn parse_mac(text: &str) -> Option<[u8; 6]> {
+    let bytes: Vec<u8> = text
+        .split(':')
+        .map(|part| {
+            let hex = part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit());
+            hex.then(|| u8::from_str_radix(part, 16).ok()).flatten()
+        })
+        .collect::<Option<_>>()?;
+    let mac: [u8; 6] = bytes.try_into().ok()?;
+    (mac[0] & 1 == 0).then_some(mac)
+}
+
+/// The keys every simulated node has: `id`, `position` and its radio.
+fn placed_node(r: &mut Reader, default_id: &str, default_dbm: f64) -> Result<Node, RadioError> {
+    let id = r.text("id")?.unwrap_or_else(|| default_id.to_string());
+    if id.is_empty() {
+        let line = r.line("id");
+        return Err(RadioError::config(line, "node id must not be empty"));
+    }
+    let place = r
+        .numbers::<3>("position")?
+        .ok_or_else(|| r.missing("position"))?;
+    position(&place).map_err(|reason| RadioError::config(r.line("position"), reason))?;
+    let mut node = Node::new(&id, place);
+    node.tx_power_dbm = r.number("tx_power_dbm")?.unwrap_or(default_dbm);
+    tx_power(node.tx_power_dbm)?;
+    if let Some(gain) = r.number("antenna_gain_dbi")? {
+        in_range("antenna_gain_dbi", gain, -20.0, 20.0)
+            .map_err(|reason| RadioError::config(r.line("antenna_gain_dbi"), reason))?;
+        node.antenna_gain_dbi = gain;
+    }
+    if let Some(sensitivity) = r.number("sensitivity_dbm")? {
+        in_range("sensitivity_dbm", sensitivity, -120.0, 0.0)
+            .map_err(|reason| RadioError::config(r.line("sensitivity_dbm"), reason))?;
+        node.sensitivity_dbm = Some(sensitivity);
+    }
+    Ok(node)
+}
+
+fn ble_central(mut r: Reader, k: usize) -> Result<BleCentral, RadioError> {
+    let script = r.text("script")?.ok_or_else(|| r.missing("script"))?;
+    let node = placed_node(&mut r, &format!("phone{k}"), 8.0)?;
+    let log = r.text("log")?;
+    r.finish()?;
+    Ok(BleCentral { node, script, log })
 }
 
 impl RadioConfig {
@@ -318,6 +551,13 @@ struct Tables {
     nodes: Vec<Table>,
     walls: Vec<Table>,
     interferers: Vec<Table>,
+    /// `[[radio.ap]]` (emu#025): read by [`AccessPoint::parse`], skipped by
+    /// `RadioConfig::parse`.
+    aps: Vec<Table>,
+    /// `[[radio.ble_central]]` (emu#027): read by [`BleCentral::parse`].
+    centrals: Vec<Table>,
+    /// `[[radio.board]]` (emu#026): read by [`Board::parse`].
+    boards: Vec<Table>,
 }
 
 enum Section {
@@ -329,6 +569,24 @@ enum Section {
     Node,
     Wall,
     Interferer,
+    Ap,
+    BleCentral,
+    Board,
+}
+
+/// The tables `pick` chooses, each read by `read` with its number from 1.
+fn read_list<T>(
+    text: &str,
+    pick: fn(Tables) -> Vec<Table>,
+    read: fn(Reader, usize) -> Result<T, RadioError>,
+) -> Result<Vec<T>, RadioError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    read_tables(text)?
+        .map_or_else(Vec::new, pick)
+        .into_iter()
+        .zip(1..)
+        .map(|(table, k)| read(Reader::new(table), k))
+        .collect()
 }
 
 fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
@@ -337,6 +595,9 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
         nodes: Vec::new(),
         walls: Vec::new(),
         interferers: Vec::new(),
+        aps: Vec::new(),
+        centrals: Vec::new(),
+        boards: Vec::new(),
     };
     let mut seen = false;
     let mut section = Section::Root;
@@ -367,7 +628,23 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
                     tables.interferers.push(table(line, "[[radio.interferer]]"));
                     Section::Interferer
                 }
-                ("radio.node" | "radio.wall" | "radio.interferer", false) => {
+                ("radio.ap", true) => {
+                    tables.aps.push(table(line, "[[radio.ap]]"));
+                    Section::Ap
+                }
+                ("radio.ble_central", true) => {
+                    tables.centrals.push(table(line, "[[radio.ble_central]]"));
+                    Section::BleCentral
+                }
+                ("radio.board", true) => {
+                    tables.boards.push(table(line, "[[radio.board]]"));
+                    Section::Board
+                }
+                (
+                    "radio.node" | "radio.wall" | "radio.interferer" | "radio.ap"
+                    | "radio.ble_central" | "radio.board",
+                    false,
+                ) => {
                     return Err(RadioError::config(
                         line,
                         format!("use [[{name}]] (array of tables)"),
@@ -403,6 +680,9 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
             Section::Node => tables.nodes.last_mut(),
             Section::Wall => tables.walls.last_mut(),
             Section::Interferer => tables.interferers.last_mut(),
+            Section::Ap => tables.aps.last_mut(),
+            Section::BleCentral => tables.centrals.last_mut(),
+            Section::Board => tables.boards.last_mut(),
         };
         let Some(target) = target else {
             continue;
@@ -761,6 +1041,84 @@ fn build(tables: Tables) -> Result<(RadioConfig, Lines), RadioError> {
         config.interferers.push(interferer(Reader::new(table))?);
     }
     Ok((config, lines))
+}
+
+fn access_point(mut r: Reader, k: usize) -> Result<AccessPoint, RadioError> {
+    let header = r.table.line;
+    let id = r.text("id")?.unwrap_or_else(|| format!("ap{k}"));
+    let ssid = r.text("ssid")?.ok_or_else(|| r.missing("ssid"))?;
+    let channel = r.integer("channel")?.ok_or_else(|| r.missing("channel"))?;
+    let channel = Channel::wifi(channel)?;
+    let position = r
+        .numbers::<3>("position")?
+        .ok_or_else(|| r.missing("position"))?;
+    let mut ap = AccessPoint::new(&id, &ssid, channel);
+    ap.position = position;
+    if let Some(psk) = r.text("psk")? {
+        ap.psk = psk;
+    }
+    if let Some(power) = r.number("tx_power_dbm")? {
+        ap.tx_power_dbm = power;
+    }
+    if let Some(gain) = r.number("antenna_gain_dbi")? {
+        ap.antenna_gain_dbi = gain;
+    }
+    ap.sensitivity_dbm = r.number("sensitivity_dbm")?;
+    if let Some(bridge) = r.text("bridge")? {
+        ap.bridge = match bridge.as_str() {
+            "none" => HostBridge::None,
+            "nat" => HostBridge::Nat,
+            "tap" => HostBridge::Tap,
+            other => {
+                return Err(RadioError::config(
+                    r.line("bridge"),
+                    format!("unknown bridge '{other}' (none, nat or tap)"),
+                ));
+            }
+        };
+    }
+    if let Some(address) = r.text("address")? {
+        ap.address = parse_ipv4(&address).ok_or_else(|| {
+            RadioError::config(r.line("address"), format!("'{address}' is no IPv4 address"))
+        })?;
+    }
+    tx_power(ap.tx_power_dbm)?;
+    if let Err(reason) = ap.check() {
+        // The line of the key the reason names, else the table header.
+        let key = [
+            "ssid",
+            "psk",
+            "position",
+            "antenna_gain_dbi",
+            "sensitivity_dbm",
+            "address",
+            "id",
+        ]
+        .into_iter()
+        .find(|key| reason.starts_with(key) || reason.contains(&format!("{key} ")))
+        .unwrap_or("id");
+        let line = if r.table.keys.iter().any(|(name, _, _)| name == key) {
+            r.line(key)
+        } else {
+            header
+        };
+        return Err(RadioError::config(line, reason));
+    }
+    r.finish()?;
+    Ok(ap)
+}
+
+/// `a.b.c.d`, each 0 to 255.
+fn parse_ipv4(text: &str) -> Option<[u8; 4]> {
+    let parts: Vec<u8> = text
+        .split('.')
+        .map(|part| {
+            (!part.is_empty() && part.len() <= 3 && part.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| part.parse().ok())
+                .flatten()
+        })
+        .collect::<Option<_>>()?;
+    parts.try_into().ok()
 }
 
 fn interferer(mut r: Reader) -> Result<Interferer, RadioError> {

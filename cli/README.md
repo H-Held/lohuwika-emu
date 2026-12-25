@@ -1,21 +1,21 @@
 # cli
 
-Command line tool `mspice-emu`. Licence: GPL-2.0-or-later.
+Command line tool `lohuwika-emu`. Licence: GPL-2.0-or-later.
 
 ```sh
-cargo run --release --locked -p mspice-emu -- list-targets
-cargo run --release --locked -p mspice-emu -- demo
-cargo run --release --locked -p mspice-emu -- serve --target scripted --encoding json
+cargo run --release --locked -p lohuwika-emu -- list-targets
+cargo run --release --locked -p lohuwika-emu -- demo
+cargo run --release --locked -p lohuwika-emu -- serve --target scripted --encoding json
 ```
 
 ## serve
 
-`mspice-emu serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]`
-serves one engine over the draft protocol (MSpice `docs/protocol/DRAFT.md`,
+`lohuwika-emu serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]`
+serves one engine over the draft protocol (LoHuWiKa `docs/protocol/DRAFT.md`,
 version 0), then exits.
 
 - `--firmware`: Intel HEX or ELF; needed by `atmega328p`. Run from the
-  repository root (the bridge program is `downloads/simavr/mspice-emu-simavr`).
+  repository root (the bridge program is `downloads/simavr/lohuwika-emu-simavr`).
 
 - Address: `tcp:127.0.0.1:<port>`, `tcp:[::1]:<port>` (loopback only),
   `unix:<path>` (not Windows), `pipe:<name>` (Windows, `\\.\pipe\<name>`).
@@ -24,13 +24,34 @@ version 0), then exits.
 - Exit 0 after `bye` `done`. Exit 1 with `error <Pxxxx>: <text>` on a
   protocol error (sent or received), `EMU027` if the client closes without
   `bye`.
+- An emulator error after the client connected goes to the engine too: `bye`
+  with code `P0014` and text `endpoint error: <EMU code>: <message>`, then
+  the connection closes. Stderr and exit code as for every error.
 
-## Version as JSON (contract for mspice-studio)
+## Trace and replay
 
-`mspice-emu --version --json` prints exactly one line to stdout, exit 0:
+```sh
+lohuwika-emu serve --target atmega328p --firmware blink.hex --trace t.jsonl
+lohuwika-emu replay t.jsonl --target atmega328p --firmware blink.hex
+lohuwika-emu trace stats t.jsonl --json
+```
+
+- `serve --trace <file>`: one JSON line per protocol message. The same run
+  gives the same file. `--trace-wall` adds the real time, so files differ.
+  `--trace-max-msg-bytes <n>` cuts longer messages (default 0: no limit); a
+  cut trace cannot be replayed.
+- `replay`: sends the engine messages again and compares every answer:
+  `replay ok: <n> messages` (exit 0) or `EMU034` with the first difference
+  (exit 1). Target options as for `serve`, without `--serial`.
+- `trace stats`: count and bytes per message type, largest messages, time span.
+- Format and limits: [docs/trace.md](../docs/trace.md).
+
+## Version as JSON (contract for lohuwika-studio)
+
+`lohuwika-emu --version --json` prints exactly one line to stdout, exit 0:
 
 ```json
-{"name":"mspice-emu","version":"0.0.0","protocol":{"min":0,"max":0}}
+{"name":"lohuwika-emu","version":"0.0.0","protocol":{"min":0,"max":0}}
 ```
 
 - Key order is fixed: `name`, `version`, `protocol` (`min`, `max`).
@@ -53,7 +74,7 @@ status: `available`, `not built` (fetch script not run), `planned`, or
 ```sh
 sh scripts/fetch-avr.sh            # simavr 1.7, avr-gcc 15.2.0; builds the bridge program
 sh scripts/build-examples-avr.sh   # blink, pwm, adc, uart_echo into downloads/examples/avr/
-cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
+cargo run --release --locked -p lohuwika-emu -- serve --target atmega328p \
     --firmware downloads/examples/avr/blink.hex --encoding json
 ```
 
@@ -62,7 +83,29 @@ cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
 - Capabilities `sample` (ADC, AVcc = 5.0 V, result `floor(V * 1024 / 5)`,
   saturated to 0 and 1023) and `uart` (USART0: TX `PD1`, RX `PD0`; `baud` is
   the real rate `1e12 / bit time`, rounded, e.g. 9615 for `UBRR0` = 103).
-- No `pwm` message: timer PWM is reported as `edge` events.
+- Capability `pwm` (emu#009): Timer0 (`timer0_a` `PD6`, `timer0_b` `PD5`),
+  Timer1 (`timer1_a` `PB1`, `timer1_b` `PB2`), Timer2 (`timer2_a` `PB3`,
+  `timer2_b` `PD3`) in the fast, phase correct, and phase and frequency
+  correct PWM modes, non-inverting and inverting. One message per change;
+  a new `OCRnx` or TOP counts from where the chip takes it (BOTTOM, or TOP in
+  phase correct mode). If the old waveform would change level before the new
+  one starts, an `edge` ends it first. Clock off, or pin back to the port:
+  `edge` with the level the pin keeps. CTC toggling, external clock and
+  `AS2`: `edge` events.
+- Limits of `pwm`: a new `ICR1` counts from the next BOTTOM (chip: at once); a
+  mode or clock change restarts the counter at 0 (as simavr, not the chip).
+- Without agreed `pwm` (emu#070): a timer PWM gives the edges of the same
+  timer model, at their exact cycle, also while the CPU is awake. They equal
+  the edges of the `pwm` messages; only edges that change the level are sent.
+  A write of `PORTx` does not reach a pin that the timer drives. Other pins
+  and CTC toggling: every edge of simavr, at the end of the instruction that
+  is running (up to 3 cycles late while the CPU is awake). More than
+  `--pwm-notice-edges <n>` edges of one pin in one `advance` (default 100000, 0: never): notice `EMU035`, once per pin.
+- UART frame time: simavr 1.7 counts a parity bit in every frame; the bridge
+  program sets the real frame length (start, data, parity, stop bits of
+  `UCSR0C`) before each RX and TX byte (emu#042). RXC is set 1 frame after
+  the start bit. simavr's RX FIFO holds 63 bytes; a byte that does not fit
+  is lost with `EMU033` (the firmware sees `DOR0`).
 - Linux or WSL only (simavr build).
 
 ### esp32s3 (emu#006)
@@ -70,24 +113,43 @@ cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
 ```sh
 sh scripts/fetch-esp32.sh            # QEMU esp-develop-9.2.2-20261109 source, ESP-IDF v6.1.1,
                                      # xtensa-esp-elf; builds QEMU with qemu/patches (about 3 min)
-sh scripts/build-examples-esp32.sh   # blink, ledc, uart_echo, idle, panic into downloads/examples/esp32s3/
-cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
+sh scripts/build-examples-esp32.sh   # blink, ledc, uart_echo, idle, panic, gpio_bank1, uart_route into downloads/examples/esp32s3/
+cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
     --firmware downloads/examples/esp32s3/blink.bin --encoding json
 ```
 
 - Firmware: a merged flash image of 2, 4, 8 or 16 MiB (bootloader at 0,
-  e.g. `esptool merge-bin --pad-to-size 4MB`). Checked before QEMU starts.
+  e.g. `esptool merge-bin --pad-to-size 4MB`). Checked before QEMU starts. The
+  ELF of the build does not start (no bootloader, no partition table).
 - Time: `-icount shift=2`, 4 ns per instruction of either core (both cores
   share one virtual clock). `resolution_ps` 1. The cores take turns of 1000
   instructions (patch 0004), so events do not depend on the `advance` step
-  size. ROM, bootloader and ESP-IDF start take about 41 ms of virtual time;
+  size. ROM, bootloader and ESP-IDF start take about 51 ms of virtual time;
   the ROM prints its banner on UART0 in that time.
-- Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`.
+- Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`. Plain
+  outputs on all of them, `GPIO32`-`GPIO48` through `GPIO_OUT1` and
+  `GPIO_ENABLE1` (emu#038); a write to the missing `GPIO22`-`GPIO25` is
+  never reported.
 - Capabilities `pwm` (LEDC, 8 channels: `ledc0`-`ledc7`; without agreed
-  `pwm` the endpoint sends the PWM as `edge` events) and `uart` (UART0: TX
-  `GPIO43`, RX `GPIO44`; UART1: TX `GPIO17`, RX `GPIO18`; `baud` is
-  `1e12 / bit time` rounded, bit time from the clock divider: 115201 for
-  115200 at APB 80 MHz).
+  `pwm` the endpoint sends the PWM as `edge` events) and `uart` (default
+  pins UART0: TX `GPIO43`, RX `GPIO44`; UART1: TX `GPIO17`, RX `GPIO18`;
+  `baud` is `1e12 / bit time` rounded, bit time from the clock divider:
+  115201 for 115200 at APB 80 MHz).
+- UART pins follow the GPIO matrix (emu#040): a `uart` output carries every
+  pin whose `GPIO_FUNCn_OUT_SEL_CFG` routes the UART's TXD (output enabled),
+  else the default TX pin; a `uart` input on a pin (mapped `in`) reaches the
+  UART whose RXD `GPIO_FUNCn_IN_SEL_CFG` takes from that pin at the byte's
+  time, else the UART with that default RX pin. A rerouting applies from the
+  next byte. A byte on a pin no UART listens on is dropped: `EMU013` once
+  per pin. UART2 is not routed.
+- Every GPIO offers mode `in` (emu#046, both chips): an `edge` input sets
+  the pad level from its time. Firmware reads it in `GPIO_IN`/`GPIO_IN1`
+  (output-enabled pins still read their own output, undriven pins their
+  pull-up). GPIO interrupts as on the chip: `GPIO_PINn` type rising,
+  falling, any edge, low or high level; `GPIO_STATUS`, CPU interrupt
+  registers, interrupt source `ETS_GPIO_INTR_SOURCE`. Not modelled: NMI
+  and wake-up bits, pull-down, input enable (`FUN_IE`): the level is seen
+  without it. Example: `examples/<chip>/gpio_in`.
 - Not modelled: RMT, MCPWM, PCNT, ADC, Wi-Fi, Bluetooth (EMU-01 to EMU-04).
   A write to RMT gives `EMU017` once per register.
 - A guest reset (panic, watchdog, `esp_restart`) ends QEMU (`-no-reboot`):
@@ -112,14 +174,15 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   `DTR`, `RTS` (mode `out`, idle high, low = asserted) for the auto-reset
   circuit in the netlist, TXD/RXD wired to UART0. Stdout first line
   `serial port on <address>`.
-- `mspice-emu upload <image> --port <address> [--baud <n>]` hands a flash
+- `lohuwika-emu upload <image> --port <address> [--baud <n>]` hands a flash
   image (offset 0) to that port. The endpoint runs esptool's ROM path in
   simulated time: classic reset (RTS low; after 100 ms DTR low, RTS high;
   after 50 ms DTR high), `SYNC` (1000 ms), `CHANGE_BAUDRATE` (not at
   115200), `SPI_ATTACH`, `SPI_SET_PARAMS`, `FLASH_DEFL_*`, `SPI_FLASH_MD5`,
   hard reset (RTS low for 100 ms). Stdout: `connected to <address>, <n>
   bytes`, one line `<t> ms <step>` per step, last `<t> ms done`; exit 0.
-  The new firmware boots in the same run. Example:
+  The new firmware boots in the same run, also when the old one ran from
+  the flash cache before (emu#039, patch `0009`). Example:
   `examples/esp32s3-upload/`.
 - One upload per connection; the request is taken at the next `advance`
   (start time = its start). `esptool.py --port socket://` is not supported
@@ -132,8 +195,8 @@ Same QEMU and scripts as `esp32s3`; `scripts/fetch-esp32.sh` also runs
 `downloads/esp32/rom/`; never committed or shipped).
 
 ```sh
-sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle into downloads/examples/esp32/
-cargo run --release --locked -p mspice-emu -- serve --target esp32 \
+sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle, missing_pins into downloads/examples/esp32/
+cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
     --firmware downloads/examples/esp32/blink.bin --encoding json
 ```
 
@@ -143,35 +206,69 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32 \
 - Pins `GPIO0`-`GPIO23`, `GPIO25`-`GPIO27`, `GPIO32`-`GPIO39` (ESP-IDF's
   valid GPIOs); modes `out` on all but `GPIO34`-`GPIO39` (input-only: `out`
   there is `P0010` `invalid value for 'pin' in 'pinmap': GPIO34 is
-  input-only on esp32`), `in` on the UART RX pins.
+  input-only on esp32`), `in` on every pin (emu#046, as `esp32s3`). A write to the missing
+  `GPIO24`, `GPIO28`-`GPIO31` is never reported (emu#044).
 - Capabilities `pwm` (LEDC: high speed `ledc_hs0`-`ledc_hs7`, low speed
   `ledc_ls0`-`ledc_ls7`) and `uart` (UART0: TX `GPIO1`, RX `GPIO3`; UART1:
   TX `GPIO10`, RX `GPIO9`; UART2: TX `GPIO17`, RX `GPIO16`; bit time from
   `UART_CLKDIV` and the APB clock (40 MHz in the ROM, 80 MHz after the
   PLL) or REF_TICK). No receiver clock gate: no byte is dropped.
+- UART pins follow the GPIO matrix (emu#090, as `esp32s3` emu#040), for
+  UART0, UART1 and UART2: a `uart` input is accepted on every GPIO mapped
+  `in` (`EN`: `P0010` `pin 'EN' has no UART receiver`); a byte on a pin no
+  UART listens on is dropped, `EMU013` once per pin.
 - Not modelled: as `esp32s3`; a write to RMT or PCNT gives `EMU017` once
   per register (blocks that ESP-IDF sets up at every start, such as I2S
-  or RTC IO, are silent). No TX FIFO back pressure (as `esp32s3`): the
-  firmware writes bytes faster than the line, the bridge queues up to
-  1024 per UART (`EMU015` beyond).
+  or RTC IO, are silent).
+- UART TX FIFO (as `esp32s3`, emu#052): 128 bytes, empties at the line
+  rate; `printf` waits while it is full. Firmware that writes without
+  checking the fill level: up to 1024 bytes wait per UART, `EMU015` beyond.
 - Flash image: the bootloader header is at 0x1000 (ESP-IDF's ESP32
   layout).
-- No `EN`, strapping inputs or `--serial` (emu#023 is `esp32s3` only):
-  `--serial` with `--target esp32` is `EMU055`.
+- Pin `EN` (mode `in` only, emu#048): low stops the chip (outputs reported
+  low, RAM cleared); the rising edge latches `GPIO0`, `GPIO2`, `GPIO4`,
+  `GPIO5`, `GPIO12`, `GPIO15` and restarts the ROM. Default (internal
+  pulls: `GPIO0`, `GPIO5`, `GPIO15` high, others low): flash boot
+  `boot:0x13`. `GPIO0` low with `GPIO2` low: download mode `boot:0x3`.
+  `GPIO12` high (flash supply 1.8 V, the flash needs 3.3 V): `EMU050`.
+  Inputs at time 0 set the power-on strapping; `EN` low at time 0 holds
+  the chip. `GPIO15` low: no ROM log. Not modelled: efuses that fix the
+  flash supply, SDIO download.
+- No `--serial` (emu#023 is `esp32s3` only): with `--target esp32` it is
+  `EMU055`.
+
+### Modules and memory (emu#022)
+
+`--module <name>` with `esp32`, `esp32s3`: flash and PSRAM size of a module
+variant (`lohuwika-emu modules`); `lohuwika-emu mem <elf> --module <name>`:
+static use per region; runtime heap and stack report at the end of `serve`.
+Pins the module uses for flash or PSRAM (emu#049) and pads it has no pin for
+(emu#085) offer no mode and are refused in `pinmap` with `P0010`.
+See [docs/memory.md](../docs/memory.md).
 
 ### stm32f4, stm32g0 (emu#007)
 
 ```sh
 sh scripts/fetch-stm32.sh            # Renode 1.17.1 portable, Arm GNU Toolchain 15.2.Rel1
 sh scripts/build-examples-stm32.sh   # blink, pwm, adc, uart_echo into downloads/examples/stm32/{f4,g0}/
-cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
+cargo run --release --locked -p lohuwika-emu -- serve --target stm32f4 \
     --firmware downloads/examples/stm32/f4/blink.elf --encoding json
 ```
 
 - Chips: STM32F407 (`stm32f4`, Cortex-M4) and STM32G071 (`stm32g0`,
   Cortex-M0+) on Renode's shipped platforms plus the own platform files,
   models and endpoint in `renode/`. Renode runs headless as a child process;
-  the endpoint connects back to `mspice-emu` over TCP on 127.0.0.1.
+  the endpoint connects back to `lohuwika-emu` over TCP on 127.0.0.1.
+- Platform files (`lohuwika.resc` and the `.repl` of the chip, emu#081):
+  the first of these folders that has both is used.
+  1. `LOHUWIKA_EMU_RENODE_SCRIPTS`, if set. Then only this folder is
+     searched.
+  2. `renode/` next to the `lohuwika-emu` program.
+  3. `renode/` in the working directory.
+
+  No hit: `EMU091` `renode platform files not found; searched: <folders>`,
+  before Renode starts. The Renode program itself is still searched as
+  `downloads/renode/` in the working directory.
 - Firmware: ELF for the chip's core (`Tag_CPU_arch` v7-M/v7E-M for F4,
   v6-M/v6S-M for G0). Checked before Renode starts.
 - Time: 16 MHz HSI, one instruction per cycle; `resolution_ps` 1. Timers,
@@ -198,7 +295,7 @@ cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
 
 ```sh
 sh scripts/fetch-verilator.sh        # Verilator 5.054 from source into downloads/verilator/install/
-cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
+cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
     --design examples/rtl/blink.v --pins examples/rtl/blink.pins \
     --clock-hz 50000000 --encoding json
 ```
@@ -236,29 +333,40 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU009` | Emulator program cannot be started | 1 |
 | `EMU010` | Emulator program exited before the handshake or during the run | 1 |
 | `EMU011` | Firmware missing, not a valid AVR image, or for another chip | 1 |
-| `EMU012` | ADC channel without mapped node, every target (run stops, connection closed without `bye`) | 1 |
-| `EMU013` | Warning: UART byte dropped, receiver disabled | - |
+| `EMU012` | ADC channel without mapped node, every target (run stops, `bye` `P0014`) | 1 |
+| `EMU013` | Warning: UART byte dropped, receiver disabled; or bytes on a pin no UART listens on (esp32s3, esp32, once per pin) | - |
 | `EMU014` | Warning: firmware changed an unmapped pin (once per pin) | - |
 | `EMU015` | Emulator program reported an internal error | 1 |
 | `EMU016` | Device model of another hook ABI version (QEMU patches) | 1 |
 | `EMU017` | Warning: firmware wrote an unmodelled register (once per address) | - |
-| `EMU018` | Firmware missing or not a valid ESP32-S3 flash image | 1 |
+| `EMU018` | ESP32 or ESP32-S3 firmware cannot be read, is an ELF file, or is no valid flash image of the chip (one text each) | 1 |
 | `EMU019` | Firmware missing, not an ARM ELF, or for another STM32 core | 1 |
 | `EMU020` | Fetched Renode is not the pinned release | 1 |
 | `EMU022` | Warning: STM32 UART byte dropped, receiver disabled | - |
 | `EMU023` | RTL pins file names a port the design does not have | 1 |
 | `EMU024` | RTL pins file names a port wider than 1 bit or an `inout` port | 1 |
 | `EMU025` | RTL design build failed (first Verilator error line) | 1 |
-| `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
+| `EMU026` | RTL design called `$finish` (run stops, `bye` `P0014`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `EMU029` | An adapter offers a capability the endpoint does not implement (`checkpoint`; library error of `Endpoint::new`, no target offers it) | 1 |
-| `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |
+| `EMU030` | Trace file cannot be written or read; `serve` stops before the client can connect | 1 |
+| `EMU031` | `replay`: trace is for another target | 1 |
+| `EMU032` | `replay`, `trace stats`: a trace line is not valid JSON, no trace record, or cut | 1 |
+| `EMU033` | Warning: AVR UART byte lost, receiver overrun (RX FIFO full) | - |
+| `EMU034` | `replay`: the endpoint answers differently (first `seq`, expected, got) | 1 |
+| `EMU035` | Notice: an `atmega328p` pin sends more PWM edges in one `advance` than `--pwm-notice-edges` (once per pin) | - |
+| `EMU045` | Warning: an erase past the `--flash-endurance` limit of a 4 KiB flash sector (once per sector) | - |
+| `EMU046` | Erase past the `--flash-endurance` limit with `--flash-endurance-action error` | 1 |
+| `EMU050` | Invalid strapping at the rising edge of `EN` (esp32, esp32s3) | 1 |
 | `EMU051` | `upload`: no sync from ROM bootloader within 1000 ms (stdout names the failed step) | 1 |
 | `EMU052` | `upload`: image larger than the flash | 1 |
 | `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |
 | `EMU054` | `upload`: image file cannot be read | 1 |
 | `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
-| `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
+| `EMU090` | Chip matrix file invalid: `matrix <file>: <field>: <reason>` (library `lohuwika_emu_bridge::matrix`, [chip-matrix.md](../docs/chip-matrix.md); no command reads a file yet) | 1 |
+| `EMU091` | Renode platform files of the STM32 chip not found (searched folders in the text) | 1 |
+| `P0001` to `P0013` | Protocol error (texts: LoHuWiKa `docs/protocol/DRAFT.md`) | 1 |
+| `P0014` | Only on the wire: an `EMU...` error of this table ended the session | - |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a
 loopback address`, `cannot listen on '<address>': <os error>` (exit 2).

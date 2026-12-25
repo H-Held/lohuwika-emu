@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Where the emulator programs are (emu#018 R7). Package layout first:
-//! `<folder of mspice-emu>/emulators/<path below downloads/>`; else the
+//! `<folder of lohuwika-emu>/emulators/<path below downloads/>`; else the
 //! development layout `downloads/...` relative to the working directory
 //! (repository root), as before. Error texts keep the `downloads/` path,
 //! which names the fetch script.
@@ -57,9 +57,9 @@ pub fn in_package(dev: &str) -> bool {
     resolve(dev) != Path::new(dev)
 }
 
-/// Cache folder of mspice-emu for this user (emu#018 R10): Linux
-/// `$XDG_CACHE_HOME/mspice-emu` (`~/.cache/mspice-emu` when unset), Windows
-/// `%LOCALAPPDATA%\\mspice-emu\\cache`, macOS `~/Library/Caches/mspice-emu`.
+/// Cache folder of lohuwika-emu for this user (emu#018 R10): Linux
+/// `$XDG_CACHE_HOME/lohuwika-emu` (`~/.cache/lohuwika-emu` when unset), Windows
+/// `%LOCALAPPDATA%\\lohuwika-emu\\cache`, macOS `~/Library/Caches/lohuwika-emu`.
 pub fn cache_dir() -> Option<PathBuf> {
     let absolute = |name: &str| {
         std::env::var_os(name)
@@ -67,13 +67,13 @@ pub fn cache_dir() -> Option<PathBuf> {
             .filter(|path| path.is_absolute())
     };
     if cfg!(windows) {
-        absolute("LOCALAPPDATA").map(|dir| dir.join("mspice-emu").join("cache"))
+        absolute("LOCALAPPDATA").map(|dir| dir.join("lohuwika-emu").join("cache"))
     } else if cfg!(target_os = "macos") {
-        absolute("HOME").map(|home| home.join("Library/Caches/mspice-emu"))
+        absolute("HOME").map(|home| home.join("Library/Caches/lohuwika-emu"))
     } else {
         absolute("XDG_CACHE_HOME")
-            .map(|dir| dir.join("mspice-emu"))
-            .or_else(|| absolute("HOME").map(|home| home.join(".cache/mspice-emu")))
+            .map(|dir| dir.join("lohuwika-emu"))
+            .or_else(|| absolute("HOME").map(|home| home.join(".cache/lohuwika-emu")))
     }
 }
 
@@ -83,12 +83,12 @@ mod tests {
 
     #[test]
     fn package_path_wins_when_it_exists() {
-        let dir = std::env::temp_dir().join(format!("mspice-emu-paths-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-paths-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("simavr")).unwrap();
-        std::fs::write(dir.join("simavr/mspice-emu-simavr"), "").unwrap();
+        std::fs::write(dir.join("simavr/lohuwika-emu-simavr"), "").unwrap();
         assert_eq!(
-            resolve_in(Some(&dir), "downloads/simavr/mspice-emu-simavr"),
-            dir.join("simavr/mspice-emu-simavr")
+            resolve_in(Some(&dir), "downloads/simavr/lohuwika-emu-simavr"),
+            dir.join("simavr/lohuwika-emu-simavr")
         );
         // Not in the package: development path, unchanged text.
         assert_eq!(
@@ -96,8 +96,8 @@ mod tests {
             PathBuf::from("downloads/renode/renode")
         );
         assert_eq!(
-            resolve_in(None, "downloads/simavr/mspice-emu-simavr"),
-            PathBuf::from("downloads/simavr/mspice-emu-simavr")
+            resolve_in(None, "downloads/simavr/lohuwika-emu-simavr"),
+            PathBuf::from("downloads/simavr/lohuwika-emu-simavr")
         );
         // Only `downloads/` paths are looked up in the package.
         assert_eq!(resolve_in(Some(&dir), "other/x"), PathBuf::from("other/x"));
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn source_file_in_package_wins_when_it_exists() {
-        let dir = std::env::temp_dir().join(format!("mspice-emu-src-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-src-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("fpga")).unwrap();
         std::fs::write(dir.join("fpga/driver.cpp"), "").unwrap();
         assert_eq!(

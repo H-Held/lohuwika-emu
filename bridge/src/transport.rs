@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Transports of DRAFT.md section 2: TCP on loopback, Unix socket (not
 //! Windows), Windows named pipe (Windows only).

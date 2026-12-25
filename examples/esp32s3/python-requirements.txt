@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Python packages for ESP-IDF v6.1.1 (scripts/build-examples-esp32.sh), exact
 # versions: tools/requirements/requirements.core.txt of ESP-IDF resolved with

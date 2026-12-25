@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 name: rust
 
 on:
@@ -55,15 +55,15 @@ jobs:
       - name: Test
         if: runner.os != 'Linux'
         run: cargo test --workspace --release --locked
-      # speed_medium tests exist only in cli/tests/{avr,esp32,stm32,rtl}.rs.
-      # A new file with speed_medium tests must be added to one of the two
-      # test calls (here or in the job "emulators").
-      - name: Test (Linux; esp32, stm32, rtl speed_medium in job "emulators")
+      # speed_medium and speed_slow tests exist only in
+      # cli/tests/{avr,esp32,stm32,rtl}.rs. A new file with such tests must be
+      # added to one of the two test calls (here or in the job "emulators").
+      - name: Test (Linux; esp32, stm32, rtl speed_medium and speed_slow in job "emulators")
         if: runner.os == 'Linux'
         run: |
-          cargo test --workspace --release --locked -- --skip speed_medium
+          cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow
           if [ -f cli/tests/avr.rs ]; then
-            cargo test --release --locked -p mspice-emu --test avr -- speed_medium
+            cargo test --release --locked -p lohuwika-emu --test avr -- speed_medium
           fi
 
   emulators:
@@ -83,13 +83,15 @@ jobs:
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
-      - name: Cache ESP32 (ESP-IDF, toolchain, QEMU build, example images)
+      # emu#021: also the ESP32 (classic) example images and the ROM script.
+      - name: Cache ESP32 (ESP-IDF, toolchain, QEMU build, ROM, example images)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             downloads/esp32
             downloads/examples/esp32s3
-          key: esp32-${{ runner.os }}-${{ hashFiles('scripts/fetch.sh', 'scripts/fetch-esp32.sh', 'scripts/build-qemu.sh', 'scripts/build-examples-esp32.sh', 'qemu/**', 'examples/esp32s3/**') }}
+            downloads/examples/esp32
+          key: esp32-${{ runner.os }}-${{ hashFiles('scripts/fetch.sh', 'scripts/fetch-esp32.sh', 'scripts/fetch-esp32-rom.sh', 'scripts/build-qemu.sh', 'scripts/build-examples-esp32.sh', 'qemu/**', 'examples/esp32s3/**', 'examples/esp32/**') }}
       - name: Cache STM32 (Renode, Arm toolchain, example ELFs)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -118,6 +120,17 @@ jobs:
         run: |
           sh scripts/fetch-esp32.sh
           sh scripts/build-examples-esp32.sh
+      - name: Keep ESP32-S3 demo firmware
+        if: hashFiles('scripts/fetch-esp32.sh') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: esp32s3-demo-elf
+          # demo.bin starts (`serve --firmware`), the ELF is for debugging (emu#062).
+          path: |
+            downloads/examples/esp32s3/esp32s3-demo.elf
+            downloads/examples/esp32s3/demo.bin
+          retention-days: 30
+          if-no-files-found: error
       - name: STM32 build (Renode, Arm toolchain, examples)
         if: hashFiles('scripts/fetch-stm32.sh') != ''
         run: |
@@ -126,7 +139,7 @@ jobs:
       - name: RTL build (Verilator)
         if: hashFiles('scripts/fetch-verilator.sh') != ''
         run: sh scripts/fetch-verilator.sh
-      - name: Test (speed_medium of esp32, stm32, rtl)
+      - name: Test (speed_medium and speed_slow of esp32, stm32, rtl)
         run: |
           set --
           for t in esp32 stm32 rtl; do
@@ -136,7 +149,23 @@ jobs:
             echo "no emulator test files on this branch"
             exit 0
           fi
-          cargo test --release --locked -p mspice-emu "$@" -- speed_medium
+          cargo test --release --locked -p lohuwika-emu "$@" -- speed_medium speed_slow
+      # LoHuWiKa#058: the example examples/esp32-demo of the simulator with the
+      # real firmware. QEMU and demo.bin are built above. Branch dev, so a
+      # change there shows at the next run here.
+      - name: Check out the simulator (LoHuWiKa dev)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: H-Held/lohuwika
+          ref: dev
+          path: lohuwika
+          persist-credentials: false
+      - name: Test (LoHuWiKa example esp32-demo with firmware)
+        working-directory: lohuwika
+        run: |
+          export LOHUWIKA_EMU="$GITHUB_WORKSPACE/target/release/lohuwika-emu"
+          export LOHUWIKA_EMU_ROOT="$GITHUB_WORKSPACE"
+          cargo test --release --locked -p lohuwika-cli --test esp32_demo -- --ignored --test-threads=1
 
   deny:
     name: Dependencies and licences

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 /// Runs the real binary. Kills it and fails after 10 s.
 fn run(args: &[&str]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -108,19 +108,47 @@ fn help_shows_every_command() {
     // TC-021-2: the flash image line also names esp32 (emu#021 R1).
     // TC-023-1: and `--serial` for esp32s3 plus the command `upload`
     // (emu#023 R2, R3).
-    let help = "Usage: mspice-emu <command>\n\
+    // TC-022-1: and `--module`, `--mem-report` for esp32, esp32s3 plus the
+    // commands `modules` and `mem` (emu#022 R1, R3, R4).
+    // TC-025-2: and `--radio`, `--radio-node` for esp32 and esp32s3
+    // (emu#025 R2).
+    // TC-012-1: and `--trace`, `--trace-wall`, `--trace-max-msg-bytes` plus the
+    // commands `replay` and `trace stats` (emu#012 R1 to R5).
+    // TC-009-2: and `--pwm-notice-edges` for atmega328p (emu#009 R4).
+    let help = "Usage: lohuwika-emu <command>\n\
                 \n\
                 Commands:\n\
                 \x20 list-targets           Show all targets and their status\n\
                 \x20 demo [--target <id>]   Run a demo and print its pin events (default: scripted)\n\
                 \x20 serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]\n\
-                \x20                        Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)\n\
+                \x20                        Serve one engine over the draft protocol (LoHuWiKa docs/protocol/DRAFT.md)\n\
                 \x20                        firmware: Intel HEX or ELF (atmega328p), flash image (esp32, esp32s3), ELF (stm32f4, stm32g0)\n\
                 \x20                        rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware\n\
                 \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
                 \x20                        esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the\n\
                 \x20                        board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port\n\
+                \x20                        esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;\n\
+                \x20                        --module or --mem-report <file.json> print the memory report of the firmware\n\
+                \x20                        (lohuwika_mem component) at the end, --mem-report also writes it as JSON\n\
+                \x20                        esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the\n\
+                \x20                        simulated radio medium ([radio], [[radio.node]], [[radio.ap]])\n\
+                \x20                        esp32, esp32s3: --flash-endurance <cycles> [--flash-endurance-action warn|error]\n\
+                \x20                        reports the first erase past <cycles> of a 4 KiB flash sector:\n\
+                \x20                        warning EMU045 (warn, default) or error EMU046 (error, ends the session)\n\
+                \x20                        atmega328p: --pwm-notice-edges <n> notice EMU035 when timer PWM gives more\n\
+                \x20                        edges of a pin in one horizon (default 100000, 0: never)\n\
+                \x20                        --trace <file> records every message as a JSON line; --trace-wall adds\n\
+                \x20                        the real time, --trace-max-msg-bytes <n> cuts longer messages\n\
+                \x20 replay <trace> --target <id> [--firmware <file>]\n\
+                \x20                        Send the engine messages of a trace again and compare every answer;\n\
+                \x20                        the other target options as for serve\n\
+                \x20 trace stats <trace> [--json]\n\
+                \x20                        Count and bytes per message type, largest messages, time span\n\
+                \x20 modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory\n\
+                \x20 mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]\n\
+                \x20                        Memory use of an ESP-IDF app per region and in its app partition;\n\
+                \x20                        default files next to the ELF: <name>.map, partition_table/partition-table.bin\n\
                 \x20 upload <image> --port <address> [--baud <n>]\n\
                 \x20                        Write a flash image (offset 0) through the ROM bootloader of a served\n\
                 \x20                        esp32s3 (its --serial address); default baud 115200\n\
@@ -175,14 +203,14 @@ fn rejects_wrong_arguments() {
         assert_error(
             args,
             2,
-            &format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
+            &format!("error EMU006: {reason}; see 'lohuwika-emu --help'\n"),
         );
     }
 }
 
 fn version_json_line() -> String {
     format!(
-        "{{\"name\":\"mspice-emu\",\"version\":\"{}\",\"protocol\":{{\"min\":0,\"max\":0}}}}\n",
+        "{{\"name\":\"lohuwika-emu\",\"version\":\"{}\",\"protocol\":{{\"min\":0,\"max\":0}}}}\n",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -195,7 +223,7 @@ fn version_json_prints_one_line() {
     assert_ok(&["--version", "--json"], &line);
     assert_ok(
         &["--version"],
-        &format!("mspice-emu {}\n", env!("CARGO_PKG_VERSION")),
+        &format!("lohuwika-emu {}\n", env!("CARGO_PKG_VERSION")),
     );
 }
 
@@ -227,7 +255,7 @@ fn version_json_matches_cli_readme_example() {
     let expected = version_json_line();
     assert_eq!(
         example, expected,
-        "cli/README.md example differs from `mspice-emu --version --json`"
+        "cli/README.md example differs from `lohuwika-emu --version --json`"
     );
 }
 
@@ -243,7 +271,7 @@ fn version_json_rejects_wrong_arguments() {
         assert_error(
             args,
             2,
-            &format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
+            &format!("error EMU006: {reason}; see 'lohuwika-emu --help'\n"),
         );
     }
 }
@@ -252,7 +280,7 @@ fn version_json_rejects_wrong_arguments() {
 fn version_json_rejects_closed_stdout() {
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
-    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .args(["--version", "--json"])
         .stdin(Stdio::null())
         .stdout(writer)
@@ -267,4 +295,36 @@ fn version_json_rejects_closed_stdout() {
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(!stderr.contains("panicked"), "{stderr}");
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn radio_options_are_for_esp32_targets_only() {
+    // emu#025: `--radio` and `--radio-node` add Wi-Fi to esp32 and esp32s3.
+    for args in [
+        &["serve", "--target", "atmega328p", "--radio", "cosim.toml"][..],
+        &["serve", "--target", "scripted", "--radio-node", "esp"][..],
+    ] {
+        let target = args[2];
+        assert_error(
+            args,
+            2,
+            &format!(
+                "error EMU006: '--radio' is for targets esp32 and esp32s3, not '{target}'; \
+                 see 'lohuwika-emu --help'\n"
+            ),
+        );
+    }
+}
+
+#[test]
+fn old_binary_name_is_an_alias() {
+    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu")) // alter-name-fallback
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("lohuwika-emu {}\n", env!("CARGO_PKG_VERSION"))
+    );
 }

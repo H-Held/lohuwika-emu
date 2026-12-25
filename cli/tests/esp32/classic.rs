@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Target `esp32` (ESP32, emu#021) through `mspice-emu serve`: the same QEMU
+//! Target `esp32` (ESP32, emu#021) through `lohuwika-emu serve`: the same QEMU
 //! as `esp32s3` (machine `esp32`), the ROM images of
 //! `scripts/fetch-esp32-rom.sh`, ESP-IDF examples of `examples/esp32/`.
 //! Module of `esp32.rs`, so the CI job `emulators` runs its `speed_medium`
@@ -13,7 +13,7 @@ use std::process::Command;
 use super::common::{finish, spawn_in};
 use super::{PROGRAM, root, temp_dir, touch};
 
-const ROMS: [&str; 2] = [
+pub(super) const ROMS: [&str; 2] = [
     "downloads/esp32/rom/esp32-v3-rom.bin",
     "downloads/esp32/rom/esp32-v3-rom-app.bin",
 ];
@@ -118,7 +118,7 @@ fn list_targets_status_follows_the_build() {
     // C1: esp32 next to esp32s3; available only with QEMU and both ROMs.
     let dir = temp_dir("esp32-list");
     let status = |dir: &Path| {
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(dir)
             .arg("list-targets")
             .output()
@@ -154,7 +154,7 @@ mod speed_medium {
 
     use super::super::client::{Client, STEP};
     use super::*;
-    use mspice_emu_bridge::protocol::{Encoding, Message, Polarity, Pwm, Uart};
+    use lohuwika_emu_bridge::protocol::{Encoding, Message, Polarity, Pwm, Uart};
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;
@@ -188,7 +188,9 @@ mod speed_medium {
         };
         let mut client = Client::connect(&spec, Encoding::Json);
         let hello = client.hello_with(capabilities);
-        assert_eq!(hello.capabilities, ["pwm", "uart"]);
+        // Test-Change TC-028-2: `power` offered too (emu#028 R1).
+        // Test-Change TC-047-2: and `sample` (emu#047 R1).
+        assert_eq!(hello.capabilities, ["power", "pwm", "sample", "uart"]);
         (child, client)
     }
 
@@ -269,7 +271,7 @@ mod speed_medium {
     #[test]
     fn serve_starts_and_stops_qemu() {
         // C1
-        let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
             .current_dir(root())
             .arg("list-targets")
             .output()
@@ -289,8 +291,9 @@ mod speed_medium {
 
     #[test]
     fn output_on_gpio34_to_gpio39_is_p0010() {
-        // C2, R1: input-only pins; `in` is not offered either (no GPIO input
-        // model, as on esp32s3); GPIO33 is an output.
+        // C2, R1: input-only pins refuse `out`; GPIO33 is an output.
+        // emu#046 (TC-046-1): `in` on GPIO36 accepted now (was P0010, no
+        // GPIO input model then).
         for (pin, mode, text) in [
             (
                 "GPIO34",
@@ -301,11 +304,6 @@ mod speed_medium {
                 "GPIO39",
                 "out",
                 "invalid value for 'pin' in 'pinmap': GPIO39 is input-only on esp32",
-            ),
-            (
-                "GPIO36",
-                "in",
-                "invalid value for 'pins[0].mode' in 'pinmap': mode 'in' not offered by pin 'GPIO36'",
             ),
             ("GPIO24", "out", "unknown pin 'GPIO24' for target 'esp32'"),
         ] {
@@ -318,7 +316,10 @@ mod speed_medium {
             assert_eq!(exit, Some(1), "{pin}");
         }
         let (child, mut client) = serve(&firmware("blink"), &[]);
-        client.pinmap_modes("esp32", &[("GPIO33", "out"), ("GPIO3", "in")]);
+        client.pinmap_modes(
+            "esp32",
+            &[("GPIO33", "out"), ("GPIO3", "in"), ("GPIO36", "in")],
+        );
         client.advance(MS).unwrap();
         close(client, child);
     }
@@ -334,6 +335,36 @@ mod speed_medium {
         let events = run_in_steps(&mut client, &mut 0, 60 * MS, step);
         let stderr = close(client, child);
         (edges(&events, "GPIO2"), edges(&events, "GPIO33"), stderr)
+    }
+
+    #[test]
+    fn blink_reports_waiti_idle_without_clock() {
+        // emu#028 R2 on the ESP32: WAITI of the idle task between the
+        // 1 ms blink timer interrupts; no clock model, so no `clock_hz`.
+        let (child, mut client) = serve(&firmware("blink"), &["power"]);
+        client.pinmap_modes("esp32", &[("GPIO2", "out")]);
+        let events = run_in_steps(&mut client, &mut 0, 60 * MS, CHUNK);
+        close(client, child);
+        let trace = super::super::common::power_lines(&events);
+        assert_eq!(trace.first().map(String::as_str), Some("0 cpu active"));
+        let idle = trace
+            .iter()
+            .filter(|line| line.ends_with(" cpu idle"))
+            .count();
+        let active = trace
+            .iter()
+            .filter(|line| line.ends_with(" cpu active"))
+            .count();
+        assert!(idle >= 10, "{trace:?}");
+        // Strictly alternating, starting active.
+        assert!(active == idle || active == idle + 1, "{trace:?}");
+        for pair in trace.windows(2) {
+            assert_ne!(
+                pair[0].split(' ').nth(2),
+                pair[1].split(' ').nth(2),
+                "{trace:?}"
+            );
+        }
     }
 
     #[test]
@@ -521,6 +552,31 @@ mod speed_medium {
             assert_eq!(gap, 10 * BIT, "divider 694 + 7/16");
         }
         assert_eq!(stderr, "");
+    }
+
+    #[test]
+    fn uart_input_on_en_is_p0010() {
+        // emu#090 C2: since the GPIO matrix routes UART RX, every GPIO may
+        // receive; EN never does.
+        let (child, mut client) = serve(&firmware("uart_echo"), &["uart"]);
+        client.pinmap_modes("esp32", &[("GPIO1", "out"), ("GPIO3", "in"), ("EN", "in")]);
+        client.send(&Message::Uart(Uart {
+            t: 0,
+            pin: "EN".to_string(),
+            baud: 115_200,
+            format: "8N1".to_string(),
+            data: b"x".to_vec(),
+        }));
+        let (code, text) = client.expect_error(STEP);
+        assert_eq!(
+            (code.as_str(), text.as_str()),
+            (
+                "P0010",
+                "invalid value for 'pin' in 'uart': pin 'EN' has no UART receiver"
+            )
+        );
+        let (exit, _, _) = finish(child);
+        assert_eq!(exit, Some(1));
     }
 
     /// Levels of the TX line from the `uart` messages: (t, level) changes,

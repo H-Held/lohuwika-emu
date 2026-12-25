@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
-# mspice-emu (emu#006): the ESP system timer counter keeps the part of a
+# lohuwika-emu (emu#006): the ESP system timer counter keeps the part of a
 # tick between updates. Without it the counter runs slower than the virtual
 # clock (the blink example drifted 180 ns per 1 ms period).
 # Applies to Espressif QEMU esp-develop-9.2.2-20261109 (scripts/build-qemu.sh).

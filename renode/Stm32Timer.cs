@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // General purpose timer (TIM2 to TIM5 style, up-counting) for the STM32
-// targets of mspice-emu (emu#007), written from the reference manuals
+// targets of lohuwika-emu (emu#007), written from the reference manuals
 // (RM0090 section 18, RM0444 section 22). Renode's STM32_Timer counts ARR
 // ticks per period; the hardware counts ARR + 1 (0 to ARR), so timer outputs
 // drifted by one tick per period.
@@ -25,9 +25,9 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Timers
 {
-    public class MspiceStm32Timer : IDoubleWordPeripheral, IKnownSize, INumberedGPIOOutput
+    public class LoHuWiKaStm32Timer : IDoubleWordPeripheral, IKnownSize, INumberedGPIOOutput
     {
-        public MspiceStm32Timer(IMachine machine, ulong frequency)
+        public LoHuWiKaStm32Timer(IMachine machine, ulong frequency)
         {
             this.machine = (Machine)machine;
             this.frequency = frequency;
@@ -355,7 +355,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                 }
             }
             var delayNs = (ulong)((next - now + 999) / 1000);
-            machine.ScheduleAction(TimeInterval.FromNanoseconds(delayNs), _ => Fire(gen, next), "mspice-timer");
+            machine.ScheduleAction(TimeInterval.FromNanoseconds(delayNs), _ => Fire(gen, next), "lohuwika-timer");
         }
 
         private void Fire(int gen, long at)

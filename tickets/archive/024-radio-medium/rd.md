@@ -9,7 +9,7 @@
 - Branch: ticket/024-radio-medium
 - Merge into: dev
 - Needs: none
-- Related: 025 (Wi-Fi), 026 (ESP-NOW), 027 (BLE), MSpice#104 (router interference source), 028 (radio power states)
+- Related: 025 (Wi-Fi), 026 (ESP-NOW), 027 (BLE), LoHuWiKa#104 (router interference source), 028 (radio power states)
 - Decision: none
 - Version impact: X
 

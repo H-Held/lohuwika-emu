@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // idle (emu#021, as examples/esp32s3/idle): high speed LEDC timer 0 runs
 // and GPIO4 is routed to high speed channel 0, but the channel is never

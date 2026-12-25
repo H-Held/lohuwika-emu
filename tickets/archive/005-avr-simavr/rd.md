@@ -9,7 +9,7 @@
 - Branch: ticket/005-avr-simavr
 - Merge into: dev
 - Needs: emu#004 (protocol endpoint and child helper merged on dev), emu#002 (hygiene check and `scripts/fetch.sh` merged on dev)
-- Related: MSpice SIL-01, emu#007
+- Related: LoHuWiKa SIL-01, emu#007
 - Decision: [2026-12-08-005-avr-pwm-emu012](../../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md)
 - Version impact: Y
 
@@ -22,7 +22,7 @@ this chip use the same target. Other AVR chips: later, one entry each.
 ## Requirements
 
 - R1: `list-targets` shows `atmega328p` as `available` when the bridge program
-  `mspice-emu-simavr` is built. `mspice-emu serve --target atmega328p
+  `lohuwika-emu-simavr` is built. `lohuwika-emu serve --target atmega328p
   --firmware <file>` starts it as a child process (emu#004) and relays the
   protocol. simavr is linked only into `simavr/`. Licence of `simavr/`:
   GPL-3.0-or-later. Clock 16 MHz: 1 cycle = 62500 ps.
@@ -55,7 +55,7 @@ this chip use the same target. Other AVR chips: later, one entry each.
   pinned URL and SHA-256 into `downloads/`. Example firmware (own sources
   under `examples/avr/`, no Arduino core, no vendor code) is built by
   `scripts/build-examples-avr.sh` into `downloads/`. No `.hex`, `.elf`, SDK
-  or library file is committed. `mspice-emu-hygiene check .` passes. Missing
+  or library file is committed. `lohuwika-emu-hygiene check .` passes. Missing
   fetched files: `EMU008` (emu#004). `THIRD_PARTY.md` rows for simavr and
   avr-gcc/avr-libc with licence and `verify` where unsure.
 - R9: Timing tests that need simavr are in `speed_medium` or `speed_slow`
@@ -70,7 +70,7 @@ this chip use the same target. Other AVR chips: later, one entry each.
 - Firmware writes a pin that is not in the pin map: no event, one log line
   `EMU014`: `pin <name> is not mapped, change ignored`.
 - `advance` to the current time: `P0010` on the wire (DRAFT 9.3 wins, see
-  `PROGRESS.md`). Engine rule "never send it": MSpice#043.
+  `PROGRESS.md`). Engine rule "never send it": LoHuWiKa#043.
 - Event exactly at the horizon: reported first (same rule as emu#001).
 - Sleep mode with no wake source: time still advances to the horizon.
 
@@ -98,7 +98,7 @@ this chip use the same target. Other AVR chips: later, one entry each.
 - 2026-12-03: PLAN E1 says "1 CPU cycle" for blink and PWM edges. Both use
   that limit. 1 timer tick at prescale 64 is 64 cycles = 4000000 ps.
 - 2026-12-08: Henry closed decision 2026-12-08-005: 1A (`pwm` in emu#009),
-  2A (EMU012 on stderr, draft code later: MSpice#043, emu#010), 3A (simavr
+  2A (EMU012 on stderr, draft code later: LoHuWiKa#043, emu#010), 3A (simavr
   tests in `speed_medium`, compiled only on Linux).
 - 2026-12-08: WSL check on Henry's PC (Ryzen 5 5600): 103 passed, two runs
   equal; `scripts/fetch-avr.ps1` exit 0. CI on `dev` builds simavr on Linux

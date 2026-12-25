@@ -1,17 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Usage: sh scripts/build-qemu.sh    (from the repository root, Linux or WSL;
 #        also run by scripts/fetch-esp32.sh)
 #
 # Target esp32s3 (emu#006). Fetches the pinned Espressif QEMU source release
 # with scripts/fetch.sh (kept when its SHA-256 matches), unpacks it fresh,
-# adds the bridge (qemu/hooks/, bridge/include/mspice_emu.h), applies
+# adds the bridge (qemu/hooks/, bridge/include/lohuwika_emu.h), applies
 # qemu/patches/*.patch and builds qemu-system-xtensa into
 #   downloads/esp32/qemu/bin/qemu-system-xtensa
 #   downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin  (ROM, from the source)
-# MSPICE_QEMU_CROSS=x86_64-w64-mingw32: Windows cross build into
+# LOHUWIKA_QEMU_CROSS=x86_64-w64-mingw32: Windows cross build into
 #   downloads/esp32/qemu-win/bin/qemu-system-xtensa.exe
 # (run by scripts/build-qemu-windows.sh in its container, emu#018 R1, R8).
 # Needs: the tools of scripts/fetch.sh, tar, xz, patch, a C compiler, ninja, python3 with venv, pkg-config,
@@ -35,7 +35,7 @@ QEMU_SHA=8de22e32eccaccfdc4c3429abf9a3a546c76120fcf129ee8d66a75383e33bdc4
 d=downloads/esp32
 sh scripts/fetch.sh "$QEMU_URL" "$QEMU_SHA" "$d/qemu-src.tar.xz" || exit 1
 
-cross=${MSPICE_QEMU_CROSS:-}
+cross=${LOHUWIKA_QEMU_CROSS:-}
 if [ -n "$cross" ]; then
     # No device trees for xtensa: without --disable-fdt meson fetches dtc
     # with git during configure (not in the MinGW sysroot).
@@ -48,11 +48,13 @@ rm -rf "$src" "$d/$out-build" "$d/$out"
 mkdir -p "$src" "$d/$out-build"
 tar -xJf "$d/qemu-src.tar.xz" -C "$src" --strip-components=1 \
     || fail "FETCH004: cannot unpack the QEMU source"
-for file in mspice_emu_core.c mspice_emu_qemu.c esp32s3_ledc.c mspice_esp32_ledc.c mspice_esp32_uart.c; do
+for file in lohuwika_emu_core.c lohuwika_emu_qemu.c lohuwika_emu_cpu.c esp32s3_ledc.c lohuwika_esp32_ledc.c \
+    lohuwika_esp32_uart.c lohuwika_wifi.c; do
     cp "qemu/hooks/$file" "$src/hw/misc/" || fail "FETCH005: cannot copy qemu/hooks/$file"
 done
-for header in bridge/include/mspice_emu.h qemu/hooks/mspice_emu_core.h qemu/hooks/esp32s3_ledc.h \
-    qemu/hooks/mspice_esp32_ledc.h qemu/hooks/mspice_esp32_uart.h; do
+for header in bridge/include/lohuwika_emu.h qemu/hooks/lohuwika_emu_core.h qemu/hooks/esp32s3_ledc.h \
+    qemu/hooks/lohuwika_esp32_ledc.h qemu/hooks/lohuwika_esp32_uart.h qemu/hooks/lohuwika_emu_cpu.h \
+    qemu/hooks/lohuwika_wifi.h; do
     # Both places: QEMU files use "hw/misc/<name>", the core its own folder.
     cp "$header" "$src/include/hw/misc/" && cp "$header" "$src/hw/misc/" \
         || fail "FETCH005: cannot copy $header"

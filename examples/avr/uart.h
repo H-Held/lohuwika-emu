@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // USART0 helpers of the examples: 9600 baud 8N1, UBRR0 = 103 at 16 MHz
 // (bit time 16 * 104 = 1664 cycles = 104 us).

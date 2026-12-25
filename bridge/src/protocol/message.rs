@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! The 13 messages of DRAFT.md section 9 and their checks without context.
+//! The 14 messages of DRAFT.md section 9 and their checks without context.
 //!
 //! Order of checks inside one message: unknown fields (wire order), missing
 //! fields, wrong types (table order), then value limits (`P0010`). Nested
@@ -10,7 +10,7 @@
 //! Checks that need the session (state, `t_acc`, pin map, capabilities, the
 //! `pinmap` order of section 9.2) live in the endpoint and the test client.
 
-use super::error::ProtocolError;
+use super::error::{Code, MAX_BYE_TEXT, ProtocolError, is_endpoint_error};
 use super::item::Item;
 
 /// Largest time in ps (2^63 - 1).
@@ -138,6 +138,16 @@ pub struct Uart {
     pub data: Vec<u8>,
 }
 
+/// `power` (DRAFT.md 9.14, emu#028).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Power {
+    pub t: u64,
+    pub domain: String,
+    pub state: String,
+    pub clock_hz: Option<u64>,
+    pub detail: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ByeReason {
     Done,
@@ -191,9 +201,10 @@ pub enum Message {
         at: Option<u64>,
     },
     Bye(ByeReason),
+    Power(Power),
 }
 
-pub const MESSAGE_TYPES: [&str; 13] = [
+pub const MESSAGE_TYPES: [&str; 14] = [
     "hello",
     "pinmap",
     "advance",
@@ -207,6 +218,7 @@ pub const MESSAGE_TYPES: [&str; 13] = [
     "checkpoint",
     "restore",
     "bye",
+    "power",
 ];
 
 impl Message {
@@ -225,6 +237,7 @@ impl Message {
             Self::Checkpoint { .. } => "checkpoint",
             Self::Restore { .. } => "restore",
             Self::Bye(_) => "bye",
+            Self::Power(_) => "power",
         }
     }
 
@@ -236,6 +249,7 @@ impl Message {
             Self::Sample { .. } | Self::Value { .. } => Some("sample"),
             Self::Uart(_) => Some("uart"),
             Self::Checkpoint { .. } | Self::Restore { .. } => Some("checkpoint"),
+            Self::Power(_) => Some("power"),
             _ => None,
         }
     }
@@ -333,6 +347,7 @@ impl Message {
                 Ok(Self::Value { id, t, pin, volts })
             }
             "uart" => decode_uart(&obj),
+            "power" => decode_power(&obj),
             "checkpoint" | "restore" => {
                 // `at`: required in the reply (endpoint), not allowed in the
                 // request (engine).
@@ -353,7 +368,7 @@ impl Message {
                     Self::Restore { id, at }
                 })
             }
-            _ => decode_bye(&obj),
+            _ => decode_bye(&obj, sender),
         }
     }
 
@@ -496,6 +511,17 @@ impl Message {
                 map.uint("id", *id);
                 if let Some(at) = at {
                     map.uint("at", *at);
+                }
+            }
+            Self::Power(power) => {
+                map.uint("t", power.t);
+                map.text("domain", &power.domain);
+                map.text("state", &power.state);
+                if let Some(clock) = power.clock_hz {
+                    map.uint("clock_hz", clock);
+                }
+                if let Some(detail) = &power.detail {
+                    map.text("detail", detail);
                 }
             }
             Self::Bye(reason) => match reason {
@@ -996,17 +1022,17 @@ impl Pinmap {
     /// Value checks of section 9.2 in the draft's order: target (`P0012`),
     /// pin names (`P0002`), then counts, modes and thresholds (`P0010`).
     pub fn check<'t>(&self, targets: &'t [TargetInfo]) -> Result<&'t TargetInfo, ProtocolError> {
-        self.check_with(targets, &|_| None)
+        self.check_with(targets, &|_, _| None)
     }
 
-    /// [`Pinmap::check`]; `output_refused(pin)`: the reason why `pin`
-    /// cannot be `out` (input-only pin, emu#021), reported as
-    /// `invalid value for 'pin' in 'pinmap': <reason>` where the mode is
-    /// checked.
+    /// [`Pinmap::check`]; `refused(pin, mode)`: the reason why `pin`
+    /// cannot have `mode` (input-only pin, emu#021; pin used by the module,
+    /// emu#049), reported as `invalid value for 'pin' in 'pinmap': <reason>`
+    /// where the mode is checked.
     pub fn check_with<'t>(
         &self,
         targets: &'t [TargetInfo],
-        output_refused: &dyn Fn(&str) -> Option<String>,
+        refused: &dyn Fn(&str, Mode) -> Option<String>,
     ) -> Result<&'t TargetInfo, ProtocolError> {
         let target = targets
             .iter()
@@ -1047,9 +1073,7 @@ impl Pinmap {
                     "must be 'out', 'in' or 'adc'".to_string(),
                 ));
             };
-            if mode == Mode::Out
-                && let Some(reason) = output_refused(&mapping.pin)
-            {
+            if let Some(reason) = refused(&mapping.pin, mode) {
                 return Err(invalid("pin".to_string(), reason));
             }
             let offered = target
@@ -1224,7 +1248,45 @@ fn decode_uart(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
     }))
 }
 
-fn decode_bye(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
+fn decode_power(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
+    obj.keys(
+        &["t", "domain", "state", "clock_hz", "detail"],
+        &["t", "domain", "state"],
+    )?;
+    let t = obj.uint("t")?;
+    let domain = obj.text("domain")?;
+    let state = obj.text("state")?;
+    let clock_hz = obj
+        .get("clock_hz")
+        .map(|_| obj.uint("clock_hz"))
+        .transpose()?;
+    let detail = obj.get("detail").map(|_| obj.text("detail")).transpose()?;
+
+    obj.time("t", t)?;
+    for (key, text) in [("domain", &domain), ("state", &state)] {
+        if text.is_empty() {
+            return Err(obj.invalid(key, "must not be empty"));
+        }
+        if text.len() > 32 {
+            return Err(obj.invalid(key, "must be at most 32 bytes"));
+        }
+    }
+    if clock_hz == Some(0) {
+        return Err(obj.invalid("clock_hz", "must be greater than 0"));
+    }
+    if let Some(detail) = &detail {
+        obj.text_len("detail", detail, 0, 64)?;
+    }
+    Ok(Message::Power(Power {
+        t,
+        domain,
+        state,
+        clock_hz,
+        detail,
+    }))
+}
+
+fn decode_bye(obj: &Obj<'_>, sender: Role) -> Result<Message, ProtocolError> {
     obj.keys(&["reason", "code", "text"], &["reason"])?;
     let reason = obj.text("reason")?;
     match reason.as_str() {
@@ -1238,10 +1300,20 @@ fn decode_bye(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
             obj.require("text")?;
             let code = obj.text("code")?;
             let text = obj.text("text")?;
-            if super::error::Code::parse(&code).is_none() {
-                return Err(obj.invalid("code", "must be a code P0001 to P0013"));
+            match Code::parse(&code) {
+                None => return Err(obj.invalid("code", "must be a code P0001 to P0014")),
+                Some(Code::P0014) if sender == Role::Engine => {
+                    return Err(obj.invalid("code", "P0014 is sent only by the endpoint"));
+                }
+                Some(Code::P0014) if !is_endpoint_error(&text) => {
+                    return Err(obj.invalid(
+                        "text",
+                        "must match 'endpoint error: <endpoint code>: <message>'",
+                    ));
+                }
+                Some(_) => {}
             }
-            obj.text_len("text", &text, 0, 1024)?;
+            obj.text_len("text", &text, 0, MAX_BYE_TEXT)?;
             Ok(Message::Bye(ByeReason::Error { code, text }))
         }
         _ => {

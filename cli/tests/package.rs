@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#018 R1, R3, R5, R6, R10: `scripts/package.sh` in a temporary Git
 //! copy of the repository with placeholder files in `downloads/`.
@@ -13,10 +13,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use mspice_emu_bridge::rom::sha256_hex;
+use lohuwika_emu_bridge::rom::sha256_hex;
 
-const NAME: &str = "mspice-emu-7.8.9-x86_64-unknown-linux-gnu";
-const SOURCE: &str = "mspice-emu-7.8.9-source";
+const NAME: &str = "lohuwika-emu-7.8.9-x86_64-unknown-linux-gnu";
+const SOURCE: &str = "lohuwika-emu-7.8.9-source";
 
 /// Plain file, executable script, executable ELF program (starts with the
 /// ELF magic; `package.sh` bundles libraries only for those).
@@ -26,7 +26,7 @@ const ELF: u8 = 2;
 
 /// Placeholder downloads: path below `downloads/` and kind.
 const DOWNLOADS: [(&str, u8); 28] = [
-    ("simavr/mspice-emu-simavr", ELF),
+    ("simavr/lohuwika-emu-simavr", ELF),
     ("avr/simavr-1.7.tar.gz", FILE),
     ("avr/simavr-1.7/COPYING", FILE),
     ("avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc", ELF),
@@ -41,7 +41,7 @@ const DOWNLOADS: [(&str, u8); 28] = [
     ("renode/renode", ELF),
     ("renode/Renode.deps.json", FILE),
     ("renode/licenses/d-license", FILE),
-    ("renode/.mspice-sha256", FILE),
+    ("renode/.lohuwika-sha256", FILE),
     ("verilator/install/bin/verilator", SCRIPT),
     ("verilator/install/bin/verilator_bin", ELF),
     ("verilator/install/bin/verilator_bin_dbg", ELF),
@@ -49,7 +49,7 @@ const DOWNLOADS: [(&str, u8); 28] = [
         "verilator/install/share/verilator/include/verilated.cpp",
         FILE,
     ),
-    ("verilator/install/.mspice-sha256", FILE),
+    ("verilator/install/.lohuwika-sha256", FILE),
     ("verilator/verilator-5.054.tar.gz", FILE),
     ("verilator/verilator-5.054/LICENSE", FILE),
     ("examples/avr/blink.elf", FILE),
@@ -62,8 +62,8 @@ const DOWNLOADS: [(&str, u8); 28] = [
 /// Files of the package besides `manifest.json`, `licenses/` and the copies
 /// of the repository files.
 const SHIPPED: [&str; 20] = [
-    "mspice-emu",
-    "emulators/simavr/mspice-emu-simavr",
+    "lohuwika-emu",
+    "emulators/simavr/lohuwika-emu-simavr",
     "emulators/esp32/qemu/bin/qemu-system-xtensa",
     "emulators/esp32/qemu/share/qemu/keymaps/en-us",
     "emulators/renode/renode",
@@ -77,7 +77,7 @@ const SHIPPED: [&str; 20] = [
     "emulators/lib/libglib-2.0.so.0",
     "emulators/lib/libz.so.1",
     "emulators/verilator/install/share/verilator/include/verilated.cpp",
-    "emulators/verilator/install/.mspice-sha256",
+    "emulators/verilator/install/.lohuwika-sha256",
     "examples/avr/blink.elf",
     "examples/esp32s3/blink.bin",
     "examples/stm32/f4/blink.elf",
@@ -151,7 +151,7 @@ fn stubs(dir: &Path) {
 	/lib64/ld-linux-x86-64.so.2 (0x3)"
 case "$(basename "$1")" in
   qemu-system-xtensa) printf '%s\n' "	libglib-2.0.so.0 => {sys}/libglib-2.0.so.0 (0x4)" "	libgcrypt.so.20 => {sys}/libgcrypt.so.20 (0x5)" "	libz.so.1 => {sys}/libz.so.1 (0x6)" "	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x7)" ;;
-  mspice-emu-simavr) printf '%s\n' "	libelf.so.1 => {sys}/libelf.so.1 (0x8)" "	libz.so.1 => {sys}/libz.so.1 (0x6)" ;;
+  lohuwika-emu-simavr) printf '%s\n' "	libelf.so.1 => {sys}/libelf.so.1 (0x8)" "	libz.so.1 => {sys}/libz.so.1 (0x6)" ;;
   verilator_bin) printf '%s\n' "	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x7)" "	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x9)" ;;
   unowned) printf '%s\n' "	libunowned.so.1 => {sys}/libunowned.so.1 (0xa)" ;;
   missing) printf '%s\n' "	libgone.so.3 => not found" ;;
@@ -206,7 +206,7 @@ struct Repo(PathBuf);
 
 impl Repo {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("mspice-emu-pkg-{}-{tag}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-emu-pkg-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("scripts")).unwrap();
         for script in ["package.sh", "package_zip.py", "bundle-libs.sh"] {
@@ -239,12 +239,12 @@ impl Repo {
             }
         }
         // R5: a built RTL model in the cache never goes into an archive.
-        let rtl = dir.join("downloads/rtl-cache/abc/obj/mspice-rtl");
+        let rtl = dir.join("downloads/rtl-cache/abc/obj/lohuwika-rtl");
         fs::create_dir_all(rtl.parent().unwrap()).unwrap();
         fs::write(&rtl, "rtl\n").unwrap();
         fs::create_dir_all(dir.join("bin")).unwrap();
-        fs::write(dir.join("bin/mspice-emu"), "mspice-emu binary\n").unwrap();
-        chmod(&dir.join("bin/mspice-emu"), 0o755);
+        fs::write(dir.join("bin/lohuwika-emu"), "lohuwika-emu binary\n").unwrap();
+        chmod(&dir.join("bin/lohuwika-emu"), 0o755);
         stubs(&dir.join("stubs"));
         git(&dir, &["init", "-q", "-b", "main"]);
         git(&dir, &["add", "-A"]);
@@ -256,8 +256,8 @@ impl Repo {
         Command::new("bash")
             .arg(self.0.join("scripts/package.sh"))
             .current_dir(&self.0)
-            .env("MSPICE_EMU_PACKAGE_BINARY", self.0.join("bin/mspice-emu"))
-            .env("MSPICE_EMU_DOC_ROOT", self.0.join("stubs/doc"))
+            .env("LOHUWIKA_EMU_PACKAGE_BINARY", self.0.join("bin/lohuwika-emu"))
+            .env("LOHUWIKA_EMU_DOC_ROOT", self.0.join("stubs/doc"))
             .env(
                 "PATH",
                 format!(
@@ -390,7 +390,7 @@ fn package_contents_licences_and_manifest() {
         [
             "README.md",
             "SOURCE.md",
-            "mspice-emu-GPL-2.0-or-later.txt",
+            "lohuwika-emu-GPL-2.0-or-later.txt",
             "QEMU-COPYING.txt",
             "QEMU-COPYING.LIB.txt",
             "simavr-COPYING.txt",
@@ -412,7 +412,7 @@ fn package_contents_licences_and_manifest() {
             "{file}"
         );
         assert!(
-            !file.contains("mspice-rtl") && !file.contains("avr-gcc"),
+            !file.contains("lohuwika-rtl") && !file.contains("avr-gcc"),
             "{file}"
         );
         assert!(
@@ -427,7 +427,7 @@ fn package_contents_licences_and_manifest() {
     );
     use std::os::unix::fs::PermissionsExt;
     for (file, mode) in [
-        ("mspice-emu", 0o755),
+        ("lohuwika-emu", 0o755),
         ("emulators/renode/renode", 0o755),
         ("emulators/verilator/install/bin/verilator", 0o755),
         ("manifest.json", 0o644),
@@ -447,7 +447,7 @@ fn package_contents_licences_and_manifest() {
     );
     // R6: version, platform and SHA-256 and size of every other file.
     let (head, entries) = manifest(&fs::read_to_string(top.join("manifest.json")).unwrap());
-    assert_eq!(head, ["mspice-emu", "7.8.9", "x86_64-unknown-linux-gnu"]);
+    assert_eq!(head, ["lohuwika-emu", "7.8.9", "x86_64-unknown-linux-gnu"]);
     let others: Vec<&String> = files.iter().filter(|f| *f != "manifest.json").collect();
     assert_eq!(entries.keys().collect::<Vec<_>>(), others);
     for (file, (sha, size)) in &entries {
@@ -465,9 +465,9 @@ fn source_archive_has_repository_and_upstream_sources() {
     let files = listing(&dir.join(SOURCE));
     for file in [
         "README.md",
-        "mspice-emu/scripts/package.sh",
-        "mspice-emu/qemu/patches/0001.patch",
-        "mspice-emu/LICENSE",
+        "lohuwika-emu/scripts/package.sh",
+        "lohuwika-emu/qemu/patches/0001.patch",
+        "lohuwika-emu/LICENSE",
         "upstream/qemu-esp_develop_9.2.2_20261109-src.tar.xz",
         "upstream/simavr-1.7.tar.gz",
         "upstream/verilator-5.054.tar.gz",
@@ -477,7 +477,7 @@ fn source_archive_has_repository_and_upstream_sources() {
     // Only tracked files of the repository; no downloads, no RTL model (R5).
     for file in &files {
         assert!(
-            !file.contains("downloads/") && !file.contains("mspice-rtl"),
+            !file.contains("downloads/") && !file.contains("lohuwika-rtl"),
             "{file}"
         );
     }
@@ -586,12 +586,12 @@ fn changed_byte_no_longer_matches_the_manifest() {
     ok(&r.package());
     let top = unpack(&r.dist(&format!("{NAME}.zip")), "dmg").join(NAME);
     let (_, entries) = manifest(&fs::read_to_string(top.join("manifest.json")).unwrap());
-    let file = top.join("emulators/simavr/mspice-emu-simavr");
+    let file = top.join("emulators/simavr/lohuwika-emu-simavr");
     let mut bytes = fs::read(&file).unwrap();
     bytes[0] ^= 1;
     assert_ne!(
         sha256_hex(&bytes),
-        entries["emulators/simavr/mspice-emu-simavr"].0
+        entries["emulators/simavr/lohuwika-emu-simavr"].0
     );
 }
 
@@ -646,8 +646,8 @@ fn libraries_are_bundled_with_run_paths_licences_and_sources() {
             "--set-rpath $ORIGIN emulators/lib/libz.so.1",
             "--set-rpath $ORIGIN/../../../lib emulators/esp32/qemu/bin/qemu-system-xtensa",
             "--set-rpath $ORIGIN/../../../lib emulators/verilator/install/bin/verilator_bin",
-            "--set-rpath $ORIGIN/../lib emulators/simavr/mspice-emu-simavr",
-            "--set-rpath $ORIGIN/emulators/lib mspice-emu",
+            "--set-rpath $ORIGIN/../lib emulators/simavr/lohuwika-emu-simavr",
+            "--set-rpath $ORIGIN/emulators/lib lohuwika-emu",
         ]
     );
     // Not shipped: the list for the source archive.
@@ -677,7 +677,7 @@ fn bundle(r: &Repo, program: &str) -> Output {
         .arg(r.0.join("work/licenses"))
         .arg(&prog)
         .current_dir(&r.0)
-        .env("MSPICE_EMU_DOC_ROOT", r.0.join("stubs/doc"))
+        .env("LOHUWIKA_EMU_DOC_ROOT", r.0.join("stubs/doc"))
         .env(
             "PATH",
             format!(

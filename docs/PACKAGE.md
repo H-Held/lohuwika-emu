@@ -1,14 +1,14 @@
 # Package layout
 
-emu#018 (in progress). How the package is built and how `mspice-emu` finds
+emu#018 (in progress). How the package is built and how `lohuwika-emu` finds
 its emulator programs.
 
 ## Program lookup (R7)
 
-`mspice-emu` looks for every emulator file first next to its own program,
+`lohuwika-emu` looks for every emulator file first next to its own program,
 then in the repository:
 
-1. Package: `<folder of mspice-emu>/emulators/<path>`
+1. Package: `<folder of lohuwika-emu>/emulators/<path>`
 2. Development: `downloads/<path>`, relative to the working directory (the
    repository root, as filled by the `fetch` and `build` scripts)
 
@@ -16,23 +16,23 @@ then in the repository:
 
 | Target | `<path>` |
 |---|---|
-| `atmega328p` | `simavr/mspice-emu-simavr` |
+| `atmega328p` | `simavr/lohuwika-emu-simavr` |
 | `esp32s3` | `esp32/qemu/bin/qemu-system-xtensa`, `esp32/qemu/share/qemu/` |
 | `stm32f4`, `stm32g0` | `renode/renode` (`renode.exe` on Windows), `renode/Renode.deps.json` |
-| `rtl_verilator` | `verilator/install/bin/verilator`, `verilator/install/.mspice-sha256`; driver source: package `emulators/fpga/driver.cpp`, repository `fpga/driver.cpp` |
+| `rtl_verilator` | `verilator/install/bin/verilator`, `verilator/install/.lohuwika-sha256`; driver source: package `emulators/fpga/driver.cpp`, repository `fpga/driver.cpp` |
 
 Error texts (`EMU008`) name the development path and its fetch script.
 
 Built RTL models (`rtl_verilator`): in a package they go to the user cache
-folder `rtl-cache/` (Linux `$XDG_CACHE_HOME/mspice-emu`, else
-`~/.cache/mspice-emu`; Windows `%LOCALAPPDATA%\mspice-emu\cache`; macOS
-`~/Library/Caches/mspice-emu`), because the program folder may be read-only.
+folder `rtl-cache/` (Linux `$XDG_CACHE_HOME/lohuwika-emu`, else
+`~/.cache/lohuwika-emu`; Windows `%LOCALAPPDATA%\lohuwika-emu\cache`; macOS
+`~/Library/Caches/lohuwika-emu`), because the program folder may be read-only.
 In the repository they stay in `downloads/rtl-cache/`.
 
 ## ESP32-S3 ROM (R10)
 
 The package does not ship the ESP32-S3 ROM image `esp32s3_rev0_rom.bin`
-until its redistribution terms are settled (Henry, 2026-12-09). `mspice-emu`
+until its redistribution terms are settled (Henry, 2026-12-09). `lohuwika-emu`
 takes it, in this order, and checks every source against the SHA-256 pinned
 in `bridge/src/rom.rs`
 (`b5c7090cc22efce51c1323cef31ca96fcd673a5b1d1b1017e219d393f2659913`):
@@ -59,7 +59,7 @@ shipped in the package.
 
 On Linux, `rtl_verilator` needs `perl`, `make` and `g++` in `PATH`:
 Verilator's `bin/verilator` is a Perl script and builds the model program
-`mspice-rtl` with make and the C++ compiler it was built with. Without one
+`lohuwika-rtl` with make and the C++ compiler it was built with. Without one
 of them `list-targets` shows `needs <programs>` (for example
 `needs perl, make, g++`) and a start stops with `EMU009 cannot start
 '<program>': not found in PATH; target 'rtl_verilator' needs perl, make and
@@ -75,12 +75,12 @@ commit, then run `scripts/package.sh`. It stops on a dirty tree, on a
 (`package: missing downloads/<file>; run scripts/<script>`). Output in
 `dist/`:
 
-- `mspice-emu-<version>-x86_64-unknown-linux-gnu.zip`, one folder of that
+- `lohuwika-emu-<version>-x86_64-unknown-linux-gnu.zip`, one folder of that
   name:
 
   | Path | Content |
   |---|---|
-  | `mspice-emu` | the program |
+  | `lohuwika-emu` | the program |
   | `emulators/` | layout of the table above; QEMU data without the Espressif ROM images (R10), Renode portable as fetched, Verilator install without `*_dbg` programs |
   | `examples/<target>/` | built example firmware (`*.elf`, `*.hex`, `*.bin`; no build folders) |
   | `licenses/` | licence texts, `README.md` (part, licence, text), `SOURCE.md` (source and written offer) |
@@ -88,12 +88,12 @@ commit, then run `scripts/package.sh`. It stops on a dirty tree, on a
   | `manifest.json` | `name`, `version`, `platform`, and `path`, `sha256`, `size` of every other file (R6) |
   | `LICENSE`, `THIRD_PARTY.md`, `README.md`, `CHANGELOG.md` | copies from the repository |
 
-- `mspice-emu-<version>-source.zip`: `mspice-emu/` (the repository at
+- `lohuwika-emu-<version>-source.zip`: `lohuwika-emu/` (the repository at
   `HEAD`, `git archive`) and `upstream/` (the pinned QEMU, simavr and
   Verilator source archives) (R3).
 - `SHA256SUMS`: one line per archive.
 
-Never in an archive: `mspice-rtl` and `downloads/rtl-cache/` (R5),
+Never in an archive: `lohuwika-rtl` and `downloads/rtl-cache/` (R5),
 compilers, ESP-IDF. Same commit and inputs give the same bytes (sorted
 entries, time stamps from the commit time, modes 755 or 644).
 
@@ -124,7 +124,7 @@ loads `libgcrypt.so.20`, `libgpg-error.so.0` and `libz.so.1` from
 
 ## Windows x86_64 package (R1, R8)
 
-Content per the R1 table: `mspice-emu.exe`, QEMU (`esp32s3`), Renode
+Content per the R1 table: `lohuwika-emu.exe`, QEMU (`esp32s3`), Renode
 portable (`stm32f4`, `stm32g0`) and the example firmware of these targets.
 Not on Windows: simavr (`atmega328p`) and Verilator (`rtl_verilator`,
 emu#019).
@@ -132,7 +132,7 @@ emu#019).
 1. Linux (with Docker): `scripts/build-qemu-windows.sh` cross-builds
    `qemu-system-xtensa.exe` with MinGW-w64 in a pinned Fedora 41 container,
    from the same source, hooks and patches as `scripts/build-qemu.sh`
-   (`MSPICE_QEMU_CROSS`; also `--disable-fdt`, no device trees for
+   (`LOHUWIKA_QEMU_CROSS`; also `--disable-fdt`, no device trees for
    xtensa). Fedora has no MinGW libslirp: it is built from its pinned
    source release. Output `downloads/esp32/qemu-win/`: `bin/` with the
    program and every DLL it loads (transitively, `objdump -p`), `share/`,
@@ -146,7 +146,7 @@ emu#019).
    (`downloads/examples/esp32s3/`, `stm32/f4/`, `stm32/g0/`) from the Linux
    build, run `scripts\fetch-stm32.ps1` (Renode for Windows), commit state
    clean, then `scripts\package.ps1`. Output `dist\` :
-   `mspice-emu-<version>-x86_64-pc-windows-msvc.zip` (same layout as Linux,
+   `lohuwika-emu-<version>-x86_64-pc-windows-msvc.zip` (same layout as Linux,
    `licenses/qemu-dlls/` for the DLLs, `manifest.json`) and its line in
    `SHA256SUMS`. Zip and manifest: `scripts/package_zip.py`, as on Linux.
 
@@ -156,7 +156,7 @@ program name is `qemu-system-xtensa.exe` and QEMU's log goes to `NUL`
 (`/dev/null` does not exist there).
 
 Checked 2026-12-11 under Wine 10 on Linux (no Windows machine at hand):
-`mspice-emu.exe list-targets` (built for `x86_64-pc-windows-gnu`) in the
+`lohuwika-emu.exe list-targets` (built for `x86_64-pc-windows-gnu`) in the
 package layout shows `esp32s3 available`; the cross-built QEMU with only its
 bundled DLLs boots the `blink` example in the ESP32-S3 machine with the
 bridge object and reports the first ROM UART byte on its line protocol.

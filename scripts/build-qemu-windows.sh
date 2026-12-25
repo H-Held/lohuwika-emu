@@ -1,13 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Usage: sh scripts/build-qemu-windows.sh    (from the repository root, Linux
 #        x86_64 with Docker)
 #
 # Windows x64 QEMU for the package (emu#018 R1, R8): cross build with
 # MinGW-w64 in a pinned Fedora container, the same source, hooks and patches
-# as scripts/build-qemu.sh (MSPICE_QEMU_CROSS). Writes
+# as scripts/build-qemu.sh (LOHUWIKA_QEMU_CROSS). Writes
 #   downloads/esp32/qemu-win/bin/qemu-system-xtensa.exe and the DLLs it needs
 #   downloads/esp32/qemu-win/share/qemu/          (data; ROM only for tests)
 #   downloads/esp32/qemu-win/licenses/            (QEMU-COPYING*.txt, licence
@@ -68,7 +68,7 @@ EOF
     --default-library=shared && ninja -C b install) >"$d/libslirp-win-build.log" 2>&1 \
     || { echo "error FETCH005: libslirp build failed, see $d/libslirp-win-build.log" >&2; exit 1; }
 
-MSPICE_QEMU_CROSS=x86_64-w64-mingw32 sh scripts/build-qemu.sh
+LOHUWIKA_QEMU_CROSS=x86_64-w64-mingw32 sh scripts/build-qemu.sh
 
 # DLLs: every MinGW library the program needs, transitively, next to it.
 out=$d/qemu-win

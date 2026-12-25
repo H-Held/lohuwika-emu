@@ -1,6 +1,6 @@
 # Tickets
 
-Format for all MSpice repositories. Rules for locks, progress, merge and tests:
+Format for all LoHuWiKa repositories. Rules for locks, progress, merge and tests:
 [docs/WORKFLOW.md](../docs/WORKFLOW.md). Usable without any skill.
 **Only the state on `dev` counts.**
 
@@ -18,7 +18,7 @@ Format for all MSpice repositories. Rules for locks, progress, merge and tests:
 | [_template/](_template/) | Templates for all files above |
 | [_template/cleanup/](_template/cleanup/) | Fixed cleanup ticket, due every 5 merged tickets. See WORKFLOW.md, "Cleanup ticket" |
 
-Backlog: `docs/TASKS.md` (MSpice), `docs/PLAN.md` (emu, studio). A ticket links
+Backlog: `docs/TASKS.md` (LoHuWiKa), `docs/PLAN.md` (emu, studio). A ticket links
 to it, for example `Task: SIL-00`.
 
 ## New ticket
@@ -34,7 +34,7 @@ Ticket complete: status `ready` at once. Exceptions: an important decision is
 open, or `Needs` is not fulfilled. Both are `blocked`. Information missing:
 `draft`.
 
-Tickets of other repositories: `MSpice#002`, `emu#001`, `studio#001`, `eda#001`.
+Tickets of other repositories: `LoHuWiKa#002`, `emu#001`, `studio#001`, `eda#001`.
 
 ## Header of `rd.md`
 
@@ -57,8 +57,8 @@ Tickets of other repositories: `MSpice#002`, `emu#001`, `studio#001`, `eda#001`.
 
 Columns: `# | Req | Kind | Step | Pass when`. Every testable requirement has at
 least one `positive` **and** one `negative` check. A ticket without both is not
-`ready`. `## Required tests` names the tests to run in addition to all fast
-tests. `all` or an empty section: run all tests.
+`ready`. `## Required tests` names the tests to run on every commit of the ticket.
+Before a merge all tests run anyway, see WORKFLOW.md, "When to run what".
 
 ## Status
 

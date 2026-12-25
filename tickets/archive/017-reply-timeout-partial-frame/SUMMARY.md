@@ -20,7 +20,7 @@
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release --locked -p mspice-emu-bridge` | 85 passed (new test failed before the fix: T_FRAME text after 1 s) |
+| `cargo test --release --locked -p lohuwika-emu-bridge` | 85 passed (new test failed before the fix: T_FRAME text after 1 s) |
 | CI `ticket/017-reply-timeout-partial-frame` | green: Linux, macOS, Windows, emulators, deny |
 
 ## Test changes

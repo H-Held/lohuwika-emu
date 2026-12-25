@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-//! Helpers for the tests that run `mspice-emu serve` as a process
+//! Helpers for the tests that run `lohuwika-emu serve` as a process
 //! (`serve.rs`, `avr.rs`). Needs `mod client;` in the including test.
 
 // clippy.toml covers only test functions, not their helpers.
@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 
 use crate::client::STEP;
 
-/// Starts `mspice-emu` with `args` in `dir`, stdout and stderr piped.
+/// Starts `lohuwika-emu` with `args` in `dir`, stdout and stderr piped.
 pub fn spawn_in(dir: &Path, args: &[&str]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+    Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
         .current_dir(dir)
         .args(args)
         .stdin(Stdio::null())
@@ -70,4 +70,79 @@ pub fn finish(mut child: Child) -> (Option<i32>, String, String) {
         .read_to_string(&mut stderr)
         .unwrap();
     (status.code(), stdout, stderr)
+}
+
+/// `power` messages of `messages` as trace lines (emu#028):
+/// `<t> <domain> <state> [<clock_hz>] [detail=<text>]`.
+pub fn power_lines(messages: &[lohuwika_emu_bridge::protocol::Message]) -> Vec<String> {
+    use lohuwika_emu_bridge::protocol::{Message, Power};
+    messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Power(Power {
+                t,
+                domain,
+                state,
+                clock_hz,
+                detail,
+            }) => {
+                let mut line = format!("{t} {domain} {state}");
+                if let Some(clock) = clock_hz {
+                    line.push_str(&format!(" {clock}"));
+                }
+                if let Some(detail) = detail {
+                    line.push_str(&format!(" detail={detail}"));
+                }
+                Some(line)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Compares trace lines with an expected trace (`#` lines and blank lines
+/// ignored). An expected time `*` matches any time: the rest of the line
+/// must match, and the times of all lines must not go down. `Err`: the
+/// first difference.
+pub fn check_power_trace(actual: &[String], expected: &str) -> Result<(), String> {
+    let expected: Vec<&str> = expected
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let mut last_t = 0u64;
+    for (index, wanted) in expected.iter().enumerate() {
+        let same = |line: &str| match wanted.strip_prefix("* ") {
+            Some(rest) => line.split_once(' ').map(|(_, tail)| tail) == Some(rest),
+            None => line == *wanted,
+        };
+        if let Some(line) = actual.get(index) {
+            let t = line.split(' ').next().and_then(|t| t.parse::<u64>().ok());
+            match t {
+                Some(t) if t >= last_t => last_t = t,
+                _ => {
+                    return Err(format!(
+                        "power message {index}: time of '{line}' not a number or before {last_t}"
+                    ));
+                }
+            }
+        }
+        match actual.get(index) {
+            Some(line) if same(line) => {}
+            Some(line) => {
+                return Err(format!(
+                    "power message {index}: got '{line}', expected '{wanted}'"
+                ));
+            }
+            None => return Err(format!("power message {index} missing: '{wanted}'")),
+        }
+    }
+    if actual.len() > expected.len() {
+        return Err(format!(
+            "unexpected power message {}: '{}'",
+            expected.len(),
+            actual[expected.len()]
+        ));
+    }
+    Ok(())
 }

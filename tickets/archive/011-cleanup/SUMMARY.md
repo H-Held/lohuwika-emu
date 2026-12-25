@@ -69,7 +69,7 @@ ticket locked, so no file skipped (R5).
 | Command | Result |
 |---|---|
 | `cargo test --workspace --locked --no-fail-fast` (Linux, without simavr build) | 93 passed, 12 failed: the AVR tests, which fail by design without `fetch-avr.sh` (R9 of 005) |
-| `cargo test -p mspice-emu --test avr --locked` (Linux, simavr build of `dev`, `bridge.c` unchanged) | 15 passed |
+| `cargo test -p lohuwika-emu --test avr --locked` (Linux, simavr build of `dev`, `bridge.c` unchanged) | 15 passed |
 | `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`, Linux and `--target x86_64-pc-windows-gnu` | pass |
 | Negative: `pending_cr` forced false, float16 subnormal scale changed (temporary) | both new tests fail |
 

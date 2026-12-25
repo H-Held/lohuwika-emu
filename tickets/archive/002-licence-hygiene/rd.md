@@ -22,15 +22,15 @@ CI needs no change.
 
 ## Requirements
 
-Binary `mspice-emu-hygiene` in new crate `tools/hygiene` (std only,
+Binary `lohuwika-emu-hygiene` in new crate `tools/hygiene` (std only,
 GPL-2.0-or-later). Findings go to stderr as `error HYGnnn: <path>: <text>`,
 sorted by path, all of them. Exit 0 clean, 1 findings, 2 usage. Paths are
 relative to the scanned directory, with `/`. `.git/`, `target/`, `downloads/`
 are skipped. Non-UTF-8 files never panic.
 
-- R1: `mspice-emu-hygiene check <dir>`: clean: stdout `hygiene: ok (N files)`,
+- R1: `lohuwika-emu-hygiene check <dir>`: clean: stdout `hygiene: ok (N files)`,
   exit 0. Missing command or directory: `error HYG000: ...`, exit 2, stdout
-  empty. Texts: `missing command; see 'mspice-emu-hygiene --help'`,
+  empty. Texts: `missing command; see 'lohuwika-emu-hygiene --help'`,
   `directory '<dir>' not found`.
 - R2 (HYG001): file extension in `bin rom elf hex a o obj lib dll so dylib exe
   img fw zip tar gz xz bz2 7z jar dcp xci ngc bit sof pof qxp vp` (last 8: FPGA

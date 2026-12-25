@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Endpoint state `running` with `sample` and `value` (DRAFT.md sections 7,
 //! 8, 9.8, 9.9), UART output and inputs (emu#005), with a fake adapter.
@@ -14,13 +14,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use client::{Client, Got, STEP};
-use mspice_emu_bridge::protocol::{
+use lohuwika_emu_bridge::protocol::{
     Encoding, Endpoint, Failure, Message, Mode, Outcome, PinInfo, PinMapping, Pinmap, State,
     StopReason, TargetInfo, Uart,
 };
-use mspice_emu_bridge::session::{self, SessionEnd};
-use mspice_emu_bridge::transport::{ListenSpec, Listener};
-use mspice_emu_bridge::{Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent};
+use lohuwika_emu_bridge::session::{self, SessionEnd};
+use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
+use lohuwika_emu_bridge::{
+    Adapter, Error, Level, PinCaps, SampleRequest, SimTime, Stop, UartEvent,
+};
 
 /// What the fake adapter saw.
 #[derive(Debug, Default)]
@@ -340,8 +342,8 @@ fn missing_value_times_out_with_p0006() {
     ));
 }
 
-/// Session with `timeout_ms` 200, run until the open sample of `A0`.
-fn session_at_sample() -> (Client, thread::JoinHandle<std::io::Result<SessionEnd>>) {
+/// Session with `timeout_ms` (`T_REPLY`), run until the open sample of `A0`.
+fn session_at_sample(timeout_ms: u64) -> (Client, thread::JoinHandle<std::io::Result<SessionEnd>>) {
     let (endpoint, _) = fake();
     let listener = Listener::bind(&ListenSpec::parse("tcp:127.0.0.1:0").unwrap()).unwrap();
     let spec = listener.spec().to_string();
@@ -350,7 +352,7 @@ fn session_at_sample() -> (Client, thread::JoinHandle<std::io::Result<SessionEnd
     let mut client = Client::connect(&spec, Encoding::Json);
     let mut hello = Client::engine_hello((0, 0), &["sample", "uart"]);
     if let Message::Hello(inner) = &mut hello {
-        inner.timeout_ms = Some(200);
+        inner.timeout_ms = Some(timeout_ms);
     }
     client.send(&hello);
     assert!(matches!(client.recv(STEP), Got::Message(Message::Hello(_))));
@@ -370,7 +372,7 @@ const VALUE_REST: &[u8] = b"\"t\":100,\"pin\":\"A0\",\"volts\":6.5}\n";
 fn value_started_in_time_but_completed_late_is_p0006() {
     // emu#017, DRAFT.md 3.3: `T_REPLY` ends when the next message is
     // received, i.e. its frame is complete. A started frame does not stop it.
-    let (mut client, handle) = session_at_sample();
+    let (mut client, handle) = session_at_sample(200);
     let start = Instant::now();
     thread::sleep(Duration::from_millis(90));
     client.send_raw(VALUE_START);
@@ -394,7 +396,12 @@ fn value_started_in_time_but_completed_late_is_p0006() {
 #[test]
 fn value_split_but_completed_in_time_is_accepted() {
     // R3: a frame in two parts within `T_REPLY` is one message as before.
-    let (mut client, handle) = session_at_sample();
+    // TC-037-1: `T_REPLY` 800 ms instead of 200 ms (emu#037). The parts go
+    // out 30 ms and 90 ms after the sample as before; 200 ms left only
+    // 110 ms for a runner that is not scheduled (macos-15 failed once). 800
+    // ms is still below `T_FRAME` (1000 ms), so `T_REPLY` stays the deadline
+    // that runs while the frame is partial (emu#017).
+    let (mut client, handle) = session_at_sample(800);
     thread::sleep(Duration::from_millis(30));
     client.send_raw(VALUE_START);
     thread::sleep(Duration::from_millis(60));
@@ -404,6 +411,8 @@ fn value_split_but_completed_in_time_is_accepted() {
         client.recv(STEP),
         Got::Message(Message::Stopped { at: 200, .. })
     ));
-    client.send(&Message::Bye(mspice_emu_bridge::protocol::ByeReason::Done));
+    client.send(&Message::Bye(
+        lohuwika_emu_bridge::protocol::ByeReason::Done,
+    ));
     let _ = handle.join().unwrap();
 }

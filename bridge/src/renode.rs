@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Targets `stm32f4` and `stm32g0` (emu#007): Renode runs headless as a
 //! child process with the own platform files and models of `renode/`. The
-//! endpoint `renode/MspiceEndpoint.cs` connects back over TCP (Renode's
+//! endpoint `renode/LoHuWiKaEndpoint.cs` connects back over TCP (Renode's
 //! stdin and stdout belong to its monitor) and speaks the line protocol of
 //! [`crate::line_child`], times in ps.
 //!
@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::child::require_files;
-use crate::line_child::{LineChild, Wire};
-use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
+use crate::line_child::{LineChild, Wire, frame_bits};
+use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// Renode launcher of the portable release, relative to the repository root.
 #[cfg(not(windows))]
@@ -31,6 +31,8 @@ const DEPS: &str = "downloads/renode/Renode.deps.json";
 pub const RENODE_VERSION: &str = "1.17.1";
 /// Own platform files, models and endpoint.
 const RENODE_DIR: &str = "renode";
+/// Folder with the own platform files; wins over the other places (emu#081).
+pub const SCRIPTS_ENV: &str = "LOHUWIKA_EMU_RENODE_SCRIPTS";
 /// Renode compiles the models and starts .NET: allow a slow first start.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -297,6 +299,55 @@ fn absolute(path: &Path) -> Result<PathBuf, Error> {
     })
 }
 
+/// Folder with the own platform files for `chip` (emu#081 R1): the folder
+/// of [`SCRIPTS_ENV`] alone if set, else `renode/` next to the program,
+/// then `renode/` in the working directory. `EMU091` if none has them.
+fn platform_dir(chip: Chip) -> Result<PathBuf, Error> {
+    let explicit = std::env::var_os(SCRIPTS_ENV)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let next_to_program = std::env::current_exe()
+        .ok()
+        .and_then(|program| Some(program.parent()?.join(RENODE_DIR)));
+    find_platform_dir(chip, explicit, next_to_program, Path::new(RENODE_DIR))
+}
+
+/// First of the candidate folders with `lohuwika.resc` and the `.repl` of
+/// `chip` (R2). An explicit folder is the only candidate: no silent
+/// fallback to other files.
+fn find_platform_dir(
+    chip: Chip,
+    explicit: Option<PathBuf>,
+    next_to_program: Option<PathBuf>,
+    working_dir: &Path,
+) -> Result<PathBuf, Error> {
+    let candidates = match explicit {
+        Some(dir) => vec![dir],
+        None => next_to_program
+            .into_iter()
+            .chain([working_dir.to_path_buf()])
+            .collect(),
+    };
+    let mut searched: Vec<PathBuf> = Vec::new();
+    for dir in candidates {
+        let dir = absolute(&dir)?;
+        if searched.contains(&dir) {
+            continue;
+        }
+        let repl = dir.join(format!("{}.repl", chip.id()));
+        if dir.join("lohuwika.resc").is_file() && repl.is_file() {
+            return Ok(dir);
+        }
+        searched.push(dir);
+    }
+    Err(Error::RenodeScripts {
+        searched: searched
+            .iter()
+            .map(|dir| dir.display().to_string())
+            .collect(),
+    })
+}
+
 #[derive(Debug)]
 pub struct Renode {
     child: LineChild,
@@ -309,9 +360,9 @@ impl Renode {
         require_files(chip.id(), "stm32", &[Path::new(PROGRAM)])?;
         check_version(renode_version())?;
         check_firmware(firmware, chip)?;
-        let dir = absolute(Path::new(RENODE_DIR))?;
+        let dir = platform_dir(chip)?;
         let platform = dir.join(format!("{}.repl", chip.id()));
-        let script = dir.join("mspice.resc");
+        let script = dir.join("lohuwika.resc");
         let firmware = absolute(firmware)?;
         let commands = move |port: u16| {
             let command = format!(
@@ -331,10 +382,10 @@ impl Renode {
                 command,
             ]
         };
-        Ok(Self {
-            child: LineChild::start_connecting(WIRE, commands, &PINS, CONNECT_TIMEOUT)?,
-            chip,
-        })
+        let mut child = LineChild::start_connecting(WIRE, commands, &PINS, CONNECT_TIMEOUT)?;
+        // emu#028: HSI 16 MHz from reset; the endpoint reports the changes.
+        child.report_first(PowerEvent::cpu(SimTime::default(), "run", Some(16_000_000)));
+        Ok(Self { child, chip })
     }
 
     fn adc_channel(&self, pin: &str) -> Option<usize> {
@@ -376,7 +427,11 @@ impl Adapter for Renode {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["sample".to_string(), "uart".to_string()]
+        vec![
+            "power".to_string(),
+            "sample".to_string(),
+            "uart".to_string(),
+        ]
     }
 
     fn map_adc(&mut self, pins: &[String]) -> Result<(), Error> {
@@ -419,19 +474,6 @@ impl Adapter for Renode {
     }
 }
 
-/// Bits per frame of `8N1`-like formats: start, data, parity, stop.
-fn frame_bits(format: &str) -> u64 {
-    let bytes = format.as_bytes();
-    let data = bytes
-        .first()
-        .map_or(8, |b| u64::from(b.saturating_sub(b'0')));
-    let parity = u64::from(bytes.get(1).is_some_and(|b| *b != b'N'));
-    let stop = bytes
-        .get(2)
-        .map_or(1, |b| u64::from(b.saturating_sub(b'0')));
-    1 + data + parity + stop
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -472,6 +514,125 @@ mod tests {
             error.to_string(),
             "Renode unknown version found, 1.17.1 pinned; run scripts/fetch-stm32.sh"
         );
+    }
+
+    /// Empty folder below the temp folder for one test.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "lohuwika-renode-lookup-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Platform folder `dir` with `files`.
+    fn platform(dir: &Path, files: &[&str]) -> PathBuf {
+        fs::create_dir_all(dir).unwrap();
+        for file in files {
+            fs::write(dir.join(file), "").unwrap();
+        }
+        dir.to_path_buf()
+    }
+
+    const ALL: [&str; 3] = ["lohuwika.resc", "stm32f4.repl", "stm32g0.repl"];
+
+    #[test]
+    fn platform_lookup_takes_the_first_hit_in_order() {
+        // emu#081 R1: env folder, then next to the program, then cwd.
+        let base = scratch("order");
+        let env = platform(&base.join("env"), &ALL);
+        let program = platform(&base.join("program"), &ALL);
+        let cwd = platform(&base.join("cwd"), &ALL);
+        let found = |explicit: Option<&Path>, next: Option<&Path>| {
+            find_platform_dir(
+                Chip::F4,
+                explicit.map(Path::to_path_buf),
+                next.map(Path::to_path_buf),
+                &cwd,
+            )
+        };
+        assert_eq!(found(Some(&env), Some(&program)), Ok(env.clone()));
+        assert_eq!(found(None, Some(&program)), Ok(program.clone()));
+        let empty = base.join("empty");
+        assert_eq!(found(None, Some(&empty)), Ok(cwd.clone()));
+        assert_eq!(found(None, None), Ok(cwd.clone()));
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn no_platform_folder_is_emu091_with_every_searched_path() {
+        // emu#081 R3: both places listed in lookup order.
+        let base = scratch("none");
+        let program = base.join("program");
+        let cwd = base.join("cwd");
+        let error = find_platform_dir(Chip::G0, None, Some(program.clone()), &cwd).unwrap_err();
+        assert_eq!(error.code(), "EMU091");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "renode platform files not found; searched: {}, {}",
+                program.display(),
+                cwd.display()
+            )
+        );
+        // The same folder twice is listed once.
+        let error = find_platform_dir(Chip::G0, None, Some(cwd.clone()), &cwd).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "renode platform files not found; searched: {}",
+                cwd.display()
+            )
+        );
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn missing_env_folder_is_emu091_without_fallback() {
+        // emu#081 edge case: the explicit folder wins, also when missing.
+        let base = scratch("env");
+        let missing = base.join("missing");
+        let program = platform(&base.join("program"), &ALL);
+        let cwd = platform(&base.join("cwd"), &ALL);
+        let error =
+            find_platform_dir(Chip::F4, Some(missing.clone()), Some(program), &cwd).unwrap_err();
+        assert_eq!(
+            error,
+            Error::RenodeScripts {
+                searched: vec![missing.display().to_string()],
+            }
+        );
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn folder_without_the_chip_repl_is_no_hit() {
+        // emu#081 R2: `lohuwika.resc` and the `.repl` of the chip.
+        let base = scratch("repl");
+        let dir = platform(&base.join("renode"), &["lohuwika.resc", "stm32f4.repl"]);
+        assert_eq!(
+            find_platform_dir(Chip::F4, None, None, &dir),
+            Ok(dir.clone())
+        );
+        let error = find_platform_dir(Chip::G0, None, None, &dir).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "renode platform files not found; searched: {}",
+                dir.display()
+            )
+        );
+        // `.repl` without `lohuwika.resc`: no hit either.
+        let only_repl = platform(&base.join("repl-only"), &["stm32f4.repl"]);
+        assert_eq!(
+            find_platform_dir(Chip::F4, None, None, &only_repl)
+                .unwrap_err()
+                .code(),
+            "EMU091"
+        );
+        fs::remove_dir_all(&base).unwrap();
     }
 
     /// ELF32 header plus `.shstrtab` and `.ARM.attributes` with
@@ -518,7 +679,7 @@ mod tests {
     }
 
     fn check(bytes: &[u8], chip: Chip) -> Result<(), Error> {
-        let dir = std::env::temp_dir().join(format!("mspice-renode-elf-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lohuwika-renode-elf-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         // One file per call: the tests run in parallel.
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

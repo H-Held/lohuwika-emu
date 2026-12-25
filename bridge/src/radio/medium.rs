@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! The shared medium: frames, time, results, trace.
 //!
@@ -22,6 +22,7 @@ use super::config::{Interferer, InterfererKind, RadioConfig};
 use super::physics::{
     Channel, band_fraction, crosses, dbm_to_mw, distance_m, mw_to_db, noise_dbm, path_loss_db,
 };
+use crate::json::json_string;
 
 /// Result of one frame at one receiver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +189,21 @@ impl Medium {
         let src = self.index(src)?;
         let dst = self.index(dst)?;
         Ok(self.link_dbm(src, dst, channel))
+    }
+
+    /// Moves `node` to `position` (emu#025). Applies to every frame not
+    /// final yet: call it when all horizons have passed the frames that
+    /// shall keep the old position. Position limit as in the config
+    /// (`EMU064`).
+    pub fn set_position(&mut self, node: &str, position: [f64; 3]) -> Result<(), RadioError> {
+        let index = self.index(node)?;
+        let mut moved = self.config.clone();
+        if let Some(n) = moved.nodes.get_mut(index) {
+            n.position = position;
+        }
+        moved.validate()?;
+        self.config = moved;
+        Ok(())
     }
 
     /// Puts a frame on the air at `t_ps`. Airtime: `8 * len / rate_bps`,
@@ -718,20 +734,4 @@ fn unit_random(seed: u64, src: usize, index: u64, dst: usize) -> f64 {
         x = z ^ (z >> 31);
     }
     (x >> 11) as f64 / (1u64 << 53) as f64
-}
-
-fn json_string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if u32::from(c) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", u32::from(c));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }

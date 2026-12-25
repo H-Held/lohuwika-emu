@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // panic (emu#006 edge case "guest crash"): GPIO2 high, then abort(). The
 // panic handler resets the chip; QEMU runs with -no-reboot and exits.

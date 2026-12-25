@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Simulated 2.4 GHz radio medium (emu#024). Frame level, no PHY bits.
 //! Nodes send frames on Wi-Fi or BLE channels; the medium computes RSSI
@@ -13,8 +13,8 @@ mod physics;
 use std::fmt;
 
 pub use config::{
-    Interferer, InterfererKind, Node, POSITION_LIMIT_M, RadioConfig, TX_POWER_MAX_DBM,
-    TX_POWER_MIN_DBM, Wall,
+    AccessPoint, BleCentral, Board, HostBridge, Interferer, InterfererKind, Node, POSITION_LIMIT_M,
+    RadioConfig, TX_POWER_MAX_DBM, TX_POWER_MIN_DBM, Wall,
 };
 pub use medium::{Delivery, FrameResult, Medium};
 pub use physics::{Channel, ChannelKind};

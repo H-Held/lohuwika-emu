@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! emu#018 R1, R5, R6, R10: `scripts/package.ps1` (Windows package) in a
 //! temporary Git copy of the repository with placeholder files in
 //! `downloads/`. Runs where a PowerShell is found: Windows PowerShell or
 //! `pwsh` on Windows (always), `pwsh` on Linux and macOS (the CI runners have
-//! it; there with `MSPICE_EMU_PACKAGE_ANY_OS=1`, which only lifts the OS
+//! it; there with `LOHUWIKA_EMU_PACKAGE_ANY_OS=1`, which only lifts the OS
 //! check). Without `pwsh` on Linux or macOS the tests say so and pass.
 
 // clippy.toml covers only test functions, not their helpers.
@@ -16,9 +16,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use mspice_emu_bridge::rom::sha256_hex;
+use lohuwika_emu_bridge::rom::sha256_hex;
 
-const NAME: &str = "mspice-emu-7.8.9-x86_64-pc-windows-msvc";
+const NAME: &str = "lohuwika-emu-7.8.9-x86_64-pc-windows-msvc";
 
 /// Placeholder downloads below `downloads/`.
 const DOWNLOADS: [&str; 22] = [
@@ -37,13 +37,13 @@ const DOWNLOADS: [&str; 22] = [
     "renode/renode.exe",
     "renode/Renode.deps.json",
     "renode/licenses/d-license",
-    "renode/.mspice-sha256",
+    "renode/.lohuwika-sha256",
     "examples/avr/blink.elf",
     "examples/esp32s3/blink.bin",
     "examples/esp32s3/build-blink/bootloader.bin",
     "examples/stm32/f4/blink.elf",
     "examples/stm32/g0/blink.elf",
-    "simavr/mspice-emu-simavr",
+    "simavr/lohuwika-emu-simavr",
 ];
 
 /// Every file of the package besides `manifest.json`.
@@ -66,11 +66,11 @@ const SHIPPED: [&str; 23] = [
     "licenses/QEMU-COPYING.txt",
     "licenses/README.md",
     "licenses/SOURCE.md",
-    "licenses/mspice-emu-GPL-2.0-or-later.txt",
+    "licenses/lohuwika-emu-GPL-2.0-or-later.txt",
     "licenses/qemu-dlls/libraries.md",
     "licenses/qemu-dlls/libslirp/COPYRIGHT",
     "licenses/qemu-dlls/mingw64-glib2/COPYING",
-    "mspice-emu.exe",
+    "lohuwika-emu.exe",
 ];
 
 /// The PowerShell to run the script with, or `None` (Linux and macOS
@@ -136,7 +136,7 @@ impl Repo {
     fn new(tag: &str) -> Option<Self> {
         let shell = powershell()?;
         let dir =
-            std::env::temp_dir().join(format!("mspice-emu-pkgw-{}-{tag}", std::process::id()));
+            std::env::temp_dir().join(format!("lohuwika-emu-pkgw-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("scripts")).unwrap();
         for script in ["package.ps1", "package_zip.py"] {
@@ -157,11 +157,11 @@ impl Repo {
             fs::write(&path, format!("{file}\n")).unwrap();
         }
         // R5: a built RTL model in the cache never goes into the package.
-        let rtl = dir.join("downloads/rtl-cache/abc/obj/mspice-rtl.exe");
+        let rtl = dir.join("downloads/rtl-cache/abc/obj/lohuwika-rtl.exe");
         fs::create_dir_all(rtl.parent().unwrap()).unwrap();
         fs::write(&rtl, "rtl\n").unwrap();
         fs::create_dir_all(dir.join("bin")).unwrap();
-        fs::write(dir.join("bin/mspice-emu.exe"), "mspice-emu binary\n").unwrap();
+        fs::write(dir.join("bin/lohuwika-emu.exe"), "lohuwika-emu binary\n").unwrap();
         git(&dir, &["init", "-q", "-b", "main"]);
         git(&dir, &["add", "-A"]);
         git(&dir, &["commit", "-q", "-m", "init"]);
@@ -174,10 +174,10 @@ impl Repo {
             .arg(self.dir.join("scripts/package.ps1"))
             .current_dir(&self.dir)
             .env(
-                "MSPICE_EMU_PACKAGE_BINARY",
-                self.dir.join("bin/mspice-emu.exe"),
+                "LOHUWIKA_EMU_PACKAGE_BINARY",
+                self.dir.join("bin/lohuwika-emu.exe"),
             )
-            .env("MSPICE_EMU_PACKAGE_ANY_OS", "1")
+            .env("LOHUWIKA_EMU_PACKAGE_ANY_OS", "1")
             .output()
             .unwrap()
     }
@@ -290,7 +290,7 @@ fn windows_package_contents_licences_and_manifest() {
     // ROM; R5: no RTL model; no build folders of the examples.
     assert_eq!(listing(&top), want);
     let (head, files) = manifest(&fs::read_to_string(top.join("manifest.json")).unwrap());
-    assert_eq!(head, ["mspice-emu", "7.8.9", "x86_64-pc-windows-msvc"]);
+    assert_eq!(head, ["lohuwika-emu", "7.8.9", "x86_64-pc-windows-msvc"]);
     assert_eq!(files.len(), SHIPPED.len());
     for rel in SHIPPED {
         let bytes = fs::read(top.join(rel)).unwrap();
@@ -302,7 +302,7 @@ fn windows_package_contents_licences_and_manifest() {
     }
     let readme = fs::read_to_string(top.join("licenses/README.md")).unwrap();
     for part in [
-        "`mspice-emu.exe`",
+        "`lohuwika-emu.exe`",
         "`emulators/esp32/qemu/bin/*.dll`",
         "`qemu-dlls/libraries.md`",
     ] {
@@ -313,7 +313,7 @@ fn windows_package_contents_licences_and_manifest() {
     }
     assert!(!readme.contains('\r'), "CRLF in licenses/README.md");
     let source = fs::read_to_string(top.join("licenses/SOURCE.md")).unwrap();
-    assert!(source.contains("`mspice-emu-7.8.9-source.zip`"), "{source}");
+    assert!(source.contains("`lohuwika-emu-7.8.9-source.zip`"), "{source}");
     let sums = fs::read_to_string(r.dist("SHA256SUMS")).unwrap();
     let zip = fs::read(r.dist(&format!("{NAME}.zip"))).unwrap();
     assert_eq!(sums, format!("{}  {NAME}.zip\n", sha256_hex(&zip)));
@@ -324,7 +324,7 @@ fn windows_package_same_bytes_and_other_sums_kept() {
     let Some(r) = Repo::new("bytes") else { return };
     // A line of the Linux package (scripts/package.sh) stays, sorted by name.
     fs::create_dir_all(r.dir.join("dist")).unwrap();
-    let linux = "0000000000000000000000000000000000000000000000000000000000000000  mspice-emu-7.8.9-x86_64-unknown-linux-gnu.zip";
+    let linux = "0000000000000000000000000000000000000000000000000000000000000000  lohuwika-emu-7.8.9-x86_64-unknown-linux-gnu.zip";
     fs::write(r.dist("SHA256SUMS"), format!("{linux}\n")).unwrap();
     ok(&r.package());
     let first = fs::read(r.dist(&format!("{NAME}.zip"))).unwrap();
@@ -373,7 +373,7 @@ fn windows_package_dirty_tree_and_wrong_tag_stop() {
     );
 }
 
-/// Without `MSPICE_EMU_PACKAGE_ANY_OS` the script refuses other systems.
+/// Without `LOHUWIKA_EMU_PACKAGE_ANY_OS` the script refuses other systems.
 #[cfg(not(windows))]
 #[test]
 fn windows_package_refuses_other_systems() {
@@ -383,10 +383,10 @@ fn windows_package_refuses_other_systems() {
         .arg(r.dir.join("scripts/package.ps1"))
         .current_dir(&r.dir)
         .env(
-            "MSPICE_EMU_PACKAGE_BINARY",
-            r.dir.join("bin/mspice-emu.exe"),
+            "LOHUWIKA_EMU_PACKAGE_BINARY",
+            r.dir.join("bin/lohuwika-emu.exe"),
         )
-        .env_remove("MSPICE_EMU_PACKAGE_ANY_OS")
+        .env_remove("LOHUWIKA_EMU_PACKAGE_ANY_OS")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1));

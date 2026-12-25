@@ -1,11 +1,11 @@
-# Contributing to mspice-emu
+# Contributing to lohuwika-emu
 
 Thanks for taking the time. Issues, ideas and pull requests are all welcome.
 
 ## Before you start
 
 - For larger changes, open an issue first so we can agree on the approach.
-- Read the [design notes](https://github.com/H-Held/MSpice/blob/main/docs/design/2026-11-27-mspice-design.md) and the
+- Read the [design notes](https://github.com/H-Held/lohuwika/blob/main/docs/design/2026-11-27-lohuwika-design.md) and the
   [plan](docs/PLAN.md).
 - Outside contributors: pull request into `dev`. Team members with write access
   and their AIs: tickets and direct merge into `dev`, see

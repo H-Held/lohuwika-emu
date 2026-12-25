@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // blink (emu#007 R2): TIM2 CH1 output compare toggle on PA5. Prescaler 15
 // (1 MHz tick), ARR = CCR1 = 499999: PA5 toggles every 500 ms, first after

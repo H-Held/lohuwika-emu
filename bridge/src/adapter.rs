@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
-use crate::{Error, Level, PinCaps, PinEvent, PwmEvent, SampleRequest, SimTime, UartEvent};
+use crate::{
+    Error, Level, PinCaps, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, UartEvent,
+};
 
 /// Ends a running emulator from another thread (see [`Adapter::stopper`]).
 pub type Stopper = Box<dyn Fn() + Send + Sync>;
@@ -17,6 +19,9 @@ pub enum Stop {
     Uart(UartEvent),
     /// A PWM started or changed (output event like [`Stop::Event`]).
     Pwm(PwmEvent),
+    /// The firmware changed a power state (output event like
+    /// [`Stop::Event`], sent only when the engine agreed `power`).
+    Power(PowerEvent),
     /// The firmware samples an analog input. Not an output event: the
     /// adapter waits for [`Adapter::value`], then `advance` goes on.
     Sample(SampleRequest),
@@ -52,6 +57,13 @@ pub trait Adapter: Send {
             output: true,
             ..PinCaps::default()
         }
+    }
+
+    /// Reason why `pin` cannot be mapped at all (`P0010` in `pinmap`), for
+    /// pins the target lists without a mode (emu#049). Default: none.
+    fn pin_refused(&self, pin: &str) -> Option<String> {
+        let _ = pin;
+        None
     }
 
     /// Reason why `pin` cannot be mapped as `out` (`P0010` in `pinmap`),
@@ -107,10 +119,29 @@ pub trait Adapter: Send {
         Ok(())
     }
 
+    /// The engine agreed `power` (emu#028): report power changes. Adapters
+    /// whose emulator reports them always need nothing. Default: nothing.
+    fn enable_power(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// The engine agreed `pwm` (emu#009): report timer PWM as
+    /// [`Stop::Pwm`]. Adapters that always do so need nothing. Default:
+    /// nothing.
+    fn enable_pwm(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// Ends a running [`Adapter::advance`] from another thread: it then
     /// returns an error soon. For adapters whose `advance` can run long
     /// (emulator processes). Default: none, `advance` always ends soon.
     fn stopper(&self) -> Option<Stopper> {
+        None
+    }
+
+    /// Runtime memory report so far (emu#022 R4). Default: none (targets
+    /// without one).
+    fn run_report(&self) -> Option<crate::mem::RunReport> {
         None
     }
 }

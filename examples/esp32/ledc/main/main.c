@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 //
 // ledc (emu#021 R2): both LEDC groups of the ESP32.
 // - High speed channel 0 on GPIO4 from high speed timer 0: 13 bit, APB

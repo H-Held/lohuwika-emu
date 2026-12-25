@@ -9,7 +9,7 @@
 - Branch: ticket/023-esp32-upload-simulation
 - Merge into: dev
 - Needs: none (emu#006 done)
-- Related: 021 (also for `esp32`), 022 (flash size), MSpice#057 (circuit around the USB-UART bridge)
+- Related: 021 (also for `esp32`), 022 (flash size), LoHuWiKa#057 (circuit around the USB-UART bridge)
 - Decision: none
 - Version impact: Y
 
@@ -27,14 +27,14 @@ is built.
   voltages, and enters download mode or normal boot like the chip.
 - R2: In download mode the ROM serial protocol works over the simulated
   UART0: a host tool (`esptool.py` with a socket port, or the built-in
-  `mspice-emu upload`) can sync, write flash, verify (MD5) and reset.
-- R3: `mspice-emu upload <bin> --port <socket> [--baud <n>]` drives DTR/RTS
+  `lohuwika-emu upload`) can sync, write flash, verify (MD5) and reset.
+- R3: `lohuwika-emu upload <bin> --port <socket> [--baud <n>]` drives DTR/RTS
   as pin events to the engine, so the circuit's auto-reset transistors
   decide whether download mode is reached.
 - R4: After upload and reset, the new firmware boots from the written flash
   in the same run.
 - R5: Example `examples/esp32s3-upload/` with the usual two-transistor
-  auto-reset circuit (MSpice netlist) passes; variant without the EN
+  auto-reset circuit (LoHuWiKa netlist) passes; variant without the EN
   capacitor reports which step failed.
 
 ## Edge cases and errors

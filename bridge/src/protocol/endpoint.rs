@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Endpoint side of the session rules (DRAFT.md sections 5 to 8), without
 //! I/O. A rejected message changes nothing.
 
 use super::error::ProtocolError;
 use super::message::{
-    ByeReason, Hello, Message, Mode, PinInfo, Polarity, Pwm, Role, StopReason, TargetInfo, Uart,
+    ByeReason, Hello, Message, Mode, PinInfo, Polarity, Power, Pwm, Role, StopReason, TargetInfo,
+    Uart,
 };
+use crate::trace::TraceWriter;
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
 use crate::{
-    Adapter, Error, Level, PwmEvent, SampleRequest, SimTime, StartOptions, Stop, UartEvent,
+    Adapter, Error, Level, PowerEvent, PwmEvent, SampleRequest, SimTime, StartOptions, Stop,
+    UartEvent,
 };
 
 /// Default reply timeout `T_REPLY` in ms when the engine `hello` sets none.
@@ -54,7 +57,7 @@ pub enum Outcome {
 pub enum Failure {
     /// Send `bye` with this error, then close.
     Protocol(ProtocolError),
-    /// The emulator failed. Close without `bye`.
+    /// The emulator failed. Send `bye` `P0014`, then close.
     Adapter(Error),
 }
 
@@ -170,6 +173,11 @@ pub struct Endpoint {
     ignored: Vec<String>,
     /// Running PWMs sent as edges (no agreed `pwm`).
     pwm_edges: Vec<PwmEdges>,
+    /// `power` changes after the horizon they were reported in (emu#028
+    /// R4), sorted by time: sent in a later horizon with `t` unchanged.
+    held_power: Vec<PowerEvent>,
+    /// Records the messages of the session (emu#012).
+    trace: Option<TraceWriter>,
 }
 
 impl std::fmt::Debug for Endpoint {
@@ -222,6 +230,8 @@ impl Endpoint {
             event_time: None,
             ignored: Vec::new(),
             pwm_edges: Vec::new(),
+            held_power: Vec::new(),
+            trace: None,
         })
     }
 
@@ -263,6 +273,22 @@ impl Endpoint {
         Self::new(info, adapter, capabilities)
     }
 
+    /// Records every message of the session from now on (emu#012).
+    pub fn set_trace(&mut self, trace: TraceWriter) {
+        self.trace = Some(trace);
+    }
+
+    /// Ends the trace: it cannot be written.
+    pub(crate) fn stop_trace(&mut self) {
+        self.trace = None;
+    }
+
+    /// The trace and the accepted time for its records.
+    pub(crate) fn trace(&mut self) -> Option<(&mut TraceWriter, u64)> {
+        let t = self.t_acc;
+        self.trace.as_mut().map(|trace| (trace, t))
+    }
+
     pub const fn state(&self) -> State {
         self.state
     }
@@ -286,13 +312,18 @@ impl Endpoint {
         &self.agreed
     }
 
-    /// Marks the session closed (error sent, connection lost).
     /// Ends a running `advance` from another thread (client gone), if the
     /// adapter can.
     pub fn stopper(&self) -> Option<crate::Stopper> {
         self.adapter.stopper()
     }
 
+    /// Runtime memory report of the adapter (emu#022 R4).
+    pub fn run_report(&self) -> Option<crate::mem::RunReport> {
+        self.adapter.run_report()
+    }
+
+    /// Marks the session closed (error sent, connection lost).
     pub const fn close(&mut self) {
         self.state = State::Closed;
     }
@@ -319,7 +350,7 @@ impl Endpoint {
             return Err(ProtocolError::unexpected(name, self.state.as_str()).into());
         }
         if let Some(capability) = message.capability()
-            && !self.agreed.iter().any(|cap| cap == capability)
+            && !self.is_agreed(capability)
         {
             return Err(ProtocolError::capability(name, capability).into());
         }
@@ -327,9 +358,14 @@ impl Endpoint {
             Message::Hello(hello) => self.hello(&hello),
             Message::Pinmap(pinmap) => {
                 let adapter = &self.adapter;
-                let target = pinmap.check_with(std::slice::from_ref(&self.target), &|pin| {
-                    adapter.output_refused(pin)
-                })?;
+                let target =
+                    pinmap.check_with(std::slice::from_ref(&self.target), &|pin, mode| {
+                        adapter.pin_refused(pin).or_else(|| {
+                            (mode == Mode::Out)
+                                .then(|| adapter.output_refused(pin))
+                                .flatten()
+                        })
+                    })?;
                 let mapped = pinmap
                     .pins
                     .iter()
@@ -421,18 +457,29 @@ impl Endpoint {
             .filter(|cap| engine.capabilities.contains(cap))
             .cloned()
             .collect();
+        if self.is_agreed("power") {
+            self.adapter.enable_power()?;
+        }
+        if self.is_agreed("pwm") {
+            self.adapter.enable_pwm()?;
+        }
         self.timeout_ms = engine.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
         self.state = State::Ready;
         let reply = Hello {
             role: Role::Endpoint,
             protocol: (u64::from(PROTOCOL_MIN), u64::from(PROTOCOL_MAX)),
-            software: ("mspice-emu".to_string(), EMU_VERSION.to_string()),
+            software: ("lohuwika-emu".to_string(), EMU_VERSION.to_string()),
             capabilities: self.offered.clone(),
             timeout_ms: None,
             selected: Some(high),
             targets: Some(vec![self.target.clone()]),
         };
         Ok((vec![Message::Hello(reply)], Outcome::Continue))
+    }
+
+    /// The engine and this endpoint agreed `capability`.
+    fn is_agreed(&self, capability: &str) -> bool {
+        self.agreed.iter().any(|cap| cap == capability)
     }
 
     fn mode_of(&self, pin: &str) -> Option<Mode> {
@@ -524,11 +571,18 @@ impl Endpoint {
             t_e.as_ps()
         } else {
             loop {
-                // The adapter must not run past the next PWM edge it does not see.
-                let synthetic = self.pwm_edges.iter().map(|pwm| pwm.next).min();
+                // The adapter must not run past the next PWM edge or held
+                // power change it does not see.
+                let synthetic = self
+                    .pwm_edges
+                    .iter()
+                    .map(|pwm| pwm.next)
+                    .chain(self.held_power.first().map(|power| power.time.as_ps()))
+                    .min();
                 let limit = synthetic.map_or(until, |t| t.min(until));
                 let first = match self.adapter.advance(SimTime::from_ps(limit))? {
                     Stop::Reached(_) if synthetic == Some(limit) => {
+                        events.extend(self.held_power_at(limit));
                         events.extend(self.pwm_edges_at(limit));
                         break limit;
                     }
@@ -542,6 +596,8 @@ impl Endpoint {
                     // Pin not mapped as `out`: not reported, no early stop.
                     continue;
                 };
+                // Held changes at `t_e` were reported first (emu#028).
+                events.extend(self.held_power_at(t_e.as_ps()));
                 events.push(message);
                 if let Some(sample) = self.rest_at(t_e, &mut events)? {
                     // Events first, then the sample of the same time (R2).
@@ -597,7 +653,7 @@ impl Endpoint {
                     self.event_time = Some(t_e);
                     return Ok(Some(self.open_sample(request)));
                 }
-                next @ (Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_)) => {
+                next @ (Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_) | Stop::Power(_)) => {
                     if let Some((_, message)) = self.output(next) {
                         events.push(message);
                     }
@@ -605,6 +661,35 @@ impl Endpoint {
                 _ => return Ok(None),
             }
         }
+    }
+
+    /// `power` messages of the held changes at `t`.
+    fn held_power_at(&mut self, t: u64) -> Vec<Message> {
+        let count = self
+            .held_power
+            .iter()
+            .take_while(|power| power.time.as_ps() == t)
+            .count();
+        self.held_power.drain(..count).map(power).collect()
+    }
+
+    /// A `power` change from the adapter: `None` when the engine did not
+    /// agree `power` (dropped, no early stop) or when it lies after the
+    /// granted horizon (held for a later horizon, `t` unchanged).
+    fn power_output(&mut self, event: PowerEvent) -> Option<(SimTime, Message)> {
+        if !self.is_agreed("power") {
+            return None;
+        }
+        if self.until.is_some_and(|until| event.time.as_ps() > until) {
+            let at = self
+                .held_power
+                .iter()
+                .position(|held| held.time > event.time)
+                .unwrap_or(self.held_power.len());
+            self.held_power.insert(at, event);
+            return None;
+        }
+        Some((event.time, power(event)))
     }
 
     /// `edge` messages of the PWMs sent as edges that are due at `t`.
@@ -624,6 +709,10 @@ impl Endpoint {
     /// Output event as a message, if its pin is mapped as `out`. A pin
     /// without mapping is logged once (`EMU014`).
     fn output(&mut self, stop: Stop) -> Option<(SimTime, Message)> {
+        let stop = match stop {
+            Stop::Power(event) => return self.power_output(event),
+            other => other,
+        };
         let pin = match &stop {
             Stop::Event(event) => event.pin.as_str(),
             Stop::Uart(uart) => uart.pin.as_str(),
@@ -634,16 +723,20 @@ impl Endpoint {
         if matches!(stop, Stop::Event(_) | Stop::Pwm(_)) {
             self.pwm_edges.retain(|pwm| pwm.pin != pin);
         }
-        if self.mode_of(pin).is_none() && !self.ignored.iter().any(|name| name == pin) {
+        let mode = self.mode_of(pin);
+        if mode.is_none() && !self.ignored.iter().any(|name| name == pin) {
             eprintln!("warning EMU014: pin {pin} is not mapped, change ignored");
             self.ignored.push(pin.to_string());
         }
+        if mode != Some(Mode::Out) {
+            return None;
+        }
         match stop {
-            Stop::Event(event) if self.mode_of(&event.pin) == Some(Mode::Out) => {
+            Stop::Event(event) => {
                 Some((event.time, edge(event.time.as_ps(), event.pin, event.level)))
             }
-            Stop::Pwm(pwm) if self.mode_of(&pwm.pin) == Some(Mode::Out) => {
-                if self.agreed.iter().any(|cap| cap == "pwm") {
+            Stop::Pwm(pwm) => {
+                if self.is_agreed("pwm") {
                     let message = Message::Pwm(Pwm {
                         t: pwm.time.as_ps(),
                         channel: pwm.channel,
@@ -668,7 +761,7 @@ impl Endpoint {
                     Some((pwm.time, message))
                 }
             }
-            Stop::Uart(uart) if self.mode_of(&uart.pin) == Some(Mode::Out) => Some((
+            Stop::Uart(uart) => Some((
                 uart.time,
                 Message::Uart(Uart {
                     t: uart.time.as_ps(),
@@ -681,6 +774,16 @@ impl Endpoint {
             _ => None,
         }
     }
+}
+
+fn power(event: PowerEvent) -> Message {
+    Message::Power(Power {
+        t: event.time.as_ps(),
+        domain: event.domain,
+        state: event.state,
+        clock_hz: event.clock_hz,
+        detail: event.detail,
+    })
 }
 
 fn edge(t: u64, pin: String, level: Level) -> Message {

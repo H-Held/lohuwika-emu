@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! MD5 (RFC 1321) for the flash check after an upload: the ESP ROM answers
-//! `SPI_FLASH_MD5` with the digest of the written range.
+//! `SPI_FLASH_MD5` with the digest of the written range, as lower case hex.
+
+pub(crate) use crate::hex::hex;
 
 const S: [u32; 64] = [
     7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
@@ -128,11 +130,6 @@ pub fn digest(data: &[u8]) -> [u8; 16] {
         bytes.copy_from_slice(&word.to_le_bytes());
     }
     out
-}
-
-/// Lower-case hex, as the ESP ROM sends it.
-pub fn hex(digest: &[u8; 16]) -> String {
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]

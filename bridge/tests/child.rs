@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Child process helper (R5). The fake emulator is this test binary itself,
 //! started with the filter `fake_emulator` and a mode word: no extra binary,
@@ -15,11 +15,11 @@ use std::thread;
 use std::time::Duration;
 
 use client::{Client, STEP};
-use mspice_emu_bridge::child::{ChildProcess, require_files};
-use mspice_emu_bridge::protocol::{Encoding, Endpoint, Message, Mode, PinInfo, TargetInfo};
-use mspice_emu_bridge::session::{self, SessionEnd};
-use mspice_emu_bridge::transport::{ListenSpec, Listener};
-use mspice_emu_bridge::{Adapter, Error, Level, Script, ScriptedMcu, SimTime, Stop};
+use lohuwika_emu_bridge::child::{ChildProcess, require_files};
+use lohuwika_emu_bridge::protocol::{Encoding, Endpoint, Message, Mode, PinInfo, TargetInfo};
+use lohuwika_emu_bridge::session::{self, SessionEnd};
+use lohuwika_emu_bridge::transport::{ListenSpec, Listener};
+use lohuwika_emu_bridge::{Adapter, Error, Level, Script, ScriptedMcu, SimTime, Stop};
 
 /// Acts only when started by the tests below with a mode word.
 #[test]
@@ -41,7 +41,8 @@ fn fake(mode: &str) -> Result<ChildProcess, Error> {
 }
 
 fn ready_file(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-child-{}-{name}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("lohuwika-emu-child-{}-{name}", std::process::id()));
     let _ = std::fs::remove_file(&dir);
     dir
 }
@@ -173,7 +174,7 @@ fn child_errors_have_exact_text() {
     require_files("fake", "fake", &[&exe]).unwrap();
 
     // Program that does not exist.
-    let missing = std::env::temp_dir().join("mspice-emu-no-such-program");
+    let missing = std::env::temp_dir().join("lohuwika-emu-no-such-program");
     let error = ChildProcess::start(&missing, ["x"]).unwrap_err();
     let text = format!("error {}: {error}", error.code());
     let prefix = format!("error EMU009: cannot start '{}': ", missing.display());

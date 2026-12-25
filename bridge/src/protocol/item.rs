@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Data model shared by both encodings (DRAFT.md section 4) and the two
 //! codecs. Own code, no third-party crate: the draft is strict (no tags,

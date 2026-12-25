@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 //! Packets of the ESP ROM serial bootloader (esptool's `loader.py`): SLIP
 //! frames, command `00 op len(2) checksum(4) data`, reply `01 op len(2)

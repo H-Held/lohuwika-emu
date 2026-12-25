@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright 2026 The MSpice Authors
+// Copyright 2026 The LoHuWiKa Authors
 
 use std::fmt;
 
-/// Protocol error codes of MSpice `docs/protocol/DRAFT.md` section 10.
+/// Protocol error codes of LoHuWiKa `docs/protocol/DRAFT.md` section 10.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
     P0001,
@@ -19,10 +19,12 @@ pub enum Code {
     P0011,
     P0012,
     P0013,
+    /// Own error of the endpoint, no protocol error (DRAFT.md 9.13).
+    P0014,
 }
 
 impl Code {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::P0001,
         Self::P0002,
         Self::P0003,
@@ -36,6 +38,7 @@ impl Code {
         Self::P0011,
         Self::P0012,
         Self::P0013,
+        Self::P0014,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -53,6 +56,7 @@ impl Code {
             Self::P0011 => "P0011",
             Self::P0012 => "P0012",
             Self::P0013 => "P0013",
+            Self::P0014 => "P0014",
         }
     }
 
@@ -67,6 +71,22 @@ impl fmt::Display for Code {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
+}
+
+/// Longest `text` of a `bye` in bytes (DRAFT.md 9.13).
+pub(super) const MAX_BYE_TEXT: usize = 1024;
+const ENDPOINT_ERROR: &str = "endpoint error: ";
+
+/// `text` has the form of `P0014`: `endpoint error: <endpoint code>:
+/// <message>`, the code without `:` and whitespace, both not empty.
+pub(super) fn is_endpoint_error(text: &str) -> bool {
+    text.strip_prefix(ENDPOINT_ERROR)
+        .and_then(|rest| rest.split_once(':'))
+        .is_some_and(|(code, message)| {
+            !code.is_empty()
+                && !code.contains(char::is_whitespace)
+                && message.strip_prefix(' ').is_some_and(|m| !m.is_empty())
+        })
 }
 
 /// One protocol error: code and exact text. Shown as `error <code>: <text>`.
@@ -155,6 +175,13 @@ impl ProtocolError {
 
     pub fn unknown_target(target: &str) -> Self {
         Self::new(Code::P0012, format!("unknown target '{target}'"))
+    }
+
+    /// `P0014`: the emulator failed. A message too long for `bye` is cut.
+    pub fn endpoint_error(error: &crate::Error) -> Self {
+        let mut text = format!("{ENDPOINT_ERROR}{}: {error}", error.code());
+        text.truncate(text.floor_char_boundary(MAX_BYE_TEXT));
+        Self::new(Code::P0014, text)
     }
 
     pub fn one_client() -> Self {

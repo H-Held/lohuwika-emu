@@ -19,7 +19,7 @@ While a frame is partly received, `bridge/src/session.rs` (about line 98)
 watches only `T_FRAME` and ignores the `T_REPLY` deadline for `value`.
 Example: `timeout_ms=100`, the engine sends the first byte of `value` at
 90 ms and the rest at 900 ms: the value is accepted, no `P0006`. Check
-against MSpice `docs/protocol/DRAFT.md` section 3.3 first.
+against LoHuWiKa `docs/protocol/DRAFT.md` section 3.3 first.
 
 ## Requirements
 

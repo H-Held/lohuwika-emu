@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright 2026 The MSpice Authors
+# Copyright 2026 The LoHuWiKa Authors
 #
 # Bundles shared libraries for the Linux package (emu#018 R8), called by
 # scripts/package.sh on a Debian or Ubuntu build host:
@@ -12,7 +12,7 @@
 # <licence dir>/libraries.md lists library, package, version and source
 # package; <licence dir>/sources.txt lists "<source package>=<version>" (one
 # per line, sorted) for the source archive.
-# Needs: ldd, patchelf, dpkg-query. MSPICE_EMU_DOC_ROOT: folder of the
+# Needs: ldd, patchelf, dpkg-query. LOHUWIKA_EMU_DOC_ROOT: folder of the
 # copyright files instead of /usr/share/doc (tests).
 set -euo pipefail
 
@@ -61,7 +61,7 @@ for program in "$@"; do
     package=$(owner "$path") || fail "$name ($path): no Debian package owns it"
     version=$(dpkg-query -W -f '${Version}' "$package")
     source=$(dpkg-query -W -f '${source:Package}=${source:Version}' "$package")
-    copyright="${MSPICE_EMU_DOC_ROOT:-/usr/share/doc}/${package%%:*}/copyright"
+    copyright="${LOHUWIKA_EMU_DOC_ROOT:-/usr/share/doc}/${package%%:*}/copyright"
     [ -f "$copyright" ] || fail "$name: licence text $copyright missing"
     cp "$copyright" "$licdir/${package%%:*}.copyright"
     printf '%s\t%s\t%s\t%s\n' "$name" "${package%%:*}" "$version" "$source" >>"$licdir/.rows"
