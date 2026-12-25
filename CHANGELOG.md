@@ -210,6 +210,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `atmega328p` without agreed `pwm` (emu#070): timer PWM edges come from the
+  timer model of emu#009, not from simavr 1.7. Fixed: pin low at `OCRnx` =
+  TOP, no edges in phase correct modes with fixed TOP, period `TOP + 1`
+  instead of `2 * TOP` in phase correct modes with TOP in `ICR1` or `OCRnA`,
+  `PORTx` writes on a timer pin, edges up to 3 cycles late. With `pwm`, the
+  extra edge of simavr at the start of a phase correct PWM is gone. Users
+  must run `sh scripts/fetch-avr.sh` again. (Z)
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
