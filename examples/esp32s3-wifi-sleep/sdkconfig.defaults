@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# Added to examples/esp32s3/sdkconfig.defaults. Sleep code in IRAM, as in
+# examples/esp32s3/sleep.
+CONFIG_PM_SLP_IRAM_OPT=y

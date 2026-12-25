@@ -657,6 +657,16 @@ void lohuwika_emu_power(const struct lohuwika_emu_model *model, const char *doma
 	stop_event(now);
 }
 
+void lohuwika_emu_sleep(const struct lohuwika_emu_model *model, const char *state)
+{
+	(void)model;
+	if (!active)
+		return;
+	uint64_t now = host.now_ps(host.ctx);
+	say("sleep %" PRIu64 " %.32s", now, state);
+	stop_event(now);
+}
+
 void lohuwika_emu_flash_erase(const struct lohuwika_emu_model *model, uint64_t offset, uint64_t len)
 {
 	(void)model;

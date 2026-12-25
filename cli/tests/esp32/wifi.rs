@@ -315,6 +315,103 @@ mod speed_medium {
         std::fs::remove_dir_all(radio.parent().unwrap()).unwrap();
     }
 
+    // ------------------------------------------------ sleep (emu#073)
+
+    /// UART0 lines of `examples/esp32s3-wifi-sleep` (without the ROM's).
+    fn sleep_lines(text: &str) -> Vec<&str> {
+        let ours = [
+            "boot ", "wifi: ", "light ", "woke ", "linked ", "deep", "done", "timeout",
+        ];
+        text.lines()
+            .map(|line| line.trim_end_matches('\r'))
+            .filter(|line| ours.iter().any(|p| line.starts_with(p)))
+            .collect()
+    }
+
+    /// The whole run of the example: two light sleeps, a deep sleep, the
+    /// join after it.
+    const SLEEP_RUN: [&str; 13] = [
+        "boot 1",
+        "wifi: got ip 192.168.4.100",
+        "light 300",
+        "woke 4",
+        "linked 1",
+        "light 7000",
+        "woke 4",
+        "wifi: disconnected 200",
+        "wifi: got ip 192.168.4.100",
+        "deep",
+        "boot 2",
+        "wifi: got ip 192.168.4.100",
+        "done",
+    ];
+
+    /// The example with `capabilities` until "done" or 40 s.
+    fn sleep_run(name: &str, capabilities: &[&str]) -> (Vec<Power>, String) {
+        let radio = cosim(name, "emulated-psk", 5.0);
+        let options = ["--radio", radio.to_str().unwrap()];
+        let image = "downloads/examples/esp32s3/wifi_sleep.bin";
+        let (child, mut client) = serve_with("esp32s3", image, &options, capabilities);
+        let (powers, text) = power_until(&mut client, "done", 40 * S);
+        close(client, child);
+        std::fs::remove_dir_all(radio.parent().unwrap()).unwrap();
+        (powers, text)
+    }
+
+    /// Radio states in [from, to).
+    fn radio_between(powers: &[Power], from: u64, to: u64) -> Vec<(u64, &str)> {
+        powers
+            .iter()
+            .filter(|p| p.domain == "radio" && (from..to).contains(&p.t))
+            .map(|p| (p.t, p.state.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn sleep_turns_the_radio_off_and_the_firmware_joins_again() {
+        // emu#073 C1 to C4 with `power`. C1, C2: `off` at the deep sleep,
+        // nothing until `esp_wifi_start` after the boot. C3: it joins again.
+        // C4: each light sleep is `off` without any other radio state, `rx`
+        // at the wake-up. The 7 s sleep ends the link (R2, reason 200).
+        let (powers, text) = sleep_run("wifi-sleep", &["power", "uart"]);
+        assert_eq!(sleep_lines(&text), SLEEP_RUN, "{text:?}");
+        let cpu: Vec<_> = powers.iter().filter(|p| p.domain == "cpu").collect();
+        let ends = |state: &str| -> Vec<(u64, u64)> {
+            cpu.iter()
+                .enumerate()
+                .filter(|(_, p)| p.state == state)
+                .map(|(n, p)| (p.t, cpu.get(n + 1).map_or(u64::MAX, |next| next.t)))
+                .collect()
+        };
+        let light = ends("light_sleep");
+        assert_eq!(light.len(), 2, "{cpu:?}");
+        for (from, to) in light {
+            assert_eq!(radio_between(&powers, from, to), [(from, "off")]);
+            assert_eq!(radio_between(&powers, to, to + 1), [(to, "rx")]);
+        }
+        let deep = ends("deep_sleep");
+        assert_eq!(deep.len(), 1, "{cpu:?}");
+        let (from, boot) = deep[0];
+        assert_eq!(radio_between(&powers, from, boot), [(from, "off")]);
+        let after = radio_between(&powers, boot, u64::MAX);
+        assert_eq!(after[0].1, "rx");
+        assert!(
+            after[0].0 > boot + 10 * MS,
+            "esp_wifi_start at {} ps",
+            after[0].0
+        );
+    }
+
+    #[test]
+    fn sleep_turns_the_radio_off_also_without_power() {
+        // emu#073 C5, R3: the engine does not agree `power`. The 7 s light
+        // sleep still ends the link: the radio heard no beacon in it. Before
+        // the fix the link stayed and "wifi: disconnected 200" was missing.
+        let (powers, text) = sleep_run("wifi-sleep-plain", &["uart"]);
+        assert_eq!(powers, []);
+        assert_eq!(sleep_lines(&text), SLEEP_RUN, "{text:?}");
+    }
+
     #[test]
     fn without_radio_only_the_cpu_reports_power() {
         // Negative (emu#064 R3, eval C3): the same firmware without a Wi-Fi

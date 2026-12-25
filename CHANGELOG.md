@@ -210,6 +210,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Target `esp32s3` with `--radio`: light and deep sleep turn the simulated
+  Wi-Fi and Bluetooth LE radio off, also without an agreed `power`. Deep sleep
+  is as `EN` low; in a light sleep the radio sends and takes nothing until
+  the wake-up, so a sleep over 6 s ends a link with reason 200. Before, the
+  station stayed connected and an access point went on with its beacons.
+  QEMU reports sleep changes as `sleep <t> <state>` lines (hook ABI 1,
+  `lohuwika_emu_sleep`): run `sh scripts/build-qemu.sh` again. Example
+  `examples/esp32s3-wifi-sleep` (`wifi_sleep.bin`) (emu#073). (Z)
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)

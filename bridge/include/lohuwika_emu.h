@@ -134,6 +134,14 @@ void lohuwika_emu_power(const struct lohuwika_emu_model *model, const char *doma
 		      uint64_t clock_hz, const char *detail);
 
 /*
+ * Sleep of the chip (emu#073). Added to ABI 1 without a new number, like the
+ * inputs. <state> ("light_sleep", "deep_sleep" or "active" at the wake-up,
+ * without spaces) from now on. Always reported, also without `power 1`: the
+ * Wi-Fi world turns the radio off. Stops the run like an output.
+ */
+void lohuwika_emu_sleep(const struct lohuwika_emu_model *model, const char *state);
+
+/*
  * ADC (emu#047). Added to ABI 1 without a new number, like the inputs above.
  * Voltage of GPIO <pin> now, in uV, into <microvolts>: the emulator waits for
  * the engine's answer, no virtual time passes. <unit> (1, 2) and <channel>

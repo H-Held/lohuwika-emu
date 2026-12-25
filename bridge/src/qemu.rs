@@ -446,6 +446,43 @@ impl RadioBoard {
     }
 }
 
+/// What a QEMU run gave the Wi-Fi world: a firmware message (hex) or a
+/// sleep change of the chip (emu#073).
+enum Change {
+    Message(String),
+    Sleep(String),
+}
+
+impl Change {
+    /// Order at the same time.
+    fn rank(&self) -> u8 {
+        match self {
+            Self::Sleep(state) if state == "active" => 0,
+            Self::Message(_) => 1,
+            Self::Sleep(_) => 2,
+        }
+    }
+}
+
+/// A line with its time in ps.
+type Timed = (u64, String);
+
+/// Adds the `wifi` lines `messages` and the `sleep` lines `sleeps` of `node`.
+fn add_changes(
+    changes: &mut Vec<(String, u64, Change)>,
+    node: &str,
+    messages: Vec<Timed>,
+    sleeps: Vec<Timed>,
+) {
+    let messages = messages.into_iter().map(|(t, m)| (t, Change::Message(m)));
+    let sleeps = sleeps.into_iter().map(|(t, s)| (t, Change::Sleep(s)));
+    changes.extend(
+        messages
+            .chain(sleeps)
+            .map(|(t, c)| (node.to_string(), t, c)),
+    );
+}
+
 fn board_error(id: &str, error: &Error) -> Error {
     Error::Radio {
         code: "EMU073",
@@ -717,17 +754,29 @@ impl Qemu {
                 self.child.advance(target)?
             };
             let reached = self.child.now().as_ps();
-            let own = self.child.take_wifi().into_iter();
-            let mut messages: Vec<_> = own.map(|m| (wifi.node.clone(), m)).collect();
+            let mut messages = Vec::new();
+            let (own, sleeps) = (self.child.take_wifi(), self.child.take_sleeps());
+            add_changes(&mut messages, &wifi.node, own, sleeps);
             for board in &mut wifi.boards {
                 let sent = board.run(SimTime::from_ps(reached))?;
-                messages.extend(sent.into_iter().map(|m| (board.id.clone(), m)));
+                add_changes(&mut messages, &board.id, sent, board.child.take_sleeps());
             }
-            messages.sort_by_key(|(_, (time, _))| *time);
-            for (node, (time, text)) in messages {
-                match unhex(&text) {
-                    Some(bytes) => wifi.world.command(&node, time, &bytes)?,
-                    None => eprintln!("warning EMU071: wifi line from QEMU is no hex: '{text}'"),
+            // Same time: a wake-up first, a sleep after the messages.
+            messages.sort_by_key(|(_, time, change)| (*time, change.rank()));
+            for (node, time, change) in messages {
+                match change {
+                    Change::Message(text) => match unhex(&text) {
+                        Some(bytes) => wifi.world.command(&node, time, &bytes)?,
+                        None => {
+                            eprintln!("warning EMU071: wifi line from QEMU is no hex: '{text}'");
+                        }
+                    },
+                    // emu#073: deep sleep is as `EN` low.
+                    Change::Sleep(state) => match state.as_str() {
+                        "light_sleep" => wifi.world.light_sleep(&node, time)?,
+                        "deep_sleep" => wifi.world.power_off(&node, time)?,
+                        _ => wifi.world.wake(&node, time)?,
+                    },
                 }
             }
             wifi.world.run_until(reached.max(wifi.world.now()))?;
@@ -792,7 +841,10 @@ impl Adapter for Qemu {
         let stop = if self.wifi.is_some() {
             self.advance_wifi(until)?
         } else {
-            self.child.advance(until)?
+            let stop = self.child.advance(until)?;
+            // emu#073: only the Wi-Fi world needs them.
+            self.child.take_sleeps();
+            stop
         };
         // UART0 TX: `lohuwika_mem` report lines (emu#022 R4).
         if let Stop::Uart(uart) = &stop

@@ -108,6 +108,8 @@ build esp32 blink ledc uart_echo idle mem missing_pins validate validate/bootlog
 build esp32s3 gpio_in
 # sleep (emu#063): light and deep sleep.
 build esp32s3 sleep
+# wifi_sleep (emu#073): Wi-Fi in light and deep sleep.
+build esp32s3 esp32s3-wifi-sleep=wifi_sleep
 build esp32 gpio_in
 # adc (emu#047): one-shot ADC, one source for both chips.
 build esp32s3 esp32-adc=adc

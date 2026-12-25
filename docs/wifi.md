@@ -163,6 +163,15 @@ Disconnect reasons (`wifi_err_reason_t`):
 - `EN` low (emu#072): the radio is off at once, nothing queued goes out, no
   deauthentication. Peers lose the link by timeout. A frame on the air at that
   time still arrives. After `EN` high the firmware starts and joins again.
+- Light and deep sleep (`esp32s3`, emu#073), also without `power`: deep
+  sleep is as `EN` low. In a light sleep the radio (Wi-Fi and Bluetooth LE)
+  sends and takes nothing until the wake-up: no ACK, no beacon of an own
+  access point, frames made meanwhile are dropped, frames queued before go
+  out after it. Timers go on, so a sleep over 6 s ends the link with reason
+  200 `BEACON_TIMEOUT`; the firmware gets the event after the wake-up. As
+  on the chip: ESP-IDF, `sleep_modes.rst`: "Wi-Fi and Bluetooth connections
+  are not maintained in Deep-sleep or Light-sleep mode". Example:
+  [examples/esp32s3-wifi-sleep/](../examples/esp32s3-wifi-sleep/main/main.c).
 - Radio states `off`, `rx`, `tx` as `power` messages: [power.md](power.md).
 
 ## Firmware link (lohuwika-wifi device)
