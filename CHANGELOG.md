@@ -221,6 +221,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `atmega328p` without agreed `pwm` (emu#070): timer PWM edges come from the
+  timer model of emu#009, not from simavr 1.7. Fixed: pin low at `OCRnx` =
+  TOP, no edges in phase correct modes with fixed TOP, period `TOP + 1`
+  instead of `2 * TOP` in phase correct modes with TOP in `ICR1` or `OCRnA`,
+  `PORTx` writes on a timer pin, edges up to 3 cycles late. With `pwm`, the
+  extra edge of simavr at the start of a phase correct PWM is gone. Users
+  must run `sh scripts/fetch-avr.sh` again. (Z)
 - `serve --module` no longer offers pads the module has no pin for
   (`not_led_out` of the chip matrix: ESP32 GPIO37, GPIO38; ESP32-S3-WROOM-1
   GPIO33, GPIO34, without PSRAM GPIO26). `pinmap` refuses them with `P0010`
