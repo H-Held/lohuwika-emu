@@ -940,6 +940,11 @@ mod sleep;
 #[cfg(target_os = "linux")]
 #[path = "esp32/matrix.rs"]
 mod matrix;
+// emu#097: edge cases of the I2C master model (address NACK without ack
+// check, END, ESP32 stop hold).
+#[cfg(target_os = "linux")]
+#[path = "esp32/i2c_wire.rs"]
+mod i2c_wire;
 
 // Memory limits and NVS retention per chip matrix (emu#080).
 #[path = "esp32/memory_matrix.rs"]

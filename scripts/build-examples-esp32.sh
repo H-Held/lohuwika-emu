@@ -128,6 +128,8 @@ build esp32 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receive
 # matrix (emu#079): command firmware of the chip matrix run, both chips.
 build esp32s3 matrix
 build esp32 matrix
+# i2c_wire (emu#097): edge cases of the I2C master model, ESP32.
+build esp32 i2c_wire
 # memory (emu#080): memory limits and NVS retention per matrix, both chips;
 # memory/octal for octal PSRAM: downloads/examples/esp32s3/memory/octal.bin.
 mkdir -p downloads/examples/esp32s3/memory

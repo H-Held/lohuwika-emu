@@ -221,6 +221,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#097): I2C master edge cases. After an address NACK
+  with ack check off, the rest of the `WRITE` goes out as data bytes that
+  no device takes; before, a data byte such as 0x90 addressed the ESP32's
+  `tmp105`. A command that adds no line change after `END` keeps SCL and
+  SDA at their levels. The ESP32 stop hold time uses all 14 bits. QEMU
+  patch `0027`; run `sh scripts/build-qemu.sh` again. Test firmware
+  `examples/esp32/i2c_wire`, tests `cli/tests/esp32/i2c_wire.rs`. (Z)
 - ESP32, ESP32-S3 (emu#089): SPI2 master transfers end. SCLK, MOSI and CS
   come out on the pads of the GPIO matrix at the rate of `SPI_CLOCK`, MISO
   is read from its pad; then the done bit and its interrupt. A pad that the
