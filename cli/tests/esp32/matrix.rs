@@ -315,8 +315,8 @@ fn an_i2c_wire_without_start_or_stop_is_refused() {
 #[test]
 fn the_i2c_cells_of_088_run() {
     // emu#088 R2: no `i2c` cell is a gap; the cells of its gap test run in
-    // the every-cell tests. Negative: `spi-out` is not among them, ESP32
-    // GPIO1 stays gap emu#090.
+    // the every-cell tests. Negative: `uart-tx` (gap emu#090) is not among
+    // them, ESP32 GPIO1 stays gap emu#090.
     for chip in ["esp32", "esp32s3"] {
         let cells = plan(&builtin(chip));
         let i2c: Vec<&Cell> = cells
@@ -336,8 +336,10 @@ fn the_i2c_cells_of_088_run() {
             assert!(ok, "{chip}: GPIO{} i2c {:?}", cell.gpio, cell.status);
         }
     }
-    assert_eq!(fixed("esp32", 4, Function::SpiOut), None);
-    assert!(gap("esp32", 4, Function::SpiOut).is_some_and(|t| t.starts_with("emu#089")));
+    // TC-089-2: the cell outside emu#088 was `spi-out`, closed by emu#089;
+    // now `uart-tx`, still gap emu#090.
+    assert_eq!(fixed("esp32", 4, Function::UartTx), None);
+    assert!(gap("esp32", 4, Function::UartTx).is_some_and(|t| t.starts_with("emu#090")));
     assert!(gap("esp32", 1, Function::I2c).is_some_and(|t| t.starts_with("emu#090")));
 }
 
