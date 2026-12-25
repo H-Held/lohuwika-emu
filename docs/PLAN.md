@@ -164,7 +164,7 @@ E3 emu#007, E7 emu#008. Cross-cutting: EMU-05 emu#002 (licence hygiene),
 EMU-06 emu#003 (version info).
 
 State 2026-12-08: E1 on `dev` (emu#005): GPIO, timer PWM as edges, ADC,
-UART. `pwm` message: emu#009
+UART. 2026-12-19: `pwm` message (emu#009)
 ([decision](../decisions/closed/2026-12-08-005-avr-pwm-emu012.md)).
 
 State 2026-12-09: E2 base on `ticket/006-esp32-qemu` (emu#006): GPIO, LEDC

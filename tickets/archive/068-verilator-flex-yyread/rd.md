@@ -1,10 +1,10 @@
 # 068 - fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice)
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one condition in one script)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 065)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/068-verilator-flex-yyread
 - Merge into: dev

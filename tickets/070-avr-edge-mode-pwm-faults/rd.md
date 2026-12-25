@@ -1,6 +1,6 @@
 # 070 - AVR without `pwm`: wrong or missing PWM edges of simavr
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (edges from the timer model of emu#009 instead of simavr)
 - Task: none
 - Requested by: dennisclaude1 (found by emu#009)

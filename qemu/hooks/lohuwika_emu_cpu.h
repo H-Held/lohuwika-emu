@@ -15,6 +15,11 @@
 void lohuwika_emu_cpu_waiti(int index);
 /* Core <index> leaves the halt of a WAITI: "active" with its clock. */
 void lohuwika_emu_cpu_wake(int index);
+/* The chip sleeps (emu#063): <state> "light_sleep" or "deep_sleep". Until
+ * the end nothing else is reported. */
+void lohuwika_emu_cpu_sleep(const char *state);
+/* The sleep ends: "active" with the clock. */
+void lohuwika_emu_cpu_sleep_end(void);
 /* CPU clock from reset, not reported. */
 void lohuwika_emu_cpu_clock_reset(uint64_t hz);
 /* The firmware set the CPU clock: "active <hz>" when it changed. */

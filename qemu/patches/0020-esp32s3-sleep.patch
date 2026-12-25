@@ -1,0 +1,840 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#063): light and deep sleep of the ESP32-S3. RTC_CNTL has
+# the sleep registers, the main timer alarm and the wake-up sources timer,
+# GPIO (light sleep) and EXT1. In light sleep the cores, the system timer and
+# the timer groups stand still. After a deep sleep the chip boots again
+# (reset cause 5) with the RTC memory and the RTC time kept. RC_SLOW runs at
+# 136 kHz, as the calibration reports it (QEMU had 150 kHz). States go to
+# qemu/hooks/lohuwika_emu_cpu.c. EN low and high also reset RTC_CNTL.
+# Applies after 0001 to 0019 (scripts/build-qemu.sh).
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -185,6 +185,30 @@ static void esp32_gpio_update_irq(Esp32GpioState *s)
+     qemu_set_irq(s->irq, esp32_gpio_cpu_int(s, s->pcpu_ena | s->acpu_ena) != 0);
+ }
+ 
++/* GPIO_PINn_WAKEUP_ENABLE */
++#define PIN_WAKEUP(v)       (((v) >> 10) & 1)
++
++/* lohuwika-emu (emu#063) */
++uint64_t esp32_gpio_pads(Esp32GpioState *s)
++{
++    return esp32_gpio_pad_levels(s);
++}
++
++bool esp32_gpio_wakeup(Esp32GpioState *s)
++{
++    uint64_t pads = esp32_gpio_pad_levels(s);
++
++    for (unsigned pin = 0; pin < s->num_gpios && pin < ESP_GPIO_MAX_PINS; pin++) {
++        unsigned type = PIN_INT_TYPE(s->pin_regs[pin]);
++        bool high = (pads >> pin) & 1;
++        if (has_pin(s, pin) && PIN_WAKEUP(s->pin_regs[pin]) &&
++            ((type == 4 && !high) || (type == 5 && high))) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ void esp32_gpio_input(Esp32GpioState *s, unsigned pin, int level)
+ {
+     if (!has_pin(s, pin)) {
+--- a/hw/misc/esp32s3_rtc_cntl.c
++++ b/hw/misc/esp32s3_rtc_cntl.c
+@@ -24,6 +24,161 @@
+ static void esp32s3_rtc_update_cpu_stall(Esp32s3RtcCntlState* s);
+ static void esp32s3_rtc_update_clk(Esp32s3RtcCntlState* s);
+ 
++/*
++ * lohuwika-emu (emu#063): light and deep sleep. SLEEP_EN starts the sleep
++ * (DG_WRAP_PD_EN: deep) unless an enabled reject source is active already.
++ * The sleep ends at the main timer alarm, at a GPIO level (light sleep) or
++ * at EXT1; the CPU runs after the clocks are back (XTL_BUF_WAIT, CK8M_WAIT).
++ * The machine stops and starts the rest of the chip (line "sleep").
++ */
++#define WAKEUP_DELAY_CYCLES 4   /* ESP-IDF: RTC_CNTL_WAKEUP_DELAY_CYCLES */
++
++static int64_t rtc_cycles_to_ns(Esp32s3RtcCntlState *s, uint64_t cycles)
++{
++    return muldiv64_round_up(cycles, NANOSECONDS_PER_SECOND, s->rtc_slowclk_freq);
++}
++
++static bool rtc_alarm_reached(Esp32s3RtcCntlState *s)
++{
++    return s->alarm_en && qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) >=
++                              s->time_base_ns + rtc_cycles_to_ns(s, s->alarm);
++}
++
++/* Wake-up sources active now, not masked. */
++static uint32_t rtc_wake_sources(Esp32s3RtcCntlState *s, bool deep)
++{
++    uint32_t sel = FIELD_EX32(s->ext_wakeup1_reg, RTC_CNTL_EXT_WAKEUP1, SEL);
++    bool high = FIELD_EX32(s->ext_wakeup_conf_reg, RTC_CNTL_EXT_WAKEUP_CONF, EXT_WAKEUP1_LV);
++    uint32_t sources = 0;
++
++    if ((high ? s->rtc_pads : ~s->rtc_pads) & sel) {
++        sources |= ESP32S3_RTC_WAKE_EXT1;
++    }
++    if (s->gpio_wake && !deep) {
++        sources |= ESP32S3_RTC_WAKE_GPIO;
++    }
++    if (rtc_alarm_reached(s)) {
++        sources |= ESP32S3_RTC_WAKE_TIMER;
++    }
++    return sources;
++}
++
++/* Asleep: ends the sleep when an enabled source is active. */
++static void rtc_check_wake(Esp32s3RtcCntlState *s)
++{
++    if (s->sleep == ESP32S3_RTC_AWAKE || s->waking) {
++        return;
++    }
++    uint32_t cause = rtc_wake_sources(s, s->sleep == ESP32S3_RTC_DEEP_SLEEP) &
++                     FIELD_EX32(s->wakeup_state_reg, RTC_CNTL_WAKEUP_STATE, WAKEUP_ENA);
++    if (!cause) {
++        return;
++    }
++    s->waking = true;
++    s->wakeup_cause = cause;
++    if (cause & ESP32S3_RTC_WAKE_EXT1) {
++        uint32_t sel = FIELD_EX32(s->ext_wakeup1_reg, RTC_CNTL_EXT_WAKEUP1, SEL);
++        bool high = FIELD_EX32(s->ext_wakeup_conf_reg, RTC_CNTL_EXT_WAKEUP_CONF, EXT_WAKEUP1_LV);
++        s->ext_wakeup1_status |= (high ? s->rtc_pads : ~s->rtc_pads) & sel;
++    }
++    uint32_t wait = FIELD_EX32(s->timer1_reg, RTC_CNTL_TIMER1, XTL_BUF_WAIT) +
++                    FIELD_EX32(s->timer1_reg, RTC_CNTL_TIMER1, CK8M_WAIT) + WAKEUP_DELAY_CYCLES;
++    timer_mod_ns(&s->wake_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + rtc_cycles_to_ns(s, wait));
++}
++
++static void rtc_sleep_start(Esp32s3RtcCntlState *s)
++{
++    if (s->read_pads) {
++        s->read_pads(s->read_pads_opaque);
++    }
++    bool deep = FIELD_EX32(s->dig_pwc_reg, RTC_CNTL_DIG_PWC, DG_WRAP_PD_EN);
++    bool may_reject = deep
++        ? FIELD_EX32(s->slp_reject_conf_reg, RTC_CNTL_SLP_REJECT_CONF, DEEP_SLP_REJECT_EN)
++        : FIELD_EX32(s->slp_reject_conf_reg, RTC_CNTL_SLP_REJECT_CONF, LIGHT_SLP_REJECT_EN);
++    uint32_t reject = rtc_wake_sources(s, deep) &
++                      FIELD_EX32(s->slp_reject_conf_reg, RTC_CNTL_SLP_REJECT_CONF, SLEEP_REJECT_ENA);
++
++    if (may_reject && reject) {
++        s->reject_cause = reject;
++        s->int_raw |= R_RTC_CNTL_INT_RAW_SLP_REJECT_MASK;
++        return;
++    }
++    s->wakeup_cause = 0;
++    s->sleep = deep ? ESP32S3_RTC_DEEP_SLEEP : ESP32S3_RTC_LIGHT_SLEEP;
++    qemu_set_irq(s->sleep_req, s->sleep);
++    rtc_check_wake(s);
++}
++
++static void rtc_alarm_cb(void *opaque)
++{
++    Esp32s3RtcCntlState *s = opaque;
++
++    s->int_raw |= R_RTC_CNTL_INT_RAW_MAIN_TIMER_MASK;
++    rtc_check_wake(s);
++}
++
++static void rtc_wake_cb(void *opaque)
++{
++    Esp32s3RtcCntlState *s = opaque;
++
++    if (s->sleep == ESP32S3_RTC_DEEP_SLEEP) {
++        s->reset_cause[0] = ESP32_DEEPSLEEP_RESET;
++        s->reset_cause[1] = ESP32_DEEPSLEEP_RESET;
++        s->keep_time = true;
++    }
++    s->sleep = ESP32S3_RTC_AWAKE;
++    s->waking = false;
++    s->int_raw |= R_RTC_CNTL_INT_RAW_SLP_WAKEUP_MASK;
++    qemu_set_irq(s->sleep_req, ESP32S3_RTC_AWAKE);
++}
++
++static void rtc_alarm_update(Esp32s3RtcCntlState *s)
++{
++    if (s->alarm_en) {
++        timer_mod_ns(&s->alarm_timer, s->time_base_ns + rtc_cycles_to_ns(s, s->alarm));
++    } else {
++        timer_del(&s->alarm_timer);
++    }
++}
++
++void esp32s3_rtc_cntl_pads(Esp32s3RtcCntlState *s, uint32_t rtc_pads, bool gpio_wake)
++{
++    s->rtc_pads = rtc_pads;
++    s->gpio_wake = gpio_wake;
++    rtc_check_wake(s);
++}
++
++void esp32s3_rtc_cntl_sleep_cancel(Esp32s3RtcCntlState *s)
++{
++    timer_del(&s->alarm_timer);
++    timer_del(&s->wake_timer);
++    s->alarm_en = false;
++    s->sleep = ESP32S3_RTC_AWAKE;
++    s->waking = false;
++}
++
++void esp32s3_rtc_cntl_power_on(Esp32s3RtcCntlState *s)
++{
++    esp32s3_rtc_cntl_sleep_cancel(s);
++    for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++        s->reset_cause[i] = ESP32_POWERON_RESET;
++        s->stat_vector_sel[i] = true;
++    }
++    memset(s->scratch_reg, 0, sizeof(s->scratch_reg));
++    s->alarm = 0;
++    s->state0_reg = 0;
++    s->timer1_reg = 0;
++    s->wakeup_state_reg = 0;
++    s->slp_reject_conf_reg = 0;
++    s->ext_wakeup_conf_reg = 0;
++    s->ext_wakeup1_reg = 0;
++    s->ext_wakeup1_status = 0;
++    s->dig_pwc_reg = 0;
++    s->int_raw = 0;
++    s->wakeup_cause = 0;
++    s->reject_cause = 0;
++}
++
+ static uint64_t esp32s3_rtc_cntl_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(opaque);
+@@ -66,6 +221,47 @@ static uint64_t esp32s3_rtc_cntl_read(void *opaque, hwaddr addr, unsigned int si
+         r = s->sw_cpu_stall_reg;
+         break;
+ 
++    /* lohuwika-emu (emu#063) */
++    case A_RTC_CNTL_SLP_TIMER0:
++        r = s->alarm & UINT32_MAX;
++        break;
++    case A_RTC_CNTL_SLP_TIMER1:
++        r = s->alarm >> 32;
++        break;
++    case A_RTC_CNTL_STATE0:
++        r = s->state0_reg;
++        break;
++    case A_RTC_CNTL_TIMER1:
++        r = s->timer1_reg;
++        break;
++    case A_RTC_CNTL_WAKEUP_STATE:
++        r = s->wakeup_state_reg;
++        break;
++    case A_RTC_CNTL_INT_RAW:
++        r = s->int_raw;
++        break;
++    case A_RTC_CNTL_EXT_WAKEUP_CONF:
++        r = s->ext_wakeup_conf_reg;
++        break;
++    case A_RTC_CNTL_SLP_REJECT_CONF:
++        r = s->slp_reject_conf_reg;
++        break;
++    case A_RTC_CNTL_DIG_PWC:
++        r = s->dig_pwc_reg;
++        break;
++    case A_RTC_CNTL_EXT_WAKEUP1:
++        r = s->ext_wakeup1_reg;
++        break;
++    case A_RTC_CNTL_EXT_WAKEUP1_STATUS:
++        r = s->ext_wakeup1_status;
++        break;
++    case A_RTC_CNTL_SLP_REJECT_CAUSE:
++        r = s->reject_cause;
++        break;
++    case A_RTC_CNTL_SLP_WAKEUP_CAUSE:
++        r = s->wakeup_cause;
++        break;
++
+     case A_RTC_CNTL_STORE4:
+     case A_RTC_CNTL_STORE5:
+     case A_RTC_CNTL_STORE6:
+@@ -136,6 +332,50 @@ static void esp32s3_rtc_cntl_write(void *opaque, hwaddr addr, uint64_t value,
+         esp32s3_rtc_update_cpu_stall(s);
+         break;
+ 
++    /* lohuwika-emu (emu#063) */
++    case A_RTC_CNTL_SLP_TIMER0:
++        s->alarm = deposit64(s->alarm, 0, 32, value);
++        break;
++    case A_RTC_CNTL_SLP_TIMER1:
++        s->alarm = deposit64(s->alarm, 32, 16, value);
++        s->alarm_en = FIELD_EX32(value, RTC_CNTL_SLP_TIMER1, MAIN_TIMER_ALARM_EN);
++        rtc_alarm_update(s);
++        break;
++    case A_RTC_CNTL_STATE0:
++        if (value & R_RTC_CNTL_STATE0_SLP_REJECT_CAUSE_CLR_MASK) {
++            s->reject_cause = 0;
++        }
++        s->state0_reg = value & ~(R_RTC_CNTL_STATE0_SLEEP_EN_MASK |
++                                  R_RTC_CNTL_STATE0_SLP_REJECT_CAUSE_CLR_MASK);
++        if (value & R_RTC_CNTL_STATE0_SLEEP_EN_MASK) {
++            rtc_sleep_start(s);
++        }
++        break;
++    case A_RTC_CNTL_TIMER1:
++        s->timer1_reg = value;
++        break;
++    case A_RTC_CNTL_WAKEUP_STATE:
++        s->wakeup_state_reg = value;
++        break;
++    case A_RTC_CNTL_INT_CLR:
++        s->int_raw &= ~value;
++        break;
++    case A_RTC_CNTL_EXT_WAKEUP_CONF:
++        s->ext_wakeup_conf_reg = value;
++        break;
++    case A_RTC_CNTL_SLP_REJECT_CONF:
++        s->slp_reject_conf_reg = value;
++        break;
++    case A_RTC_CNTL_DIG_PWC:
++        s->dig_pwc_reg = value;
++        break;
++    case A_RTC_CNTL_EXT_WAKEUP1:
++        if (value & R_RTC_CNTL_EXT_WAKEUP1_STATUS_CLR_MASK) {
++            s->ext_wakeup1_status = 0;
++        }
++        s->ext_wakeup1_reg = value & R_RTC_CNTL_EXT_WAKEUP1_SEL_MASK;
++        break;
++
+     case A_RTC_CNTL_STORE4:
+     case A_RTC_CNTL_STORE5:
+     case A_RTC_CNTL_STORE6:
+@@ -164,7 +404,9 @@ static void esp32s3_rtc_update_cpu_stall(Esp32s3RtcCntlState* s)
+ 
+ static void esp32s3_rtc_update_clk(Esp32s3RtcCntlState* s)
+ {
+-    const uint32_t slowclk_freq[] = {150000, 32768, 8000000/256};
++    /* lohuwika-emu (emu#063): RC_SLOW 136 kHz (datasheet), as the timer group
++     * model tells ESP-IDF's calibration; with 150 kHz a sleep was 10 % short */
++    const uint32_t slowclk_freq[] = {136000, 32768, 8000000/256};
+     const uint32_t fastclk_freq[] = {s->xtal_apb_freq / 4, 8000000};
+     s->rtc_slowclk_freq = slowclk_freq[s->rtc_slowclk];
+     s->rtc_fastclk_freq = fastclk_freq[s->rtc_fastclk];
+@@ -181,7 +423,11 @@ static void esp32s3_rtc_cntl_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(obj);
+ 
+-    s->time_base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    /* lohuwika-emu (emu#063): the RTC time goes on through a deep sleep */
++    if (!s->keep_time) {
++        s->time_base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    }
++    s->keep_time = false;
+ }
+ 
+ static void esp32s3_rtc_cntl_realize(DeviceState *dev, Error **errp)
+@@ -201,6 +447,9 @@ static void esp32s3_rtc_cntl_init(Object *obj)
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->cpu_reset_req[0], ESP32S3_RTC_CPU_RESET_GPIO, ESP32S3_CPU_COUNT);
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->cpu_stall_req[0], ESP32S3_RTC_CPU_STALL_GPIO, ESP32S3_CPU_COUNT);
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);
++    qdev_init_gpio_out_named(DEVICE(sbd), &s->sleep_req, ESP32S3_RTC_SLEEP_GPIO, 1);
++    timer_init_ns(&s->alarm_timer, QEMU_CLOCK_VIRTUAL, rtc_alarm_cb, s);
++    timer_init_ns(&s->wake_timer, QEMU_CLOCK_VIRTUAL, rtc_wake_cb, s);
+ 
+     for (int i = 0; i < ESP32S3_CPU_COUNT; ++i) {
+         s->reset_cause[i] = ESP32_POWERON_RESET;
+--- a/hw/timer/esp_systimer.c
++++ b/hw/timer/esp_systimer.c
+@@ -192,6 +192,32 @@ static void esp_systimer_comparator_reprogram_all(ESPSysTimerState* s) {
+ }
+ 
+ 
++/* lohuwika-emu (emu#063) */
++void esp_systimer_stop(ESPSysTimerState *s)
++{
++    s->stopped_at = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    for (int i = 0; i < ESP_SYSTIMER_COMP_COUNT; i++) {
++        s->stopped_expire[i] = timer_expire_time_ns(&s->comparators[i].qtimer);
++        timer_del(&s->comparators[i].qtimer);
++    }
++}
++
++void esp_systimer_resume(ESPSysTimerState *s)
++{
++    const int64_t slept = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - s->stopped_at;
++
++    for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
++        s->counter[i].base += slept;
++    }
++    for (int i = 0; i < ESP_SYSTIMER_COMP_COUNT; i++) {
++        s->comparators[i].expire_time += slept;
++        if (s->stopped_expire[i] >= 0) {
++            timer_mod_ns(&s->comparators[i].qtimer, s->stopped_expire[i] + slept);
++        }
++    }
++}
++
++
+ static uint32_t esp_systimer_comparator_get_conf(ESPSysTimerComp *comp)
+ {
+     uint32_t reg = comp->period & R_SYSTIMER_TARGET0_CONF_PERIOD_MASK;
+--- a/hw/timer/esp_timg.c
++++ b/hw/timer/esp_timg.c
+@@ -89,6 +89,32 @@ static void esp_virtual_counter_reset(ESPVirtualCounter* counter)
+ }
+ 
+ 
++/* lohuwika-emu (emu#063) */
++void esp_timg_stop(ESPTimgState *s)
++{
++    ESPVirtualCounter *counters[] = { &s->t0.counter, &s->t1.counter, &s->wdt.counter };
++
++    s->stopped_at = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    for (int i = 0; i < ARRAY_SIZE(counters); i++) {
++        s->stopped_expire[i] = timer_expire_time_ns(&counters[i]->timer);
++        timer_del(&counters[i]->timer);
++    }
++}
++
++void esp_timg_resume(ESPTimgState *s)
++{
++    ESPVirtualCounter *counters[] = { &s->t0.counter, &s->t1.counter, &s->wdt.counter };
++    const int64_t slept = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - s->stopped_at;
++
++    for (int i = 0; i < ARRAY_SIZE(counters); i++) {
++        counters[i]->base += slept;
++        if (s->stopped_expire[i] >= 0) {
++            timer_mod_ns(&counters[i]->timer, s->stopped_expire[i] + slept);
++        }
++    }
++}
++
++
+ /**
+  * @brief Function called when an update of the RTC Calibration register is requested
+  *        Perform the required calibration simulation here and update the register.
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -64,6 +64,7 @@
+ #include "hw/gpio/esp32s3_gpio.h"
+ #include "hw/misc/esp32s3_ledc.h"
+ #include "hw/misc/lohuwika_emu.h"
++#include "hw/misc/lohuwika_emu_cpu.h"
+ #include "hw/misc/esp32s3_xts_aes.h"
+ #include "hw/misc/esp32s3_pms.h"
+ #include "hw/net/can/esp32s3_twai.h"
+@@ -174,6 +175,8 @@ typedef struct Esp32s3SocState {
+ 
+     /* lohuwika-emu (emu#053): clk-in of both cores */
+     Clock *cpu_clk;
++    /* lohuwika-emu (emu#063): both cores stop while the chip sleeps. */
++    Esp32s3RtcSleep lohuwika_sleep;
+ } Esp32s3SocState;
+ 
+ 
+@@ -215,7 +218,8 @@ static void esp32s3_dig_reset(void *opaque, int n, int level)
+ static void esp32s3_update_runstall(Esp32s3SocState *s, int n)
+ {
+     CPUXtensaState *env = &s->cpu[n].env;
+-    bool hold = s->cpu_stall_level[n] || timer_pending(s->cpu_reset_hold[n]) || s->lohuwika_held;
++    bool hold = s->cpu_stall_level[n] || timer_pending(s->cpu_reset_hold[n]) || s->lohuwika_held ||
++                s->lohuwika_sleep != ESP32S3_RTC_AWAKE;
+ 
+     if (hold == env->runstall) {
+         return;
+@@ -368,6 +372,116 @@ static void esp32s3_lohuwika_efuses(Esp32s3SocState *s)
+     efuse->efuses_internal.blocks.rd_repeat_data3 |= bits;
+ }
+ 
++/*
++ * Reset of the whole chip, now: this runs as a virtual timer on the (single,
++ * -icount) vCPU thread, so no core executes. A reset request would wait for
++ * the main loop, and meanwhile the idle cores would let the clock jump to the
++ * next deadline. RTC memory and RTC_CNTL keep their content.
++ */
++static void esp32s3_lohuwika_reset(Esp32s3SocState *s)
++{
++    for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++        s->cpu_stall_level[i] = false;
++    }
++    s->requested_reset = 0;
++    qemu_system_reset(SHUTDOWN_CAUSE_SUBSYSTEM_RESET);
++    /*
++     * The system timer counters keep counting through a device reset (the ROM
++     * resets the peripheral and expects time to go on); after power-on they
++     * start at 0.
++     */
++    const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
++        ESPSysTimerCounter *counter = &s->systimer.parent.counter[i];
++        counter->value = 0;
++        counter->toload = 0;
++        counter->flushed = 0;
++        counter->frac = 0;
++        counter->base = now;
++    }
++}
++
++/*
++ * The digital part has no power (EN low, deep sleep): cores stop, outputs
++ * float (reported as low), the internal SRAM loses its content. The last
++ * matters: the APP CPU's ROM waits for a boot address in RAM, which would
++ * still hold the old firmware's after the reset.
++ */
++static void esp32s3_lohuwika_digital_off(Esp32s3SocState *s)
++{
++    static const int sram[] = { ESP32S3_MEMREGION_DRAM, ESP32S3_MEMREGION_IRAM };
++
++    /* Reports first: see esp32s3_lohuwika_sleep() */
++    esp32_gpio_release(&s->gpio.parent);
++    for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++        esp32s3_update_runstall(s, i);
++    }
++    for (size_t i = 0; i < ARRAY_SIZE(sram); i++) {
++        address_space_set(&address_space_memory, esp32s3_memmap[sram[i]].base, 0,
++                          esp32s3_memmap[sram[i]].size, MEMTXATTRS_UNSPECIFIED);
++    }
++}
++
++/* lohuwika-emu (emu#063): pad levels for the wake-up sources. */
++static void esp32s3_lohuwika_pads(void *opaque)
++{
++    Esp32s3SocState *s = opaque;
++
++    esp32s3_rtc_cntl_pads(&s->rtc_cntl, esp32_gpio_pads(&s->gpio.parent) & MAKE_64BIT_MASK(0, 22),
++                          esp32_gpio_wakeup(&s->gpio.parent));
++}
++
++/*
++ * lohuwika-emu (emu#063): the chip falls asleep or wakes up. Light sleep: the
++ * timers on the XTAL and APB clocks stand still, the firmware goes on after
++ * the call. Deep sleep: the digital part has no power, the chip boots again
++ * with the RTC memory and time kept.
++ *
++ * Order: with both cores stopped, setting a timer lets the -icount clock jump
++ * to the next deadline at once. So reports (they set the bridge's timer) come
++ * before the stop, and a core runs again before any timer is set.
++ *
++ * Core 1 starts WAKE_CORE1_NS after core 0: when both become ready at once,
++ * the state of the vCPU loop decides which one takes the first turn (4 us).
++ */
++#define WAKE_CORE1_NS 1000
++
++static void esp32s3_lohuwika_sleep(void *opaque, int n, int level)
++{
++    Esp32s3SocState *s = ESP32S3_SOC(opaque);
++    Esp32s3RtcSleep before = s->lohuwika_sleep;
++
++    if (level == ESP32S3_RTC_LIGHT_SLEEP) {
++        lohuwika_emu_cpu_sleep("light_sleep");
++        s->lohuwika_sleep = level;
++        esp_systimer_stop(&s->systimer.parent);
++        for (int i = 0; i < ARRAY_SIZE(s->timg); i++) {
++            esp_timg_stop(&s->timg[i]);
++        }
++        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++            esp32s3_update_runstall(s, i);
++        }
++    } else if (level == ESP32S3_RTC_DEEP_SLEEP) {
++        lohuwika_emu_cpu_sleep("deep_sleep");
++        s->lohuwika_sleep = level;
++        esp32s3_lohuwika_digital_off(s);
++    } else {
++        s->lohuwika_sleep = level;
++        esp32s3_update_runstall(s, 0);
++        if (before == ESP32S3_RTC_DEEP_SLEEP) {
++            esp32s3_lohuwika_reset(s);
++        } else {
++            esp_systimer_resume(&s->systimer.parent);
++            for (int i = 0; i < ARRAY_SIZE(s->timg); i++) {
++                esp_timg_resume(&s->timg[i]);
++            }
++        }
++        timer_mod(s->cpu_reset_hold[1], qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + WAKE_CORE1_NS);
++        esp32s3_update_runstall(s, 1);
++        lohuwika_emu_cpu_sleep_end();
++    }
++}
++
+ static void esp32s3_lohuwika_boot(Esp32s3SocState *s, bool reset)
+ {
+     int g0 = s->lohuwika_level[0], g3 = s->lohuwika_level[3];
+@@ -385,31 +499,10 @@ static void esp32s3_lohuwika_boot(Esp32s3SocState *s, bool reset)
+     esp32s3_lohuwika_efuses(s);
+     s->lohuwika_held = false;
+     if (reset) {
+-        /*
+-         * Power-on reset of the whole chip, now: this runs as a virtual
+-         * timer on the (single, -icount) vCPU thread, so no core executes.
+-         * A reset request would wait for the main loop, and meanwhile the
+-         * idle cores would let the clock jump to the next deadline.
+-         */
+-        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
+-            s->cpu_stall_level[i] = false;
+-        }
+-        s->requested_reset = 0;
+-        qemu_system_reset(SHUTDOWN_CAUSE_SUBSYSTEM_RESET);
+-        /*
+-         * The system timer counters keep counting through a device reset
+-         * (the ROM resets the peripheral and expects time to go on); after
+-         * power-on they start at 0.
+-         */
+-        const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+-        for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
+-            ESPSysTimerCounter *counter = &s->systimer.parent.counter[i];
+-            counter->value = 0;
+-            counter->toload = 0;
+-            counter->flushed = 0;
+-            counter->frac = 0;
+-            counter->base = now;
+-        }
++        /* Power-on: the RTC domain too (emu#063) */
++        esp32s3_rtc_cntl_power_on(&s->rtc_cntl);
++        esp32s3_lohuwika_reset(s);
++        lohuwika_emu_cpu_sleep_end();
+     } else {
+         for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
+             esp32s3_update_runstall(s, i);
+@@ -433,30 +526,22 @@ static void esp32s3_lohuwika_input(void *opaque, unsigned pin, int level)
+         if (level) {
+             esp32s3_lohuwika_boot(s, true);
+         } else {
+-            /*
+-             * Chip off: cores stop, outputs float (reported as low), the
+-             * internal SRAM loses its content. The last matters: the APP
+-             * CPU's ROM waits for a boot address in RAM, which would still
+-             * hold the old firmware's after the reset.
+-             */
+-            static const int sram[] = {
+-                ESP32S3_MEMREGION_DRAM, ESP32S3_MEMREGION_IRAM,
+-                ESP32S3_MEMREGION_RTCSLOW, ESP32S3_MEMREGION_RTCFAST,
+-            };
++            /* Chip off, the RTC memory loses its content too. */
++            static const int rtc[] = { ESP32S3_MEMREGION_RTCSLOW, ESP32S3_MEMREGION_RTCFAST };
+             s->lohuwika_held = true;
+-            for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
+-                esp32s3_update_runstall(s, i);
+-            }
+-            for (size_t i = 0; i < ARRAY_SIZE(sram); i++) {
+-                address_space_set(&address_space_memory, esp32s3_memmap[sram[i]].base, 0,
+-                                  esp32s3_memmap[sram[i]].size, MEMTXATTRS_UNSPECIFIED);
++            esp32s3_rtc_cntl_sleep_cancel(&s->rtc_cntl);
++            s->lohuwika_sleep = ESP32S3_RTC_AWAKE;
++            esp32s3_lohuwika_digital_off(s);
++            for (size_t i = 0; i < ARRAY_SIZE(rtc); i++) {
++                address_space_set(&address_space_memory, esp32s3_memmap[rtc[i]].base, 0,
++                                  esp32s3_memmap[rtc[i]].size, MEMTXATTRS_UNSPECIFIED);
+             }
+-            esp32_gpio_release(&s->gpio.parent);
+         }
+     } else if (pin < ESP_GPIO_MAX_PINS) {
+         s->lohuwika_level[pin] = level;
+         /* lohuwika-emu (emu#046): every GPIO is an input */
+         esp32_gpio_input(&s->gpio.parent, pin, level);
++        esp32s3_lohuwika_pads(s);
+     }
+ }
+ 
+@@ -659,6 +744,10 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+ 
+     qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_DIG_RESET_GPIO, 0,
+                                 qdev_get_gpio_in_named(dev, ESP32S3_RTC_DIG_RESET_GPIO, 0));
++    s->rtc_cntl.read_pads = esp32s3_lohuwika_pads;
++    s->rtc_cntl.read_pads_opaque = s;
++    qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_SLEEP_GPIO, 0,
++                                qdev_get_gpio_in_named(dev, ESP32S3_RTC_SLEEP_GPIO, 0));
+     qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_CLK_UPDATE_GPIO, 0,
+                                 qdev_get_gpio_in_named(dev, ESP32S3_RTC_CLK_UPDATE_GPIO, 0));
+     for (int i = 0; i < ms->smp.cpus; ++i) {
+@@ -816,6 +905,7 @@ static void esp32s3_soc_init(Object *obj)
+     qdev_init_gpio_in_named(DEVICE(s), esp32s3_cpu_reset,  ESP32S3_RTC_CPU_RESET_GPIO, ESP32S3_CPU_COUNT);
+     qdev_init_gpio_in_named(DEVICE(s), esp32s3_cpu_stall,  ESP32S3_RTC_CPU_STALL_GPIO, ESP32S3_CPU_COUNT);
+     qdev_init_gpio_in_named(DEVICE(s), esp32s3_clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);
++    qdev_init_gpio_in_named(DEVICE(s), esp32s3_lohuwika_sleep, ESP32S3_RTC_SLEEP_GPIO, 1);
+ 
+     object_initialize_child(obj, "twai", &s->twai, TYPE_ESP32S3_TWAI);
+ 
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -133,5 +133,10 @@ void esp32_gpio_refresh(Esp32GpioState *s);
+ /* lohuwika-emu (emu#023): chip off, every driven pin reported low */
+ void esp32_gpio_release(Esp32GpioState *s);
+ 
++/* lohuwika-emu (emu#063): level of every pad; a pin with WAKEUP_ENABLE has the
++ * level of its interrupt type (4 low, 5 high). */
++uint64_t esp32_gpio_pads(Esp32GpioState *s);
++bool esp32_gpio_wakeup(Esp32GpioState *s);
++
+ /* lohuwika-emu (emu#046): the engine drives <pin> to <level> */
+ void esp32_gpio_input(Esp32GpioState *s, unsigned pin, int level);
+--- a/include/hw/misc/esp32s3_rtc_cntl.h
++++ b/include/hw/misc/esp32s3_rtc_cntl.h
+@@ -22,6 +22,19 @@
+ #define ESP32S3_RTC_CPU_RESET_GPIO    "cpu-reset"
+ #define ESP32S3_RTC_CPU_STALL_GPIO    "cpu-stall"
+ #define ESP32S3_RTC_CLK_UPDATE_GPIO   "clk-update"
++/* lohuwika-emu (emu#063): level = Esp32s3RtcSleep */
++#define ESP32S3_RTC_SLEEP_GPIO        "sleep"
++
++typedef enum Esp32s3RtcSleep {
++    ESP32S3_RTC_AWAKE = 0,
++    ESP32S3_RTC_LIGHT_SLEEP = 1,
++    ESP32S3_RTC_DEEP_SLEEP = 2,
++} Esp32s3RtcSleep;
++
++/* Wake-up sources, bits of WAKEUP_ENA, SLEEP_REJECT_ENA and WAKEUP_CAUSE */
++#define ESP32S3_RTC_WAKE_EXT1   (1u << 1)
++#define ESP32S3_RTC_WAKE_GPIO   (1u << 2)   /* light sleep only */
++#define ESP32S3_RTC_WAKE_TIMER  (1u << 3)
+ 
+ typedef enum Esp32s3ResetCause {
+     ESP32_POWERON_RESET = 1,
+@@ -84,8 +97,42 @@ typedef struct Esp32s3RtcCntlState {
+     uint32_t scratch_reg[ESP32S3_RTC_CNTL_SCRATCH_REG_COUNT];
+     Esp32s3ResetCause reset_cause[ESP32S3_CPU_COUNT];
+     bool stat_vector_sel[ESP32S3_CPU_COUNT];
++
++    /* lohuwika-emu (emu#063): light and deep sleep */
++    qemu_irq sleep_req;
++    QEMUTimer alarm_timer;      /* main timer reaches SLP_TIMER */
++    QEMUTimer wake_timer;       /* clocks are back, the CPU runs */
++    Esp32s3RtcSleep sleep;
++    bool waking;
++    bool keep_time;             /* next device reset: end of a deep sleep */
++    bool alarm_en;
++    uint64_t alarm;             /* slow clock cycles */
++    uint32_t state0_reg;
++    uint32_t timer1_reg;
++    uint32_t wakeup_state_reg;
++    uint32_t slp_reject_conf_reg;
++    uint32_t ext_wakeup_conf_reg;
++    uint32_t ext_wakeup1_reg;
++    uint32_t ext_wakeup1_status;
++    uint32_t dig_pwc_reg;
++    uint32_t int_raw;
++    uint32_t wakeup_cause;
++    uint32_t reject_cause;
++    /* Calls esp32s3_rtc_cntl_pads() before a sleep starts */
++    void (*read_pads)(void *opaque);
++    void *read_pads_opaque;
++    /* Inputs: pad levels of RTC GPIO0 to GPIO21, GPIO wake-up condition */
++    uint32_t rtc_pads;
++    bool gpio_wake;
+ } Esp32s3RtcCntlState;
+ 
++/* lohuwika-emu (emu#063): pad levels for the wake-up sources. */
++void esp32s3_rtc_cntl_pads(Esp32s3RtcCntlState *s, uint32_t rtc_pads, bool gpio_wake);
++/* EN low: a sleep ends without a wake-up. */
++void esp32s3_rtc_cntl_sleep_cancel(Esp32s3RtcCntlState *s);
++/* EN high: RTC state of a power-on. */
++void esp32s3_rtc_cntl_power_on(Esp32s3RtcCntlState *s);
++
+ REG32(RTC_CNTL_OPTIONS0, 0x00)
+     FIELD(RTC_CNTL_OPTIONS0, SW_SYS_RESET, 31, 1)
+     FIELD(RTC_CNTL_OPTIONS0, SW_PROCPU_RESET, 5, 1)
+@@ -93,28 +140,57 @@ REG32(RTC_CNTL_OPTIONS0, 0x00)
+     FIELD(RTC_CNTL_OPTIONS0, SW_STALL_PROCPU_C0, 2, 2)
+     FIELD(RTC_CNTL_OPTIONS0, SW_STALL_APPCPU_C0, 0, 2)
+ 
++REG32(RTC_CNTL_SLP_TIMER0, 0x4)
++REG32(RTC_CNTL_SLP_TIMER1, 0x8)
++    FIELD(RTC_CNTL_SLP_TIMER1, MAIN_TIMER_ALARM_EN, 16, 1)
++    FIELD(RTC_CNTL_SLP_TIMER1, SLP_VAL_HI, 0, 16)
+ REG32(RTC_CNTL_TIME_UPDATE, 0xc)
+     FIELD(RTC_CNTL_TIME_UPDATE, UPDATE, 31, 1)
+     FIELD(RTC_CNTL_TIME_UPDATE, VALID, 30, 1)
+ REG32(RTC_CNTL_TIME0, 0x10)
+ REG32(RTC_CNTL_TIME1, 0x14)
+ 
++REG32(RTC_CNTL_STATE0, 0x18)
++    FIELD(RTC_CNTL_STATE0, SLEEP_EN, 31, 1)
++    FIELD(RTC_CNTL_STATE0, SLP_REJECT_CAUSE_CLR, 1, 1)
++REG32(RTC_CNTL_TIMER1, 0x1c)
++    FIELD(RTC_CNTL_TIMER1, XTL_BUF_WAIT, 14, 10)
++    FIELD(RTC_CNTL_TIMER1, CK8M_WAIT, 6, 8)
++
+ REG32(RTC_CNTL_RESET_STATE, 0x38)
+     FIELD(RTC_CNTL_RESET_STATE, PROCPU_STAT_VECTOR_SEL, 13, 1)
+     FIELD(RTC_CNTL_RESET_STATE, APPCPU_STAT_VECTOR_SEL, 12, 1)
+     FIELD(RTC_CNTL_RESET_STATE, RESET_CAUSE_APPCPU, 6, 6)
+     FIELD(RTC_CNTL_RESET_STATE, RESET_CAUSE_PROCPU, 0, 6)
+ 
++REG32(RTC_CNTL_WAKEUP_STATE, 0x3c)
++    FIELD(RTC_CNTL_WAKEUP_STATE, WAKEUP_ENA, 15, 17)
++REG32(RTC_CNTL_INT_RAW, 0x44)
++    FIELD(RTC_CNTL_INT_RAW, MAIN_TIMER, 10, 1)
++    FIELD(RTC_CNTL_INT_RAW, SLP_REJECT, 1, 1)
++    FIELD(RTC_CNTL_INT_RAW, SLP_WAKEUP, 0, 1)
++REG32(RTC_CNTL_INT_CLR, 0x4c)
++
+ REG32(RTC_CNTL_STORE0, 0x50)
+ REG32(RTC_CNTL_STORE1, 0x54)
+ REG32(RTC_CNTL_STORE2, 0x58)
+ REG32(RTC_CNTL_STORE3, 0x5c)
+ 
++REG32(RTC_CNTL_EXT_WAKEUP_CONF, 0x64)
++    FIELD(RTC_CNTL_EXT_WAKEUP_CONF, EXT_WAKEUP1_LV, 31, 1)
++REG32(RTC_CNTL_SLP_REJECT_CONF, 0x68)
++    FIELD(RTC_CNTL_SLP_REJECT_CONF, DEEP_SLP_REJECT_EN, 31, 1)
++    FIELD(RTC_CNTL_SLP_REJECT_CONF, LIGHT_SLP_REJECT_EN, 30, 1)
++    FIELD(RTC_CNTL_SLP_REJECT_CONF, SLEEP_REJECT_ENA, 12, 18)
++
+ REG32(RTC_CNTL_CLK_CONF, 0x74)
+     FIELD(RTC_CNTL_CLK_CONF, ANA_CLK_RTC_SEL, 30, 2)
+     FIELD(RTC_CNTL_CLK_CONF, FAST_CLK_RTC_SEL, 29, 1)
+     FIELD(RTC_CNTL_CLK_CONF, SOC_CLK_SEL, 27, 2)
+ 
++REG32(RTC_CNTL_DIG_PWC, 0x90)
++    FIELD(RTC_CNTL_DIG_PWC, DG_WRAP_PD_EN, 31, 1)
++
+ REG32(RTC_CNTL_SW_CPU_STALL, 0xbc)
+     FIELD(RTC_CNTL_SW_CPU_STALL, PROCPU_C1, 26, 6)
+     FIELD(RTC_CNTL_SW_CPU_STALL, APPCPU_C1, 20, 6)
+@@ -123,6 +199,12 @@ REG32(RTC_CNTL_STORE4, 0xc0)
+ REG32(RTC_CNTL_STORE5, 0xc4)
+ REG32(RTC_CNTL_STORE6, 0xc8)
+ REG32(RTC_CNTL_STORE7, 0xcc)
++REG32(RTC_CNTL_EXT_WAKEUP1, 0xe0)
++    FIELD(RTC_CNTL_EXT_WAKEUP1, STATUS_CLR, 22, 1)
++    FIELD(RTC_CNTL_EXT_WAKEUP1, SEL, 0, 22)
++REG32(RTC_CNTL_EXT_WAKEUP1_STATUS, 0xe4)
++REG32(RTC_CNTL_SLP_REJECT_CAUSE, 0x128)
++REG32(RTC_CNTL_SLP_WAKEUP_CAUSE, 0x130)
+ REG32(RTC_CNTL_DATE,   0x1fc)
+ 
+ #define ESP32S3_RTC_CNTL_SIZE (A_RTC_CNTL_DATE + 4)
+--- a/include/hw/timer/esp_systimer.h
++++ b/include/hw/timer/esp_systimer.h
+@@ -115,8 +115,15 @@ struct ESPSysTimerState {
+     uint32_t conf;
+     ESPSysTimerCounter counter[ESP_SYSTIMER_COUNTER_COUNT];
+     ESPSysTimerComp comparators[ESP_SYSTIMER_COMP_COUNT];
++    /* lohuwika-emu (emu#063): expiry of the stopped timers, -1: not running */
++    int64_t stopped_at;
++    int64_t stopped_expire[ESP_SYSTIMER_COMP_COUNT];
+ };
+ 
++/* lohuwika-emu (emu#063): XTAL off (light sleep): the counters stand still. */
++void esp_systimer_stop(ESPSysTimerState *s);
++void esp_systimer_resume(ESPSysTimerState *s);
++
+ 
+ typedef struct ESPSysTimerClass {
+     SysBusDeviceClass parent_class;
+--- a/include/hw/timer/esp_timg.h
++++ b/include/hw/timer/esp_timg.h
+@@ -173,8 +173,18 @@ typedef struct ESPTimgState {
+      * Non-zero entries override the default (C3-compatible) mapping.
+      */
+     uint32_t cali_osc_freq[8];
++
++    /* lohuwika-emu (emu#063): expiry of the stopped T0, T1 and watchdog
++     * timers, -1: not running */
++    int64_t stopped_at;
++    int64_t stopped_expire[3];
+ } ESPTimgState;
+ 
++/* lohuwika-emu (emu#063): APB and XTAL off (light sleep): T0, T1 and the
++ * watchdog stand still. */
++void esp_timg_stop(ESPTimgState *s);
++void esp_timg_resume(ESPTimgState *s);
++
+ 
+ typedef struct ESPTimgClass {
+     SysBusDeviceClass parent_class;
