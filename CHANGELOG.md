@@ -225,6 +225,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `GPIO_IN` reads the engine's level (wired AND), not the pad's own 1. QEMU
   patch `0025`. The `open-drain` cells of the matrix run pass. Matrix
   firmware command `push-pull <0|1>` reads a push-pull output back. (Z)
+- Target `esp32s3` with `--radio`: light and deep sleep turn the simulated
+  Wi-Fi and Bluetooth LE radio off, also without an agreed `power`. Deep sleep
+  is as `EN` low; in a light sleep the radio sends and takes nothing until
+  the wake-up, so a sleep over 6 s ends a link with reason 200. Before, the
+  station stayed connected and an access point went on with its beacons.
+  QEMU reports sleep changes as `sleep <t> <state>` lines (hook ABI 1,
+  `lohuwika_emu_sleep`): run `sh scripts/build-qemu.sh` again. Example
+  `examples/esp32s3-wifi-sleep` (`wifi_sleep.bin`) (emu#073). (Z)
 - `atmega328p` without agreed `pwm` (emu#070): timer PWM edges come from the
   timer model of emu#009, not from simavr 1.7. Fixed: pin low at `OCRnx` =
   TOP, no edges in phase correct modes with fixed TOP, period `TOP + 1`

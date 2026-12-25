@@ -183,6 +183,9 @@ struct Radio {
     rssi: BTreeMap<[u8; 6], f64>,
     /// Last sequence number per peer (duplicate filter).
     last_seq: BTreeMap<[u8; 6], u16>,
+    /// The chip is in light sleep (emu#073): the radio sends and hears
+    /// nothing.
+    asleep: bool,
 }
 
 impl Radio {
@@ -198,6 +201,7 @@ impl Radio {
             cw: CW_MIN,
             rssi: BTreeMap::new(),
             last_seq: BTreeMap::new(),
+            asleep: false,
         }
     }
 }
@@ -640,6 +644,40 @@ impl World {
         Ok(())
     }
 
+    /// The chip of emulator node `node` falls into light sleep at `t_ps`
+    /// (emu#073; runs to `t_ps` first). Until [`Self::wake`] its radio
+    /// (Wi-Fi and Bluetooth LE) sends and hears nothing: frames queued before
+    /// wait, frames made meanwhile are dropped, timers go on. As in
+    /// [`Self::power_off`], a frame on the air still arrives. Deep sleep is
+    /// [`Self::power_off`].
+    pub fn light_sleep(&mut self, node: &str, t_ps: u64) -> Result<(), RadioError> {
+        let index = self.emulator(node)?;
+        self.run_until(t_ps.max(self.now))?;
+        if self.nodes[index].radio.asleep {
+            return Ok(());
+        }
+        self.nodes[index].radio.asleep = true;
+        self.air.retain(|(src, ..)| *src != index);
+        self.ble_air.retain(|(src, _)| *src != index);
+        self.note_radio_states();
+        Ok(())
+    }
+
+    /// The chip of emulator node `node` wakes up at `t_ps` (emu#073; runs to
+    /// `t_ps` first): its radio works again. Nothing changes if it was not
+    /// in light sleep.
+    pub fn wake(&mut self, node: &str, t_ps: u64) -> Result<(), RadioError> {
+        let index = self.emulator(node)?;
+        self.run_until(t_ps.max(self.now))?;
+        if !self.nodes[index].radio.asleep {
+            return Ok(());
+        }
+        self.nodes[index].radio.asleep = false;
+        self.kick(index);
+        self.note_radio_states();
+        Ok(())
+    }
+
     /// Index of the emulator node `node`.
     fn emulator(&self, node: &str) -> Result<usize, RadioError> {
         self.nodes
@@ -726,7 +764,7 @@ impl World {
                 .is_some_and(|ble| ble.controller.channel().is_some());
             let state = if sending {
                 "tx"
-            } else if emu.mode != 0 || ble_listens {
+            } else if !node.radio.asleep && (emu.mode != 0 || ble_listens) {
                 "rx"
             } else {
                 "off"
@@ -864,7 +902,7 @@ impl World {
     fn send_ble(&mut self, node: usize, channel: u8, bytes: &[u8]) -> Result<(), RadioError> {
         let now = self.now;
         let state = &mut self.nodes[node];
-        if state.radio.busy_until > now {
+        if state.radio.busy_until > now || state.radio.asleep {
             return Ok(());
         }
         let channel = Channel::ble(i64::from(channel))?;
@@ -881,7 +919,7 @@ impl World {
     /// from the peer's RSSI for data, 1 Mbit/s for management.
     fn queue(&mut self, node: usize, channel: u8, mut frame: Frame, front: bool) {
         let state = &mut self.nodes[node];
-        if channel == 0 || state.radio.queue.len() >= QUEUE_MAX {
+        if channel == 0 || state.radio.queue.len() >= QUEUE_MAX || state.radio.asleep {
             return;
         }
         let rate = if frame.kind == Kind::Data {
@@ -916,7 +954,11 @@ impl World {
         let now = self.now;
         let state = &mut self.nodes[node];
         let radio = &state.radio;
-        if radio.attempt_at.is_some() || radio.waiting.is_some() || radio.queue.is_empty() {
+        if radio.attempt_at.is_some()
+            || radio.waiting.is_some()
+            || radio.queue.is_empty()
+            || radio.asleep
+        {
             return;
         }
         let cw = u64::from(radio.cw);
@@ -931,7 +973,7 @@ impl World {
         let now = self.now;
         let state = &mut self.nodes[node];
         state.radio.attempt_at = None;
-        if state.radio.waiting.is_some() {
+        if state.radio.waiting.is_some() || state.radio.asleep {
             return Ok(());
         }
         // Frames for another channel wait for the retune and block nothing
@@ -1056,7 +1098,7 @@ impl World {
                 if state.radio.ack_slot.is_some_and(|(s, _)| s == self.now) {
                     state.radio.ack_slot = None;
                 }
-                if state.radio.busy_until > self.now {
+                if state.radio.busy_until > self.now || state.radio.asleep {
                     return Ok(());
                 }
                 let rate = usize::from(token > 0);
@@ -1143,6 +1185,10 @@ impl World {
     // --------------------------------------------------------- receive
 
     fn receive(&mut self, node: usize, delivery: &Delivery) -> Result<(), RadioError> {
+        // emu#073: the medium still delivers, the sleeping chip takes nothing.
+        if self.nodes[node].radio.asleep {
+            return Ok(());
+        }
         if delivery.channel.kind() == ChannelKind::Ble {
             return self.run_ble(node, |ble, now| {
                 if let Some(phone) = &mut ble.phone {
