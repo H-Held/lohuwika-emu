@@ -73,3 +73,7 @@
 | 078 | Chip matrix file: pins × functions, memory, non-volatile storage | done | 2026-12-25 | dev | [078](078-chip-matrix-format/SUMMARY.md) |
 | 052 | UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes | done | 2026-12-25 | dev | [052](052-uart-tx-backpressure/SUMMARY.md) |
 | 083 | Cleanup after 053 to 082 (5 tickets since 076) | done | 2026-12-25 | dev | [083](083-cleanup/SUMMARY.md) |
+| 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | done | 2026-12-25 | dev | [009](009-avr-pwm-message/SUMMARY.md) |
+| 068 | fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice) | done | 2026-12-25 | dev | [068](068-verilator-flex-yyread/SUMMARY.md) |
+| 063 | ESP32-S3: light sleep and deep sleep run and are reported as `power` | done | 2026-12-25 | dev | [063](063-esp32s3-light-sleep/SUMMARY.md) |
+| 079 | Run every pin function of the matrix (esp32, esp32s3) | done | 2026-12-25 | dev | [079](079-pin-function-matrix-run/SUMMARY.md) |

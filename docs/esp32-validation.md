@@ -11,6 +11,7 @@ Parts:
 |---|---|---|
 | A: pin functions, module vs bare chip, module sizes | `bridge/src/qemu_reference.rs` (fast), `cli/tests/esp32/validation_pins.rs` (medium, QEMU) | this file |
 | B: firmware at run time: heap, memory fill, NVS wear, ISR + serial, compute limits, start-up, Wi-Fi | `examples/esp32*/validate`, `cli/tests/esp32/validation_runtime.rs` | [esp32-validation-runtime.md](esp32-validation-runtime.md) |
+| A2: every function of the chip matrix on every pin, measured from outside (emu#079) | `examples/<chip>/matrix`, `cli/tests/esp32/matrix.rs` | [esp32-matrix-run.md](esp32-matrix-run.md) |
 | C: power-on and electrical faults (hot plug, back-powering, ADC overvoltage, brown-out, Wi-Fi current peak) | LoHuWiKa repo, ticket LoHuWiKa#135 | LoHuWiKa `docs/esp32-power-faults.md` |
 
 Electrical faults are part C on purpose: the emulator runs firmware, it has
@@ -103,4 +104,9 @@ modes on the flash and PSRAM pins.
 | emu#055 | `mem` takes ESP32 ELF with S3 module | B |
 | emu#056 | 4 ns per instruction, not cycle accurate | B |
 | emu#025 | Wi-Fi: `esp_wifi_start` fails on `dev` (in progress) | B |
+| emu#086 | internal pull-up of the pads (every ESP32-S3 pad, ESP32 RTC IO pads) | A2 |
+| emu#087 | open-drain output high does not release the line | A2 |
+| emu#088 | no I2C signals on the pins | A2 |
+| emu#089 | SPI2 master transfers never end, no signals on the pins | A2 |
+| emu#090 | ESP32: UART pins not through the GPIO matrix | A2 |
 | LoHuWiKa#070 | no part ratings: abs-max limits are `.check` lines in the netlist; no damage model | C |

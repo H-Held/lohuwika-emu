@@ -1,0 +1,104 @@
+# Matrix run of `esp32` and `esp32s3` (emu#079)
+
+Every function of the chip matrix ([chip-matrix.md](chip-matrix.md)) runs on
+every pin it lists. Firmware `examples/<chip>/matrix` configures one pin per
+command. The test `cli/tests/esp32/matrix.rs` drives and measures the pins
+over the endpoint protocol. Green means: the emulator does it on that pin.
+
+```sh
+sh scripts/fetch-esp32.sh && sh scripts/build-examples-esp32.sh
+cargo test --release --locked -p lohuwika-emu --test esp32 matrix -- --nocapture
+```
+
+Output per chip: `matrix: <chip>: <n> cells, <m> pass, <i> ignored, <k> not run`.
+`n` is the number of cells of the matrix file; `n = m + i + k` when every run
+cell passes.
+
+## Commands
+
+UART0, 115200 baud 8N1, one line per command, one answer line.
+
+| Command | Action | Answer |
+|---|---|---|
+| `<pin> reset` | plain GPIO, no driver, no pull | `ok` |
+| `<pin> input` | input, no pull | `ok <level>` |
+| `<pin> pull-up`, `<pin> pull-down` | input with that pull resistor | `ok <level>` |
+| `<pin> output <0\|1>` | push-pull output | `ok` |
+| `<pin> open-drain <0\|1>` | open-drain output, input on | `ok <level read>` |
+| `<pin> pwm <hz> <percent>` | LEDC low speed channel 0, timer 0, 10 bit | `ok` |
+| `<pin> uart-tx <hex>` | UART1 TX on the pin, sends the bytes (1 to 16) | `ok` after the last byte |
+| `<pin> uart-rx <count>` | UART1 RX on the pin | `ok`, then `rx <hex>` of what came within 50 ms |
+| `<pin> i2c` | I2C0 master, SCL on the pin, SDA on the partner pin, probe of address 0x3c | `ok <esp_err_t>` |
+| `<pin> spi-out` | SPI2 master 1 MHz mode 0, SCLK on the pin, MOSI on the partner, byte 0xa5 | `ok` |
+| `<pin> spi-in` | same, MISO on the pin, SCLK on the partner | `ok <byte read>` |
+| `<pin> adc` | one-shot, 12 bit: attenuation 0 to 3 twice each, then 0 dB once | `ok <9 raw codes>` |
+
+Errors: `err no-pin` (pad the chip lacks; ESP32 GPIO20 too), `err not-allowed`
+(function the pad cannot have: an output function on ESP32 GPIO34 to GPIO39,
+`adc` outside the ADC channels), `err bad-command`, `err bad-arg`,
+`err failed <esp_err_t>`, `err timeout <esp_err_t>` (SPI transfer not done
+in 20 ms). The firmware judges nothing; only read values of inputs come from
+it.
+
+Pins of the firmware (`lohuwika_matrix.c`):
+
+| Chip | Console | Select | Moved console | Partners |
+|---|---|---|---|---|
+| `esp32` | GPIO1, GPIO3 | GPIO33 | GPIO22, GPIO23 | GPIO26 (GPIO27 for 26) |
+| `esp32s3` | GPIO43, GPIO44 | GPIO21 | GPIO47, GPIO48 | GPIO38 (GPIO39 for 38) |
+
+The firmware reads the select pin with its pull-down at start. High: UART0
+moves to the moved console pins, so the console pins can be tested. Ready
+line: `matrix ready <chip> default` or `matrix ready <chip> moved`. On a
+real board tie the select pin low.
+
+## Checks per function
+
+A pin has one mode per session, so each chip runs an `out`, an `in` and an
+`adc` session, and for the console pins an `out` and an `in` session with
+UART0 moved. After each cell: `reset`. Time limit: 2 s wall time per cell;
+a failure names chip, pin and function.
+
+| Function | Session | Pass when |
+|---|---|---|
+| `output` | out | levels 0, 1, 0: level after the answer as written; each change is an edge between the command's end and the answer |
+| `open-drain` | out, in | out: as `output`. in: written 1 with the host at 0 reads 0, at 1 reads 1 (released line) |
+| `input` | in | host drives 1, then 0: read back the same |
+| `pull-up` | in | pin open (not driven in the session): reads 1; host drives 0: reads 0 |
+| `pull-down` | in | pin open after the pull-up: reads 0; host drives 1: reads 1 |
+| `pwm` | out | `pwm` message on the pin: 1 kHz 25 %, then 4 kHz 60 %, period and high time within 1 % of the period |
+| `uart-tx` | out | `uart` message on the pin with the 3 bytes, 115200 baud within 1 % |
+| `uart-rx` | in | the host's 3 bytes on the pin come back in `rx` |
+| `i2c` | out | at least 18 edges on SCL (9 clocks) |
+| `spi-out` | out | at least 16 edges on SCLK (8 clocks) |
+| `spi-in` | in | host drives 1: `ff`; 0: `00` |
+| `adc` | adc | per attenuation: voltages at 1/4 and 3/4 of the matrix range give rising codes inside (0, 4095); 3 V at 0 dB gives 4095 |
+| `input-only` | out | `output 1` and `pwm` give `err not-allowed` |
+
+Edge cases in the `out` session: `adc` on an output pad without ADC gives
+`err not-allowed` and leaves level 1; missing pads (`esp32` 20, 24, 28, 40;
+`esp32s3` 22, 25, 49) give `err no-pin`.
+
+Not run: `dac`, `touch` (emu#074), `strapping` (emu#048, latched at reset),
+and the memory bus attributes `spi-mem`, `psram`, `octal-psram` (facts about
+the pad, nothing firmware runs; the pad's other functions run).
+
+Random sequence (R4): `*_random_sequence_passes` run 60 cells in an order
+from a seed. Default 79; `LOHUWIKA_EMU_MATRIX_SEED=<n>` overrides it. The
+order is printed: `matrix: <chip>: seed <n>: <pin> <function>, ...`.
+
+## Gaps (2026-12-25)
+
+Each gap: `#[ignore = "gap emu#NNN: ..."]` test `<chip>_gap_NNN` (runs the
+cells, fails until fixed) and a test of today's behaviour in `speed_medium`.
+
+| Ticket | Cells | Today |
+|---|---|---|
+| emu#086 | `pull-up`: every `esp32s3` pad; `esp32` GPIO0, 2, 4, 12 to 15, 25 to 27, 32, 33 (RTC IO pads) | open input with pull-up reads 0 |
+| emu#087 | `open-drain`, both chips | written 1 reads its own 1 although the host drives 0 |
+| emu#088 | `i2c`, both chips | no edge on SCL |
+| emu#089 | `spi-out`, `spi-in`, both chips | transfer not done in 20 ms (`err timeout 263`) |
+| emu#090 | `esp32` `uart-tx` (except GPIO10), `uart-rx` (except GPIO9), every cell of GPIO1 and GPIO3 | UART1 TX stays on GPIO10; input on a routed pad ends the session with `P0010`; UART0 does not move |
+
+`pull-down` passes on both chips, but an undriven pad reads 0 anyway in the
+emulator; only emu#086 makes the check sharp.

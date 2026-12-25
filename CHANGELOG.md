@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Matrix run (emu#079): firmware `examples/<chip>/matrix` (`esp32`,
+  `esp32s3`) runs every function of the chip matrix on every pin it lists;
+  `cli/tests/esp32/matrix.rs` drives and measures the pins and prints
+  `matrix: <chip>: <n> cells, <m> pass, <i> ignored, <k> not run`. Gaps:
+  emu#086 to emu#090. See `docs/esp32-matrix-run.md`. (Z)
 - Shared agent workflow, product plan, ticket and decision system. (Z)
 - Rust workspace: target list, adapter interface, scripted test
   microcontroller, `lohuwika-emu list-targets` and `demo`. (Y)
@@ -174,6 +179,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `upload`: 50 ms pause after a failed `SYNC` attempt, as esptool. Without it
   every attempt could miss the 2 ms in which the ROM listens to UART0
   (`EMU051`, emu#052). (Z)
+- Target `atmega328p`: capability `pwm`, one message per change of a timer PWM
+  instead of every edge; option `serve --pwm-notice-edges`, notice `EMU035`
+  for long runs without `pwm`. Run `sh scripts/fetch-avr.sh` again: the new
+  version needs the new bridge program (emu#009). (Y)
+- Target `esp32s3`: light sleep and deep sleep (`esp_light_sleep_start`,
+  `esp_deep_sleep_start`) with wake-up by timer, GPIO level or EXT1, reported
+  as `power` states `light_sleep` and `deep_sleep`; before, the firmware hung.
+  Example `examples/esp32s3/sleep`. Needs a new QEMU build
+  (`sh scripts/build-qemu.sh`) (emu#063). (Y)
 
 ### Changed
 
@@ -196,6 +210,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
+  Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
+  does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
 - `esp32` target: GPIO20 is no longer offered; the ESP32 has 34 GPIOs
   (ESP32 Series Datasheet v5.3), so `pinmap` with GPIO20 is `P0002`
   (emu#078). (Y)
