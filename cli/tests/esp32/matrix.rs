@@ -67,15 +67,10 @@ pub const ESP32S3: Chip = Chip {
 /// The cell runs in an ignored test until the ticket is done.
 pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
     let esp32 = chip == "esp32";
-    // ESP32 pads whose pull resistors the RTC IO block sets.
-    const RTC_PULLS: [u32; 12] = [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33];
     Some(match function {
         _ if esp32 && (gpio == 1 || gpio == 3) => {
             "emu#090: UART0 cannot move off GPIO1 and GPIO3 (no UART routes in the ESP32 \
              GPIO matrix), so the console pins cannot be tested"
-        }
-        Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
-            "emu#086: an open input with the internal pull-up reads 0"
         }
         Function::I2c => "emu#088: no I2C edges on SCL",
         Function::SpiOut | Function::SpiIn => {
@@ -95,8 +90,13 @@ pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
 /// these cells (now with status `Run`).
 pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
     let esp32 = chip == "esp32";
+    // ESP32 pads whose pull resistors the RTC IO block sets.
+    const RTC_PULLS: [u32; 12] = [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33];
     match function {
         _ if esp32 && (gpio == 1 || gpio == 3) => None,
+        Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
+            Some("emu#086: an open input with the internal pull-up reads 0")
+        }
         Function::OpenDrain => {
             Some("emu#087: open-drain output 1 reads its own 1, not the level of the line")
         }
@@ -196,6 +196,33 @@ fn every_cell_is_counted() {
             }
         }
     }
+}
+
+#[test]
+fn the_pull_up_cells_of_086_run() {
+    // emu#086 C3 (R3): no `pull-up` cell is a gap; the cells of its gap test
+    // run in the every-cell tests. Negative: a cell outside emu#086 (ESP32
+    // GPIO5, a digital pad) is not among them, GPIO1 stays gap emu#090.
+    for (chip, want) in [("esp32", 12), ("esp32s3", 45)] {
+        let cells = plan(&builtin(chip));
+        let pulls: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::PullUp)
+            .collect();
+        let of_086: Vec<&&Cell> = pulls
+            .iter()
+            .filter(|c| fixed(chip, c.gpio, c.function).is_some())
+            .collect();
+        assert_eq!(of_086.len(), want, "{chip}");
+        for cell in &pulls {
+            let ok = cell.status == Status::Run || (chip == "esp32" && [1, 3].contains(&cell.gpio));
+            assert!(ok, "{chip}: GPIO{} pull-up {:?}", cell.gpio, cell.status);
+        }
+    }
+    assert_eq!(fixed("esp32", 5, Function::PullUp), None);
+    assert_eq!(fixed("esp32", 4, Function::PullDown), None);
+    assert_eq!(fixed("esp32", 1, Function::PullUp), None);
+    assert!(gap("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
 }
 
 #[test]
@@ -1120,15 +1147,15 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Random(seed(), RANDOM));
     }
 
+    // TC-086-1: emu#086 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#086: an open input with the internal pull-up reads 0"]
     fn esp32_gap_086() {
         // R5: the cells of emu#086; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#086"));
     }
 
+    // TC-086-1: emu#086 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#086: an open input with the internal pull-up reads 0"]
     fn esp32s3_gap_086() {
         // R5: the cells of emu#086; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#086"));
@@ -1221,15 +1248,8 @@ mod speed_medium {
             bench
         }
 
-        #[test]
-        fn pull_up_today() {
-            // emu#086: GPIO4 open with the pull-up reads 0 on both chips.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::In, false);
-                bench.expect("4 pull-up", "ok 0").unwrap();
-                bench.close();
-            }
-        }
+        // TC-086-1: `pull_up_today` (GPIO4 open with the pull-up read 0)
+        // removed with emu#086 (rd.md R3); the gap tests above check it.
 
         // TC-087-1: `open_drain_today` (host at 0, open-drain 1 read its own
         // 1) removed with emu#087 (rd.md R4); the gap tests above check it.

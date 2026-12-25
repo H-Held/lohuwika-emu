@@ -95,13 +95,14 @@ cells, fails until fixed) and a test of today's behaviour in `speed_medium`.
 
 | Ticket | Cells | Today |
 |---|---|---|
-| emu#086 | `pull-up`: every `esp32s3` pad; `esp32` GPIO0, 2, 4, 12 to 15, 25 to 27, 32, 33 (RTC IO pads) | open input with pull-up reads 0 |
 | emu#088 | `i2c`, both chips | no edge on SCL |
 | emu#089 | `spi-out`, `spi-in`, both chips | transfer not done in 20 ms (`err timeout 263`) |
 | emu#090 | `esp32` `uart-tx` (except GPIO10), `uart-rx` (except GPIO9), every cell of GPIO1 and GPIO3 | UART1 TX stays on GPIO10; input on a routed pad ends the session with `P0010`; UART0 does not move |
 
-`pull-down` passes on both chips, but an undriven pad reads 0 anyway in the
-emulator; only emu#086 makes the check sharp.
+Closed: emu#086 (`pull-up`, 2026-12-25). Its cells run in the every-cell
+tests; `<chip>_gap_086` still runs them alone (`fixed` in `matrix.rs`).
+Since then `pull-down` is sharp too: the pad open after the pull-up reads 0
+only when the pull-up is off again.
 
 Closed: emu#087 (`open-drain`, 2026-12-25). Its cells run in the every-cell
 tests; `<chip>_gap_087` still runs them alone (`fixed` in `matrix.rs`).
