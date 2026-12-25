@@ -21,7 +21,7 @@ counts.
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | ready | hard | none | dev | 079 (done) |
 | 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | ready | hard | none | dev | 063 (done) |
 | 092 | [Test: NVS rewrite test times out under machine load](092-nvs-test-wall-timeout/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 093 | [Cleanup after 009 to 084](093-cleanup/rd.md) | ready | medium | none | dev | none |
+| 093 | [Cleanup after 009 to 084](093-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
