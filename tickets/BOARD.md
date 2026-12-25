@@ -11,11 +11,10 @@ counts.
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 086 | [ESP32, ESP32-S3: internal pull-up of the pads](086-esp32-pad-pulls/rd.md) | in-progress | hard | dennisclaude1 | dev | 079 (done) |
 | 087 | [ESP32, ESP32-S3: an open-drain output high releases the line](087-open-drain-release/rd.md) | in-progress | medium | dennisclaude1 | dev | 079 (done) |
-| 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | ready | expert | none | dev | 079 (done) |
+| 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | ready | expert | none | dev | 079 (done) |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | ready | hard | none | dev | 079 (done) |
 | 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | in-progress | hard | dennisclaude1 | dev | 063 (done) |
-| 093 | [Cleanup after 009 to 084](093-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
@@ -29,6 +28,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- Next cleanup: also review 080, 092, 056, 085, 070, 073. They merged while cleanup 093 ran, so their INDEX rows come before 093 (2026-12-25).
 - 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 091: 063 merged 2026-12-25.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).

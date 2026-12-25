@@ -84,3 +84,4 @@
 | 085 | `serve --module` offers pads that have no module pin | done | 2026-12-25 | dev | [085](085-module-pads-without-pin/SUMMARY.md) |
 | 070 | AVR without `pwm`: wrong or missing PWM edges of simavr | done | 2026-12-25 | dev | [070](070-avr-edge-mode-pwm-faults/SUMMARY.md) |
 | 073 | ESP32-S3: light and deep sleep turn the simulated Wi-Fi off | done | 2026-12-25 | dev | [073](073-wifi-sleep/SUMMARY.md) |
+| 093 | Cleanup after 009 to 084 (5 tickets since 083) | done | 2026-12-25 | dev | [093](093-cleanup/SUMMARY.md) |
