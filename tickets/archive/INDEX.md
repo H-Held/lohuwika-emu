@@ -85,3 +85,4 @@
 | 070 | AVR without `pwm`: wrong or missing PWM edges of simavr | done | 2026-12-25 | dev | [070](070-avr-edge-mode-pwm-faults/SUMMARY.md) |
 | 073 | ESP32-S3: light and deep sleep turn the simulated Wi-Fi off | done | 2026-12-25 | dev | [073](073-wifi-sleep/SUMMARY.md) |
 | 093 | Cleanup after 009 to 084 (5 tickets since 083) | done | 2026-12-25 | dev | [093](093-cleanup/SUMMARY.md) |
+| 091 | ESP32-S3: the first light sleep with timer wake-up is 1 % short | done | 2026-12-25 | dev | [091](091-first-light-sleep-short/SUMMARY.md) |

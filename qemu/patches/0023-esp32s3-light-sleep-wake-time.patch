@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#091): the CPU of the ESP32-S3 runs 133 us later after a
+# light sleep. This is the switching time of the RTC main state machine that
+# ESP-IDF v6.1.1 subtracts from every light sleep
+# (DEFAULT_HARDWARE_OUT_OVERHEAD_US). Without it, the first light sleep was
+# 1 % short. Deep sleep does not change.
+# Applies after 0001 to 0022 (scripts/build-qemu.sh).
+--- a/hw/misc/esp32s3_rtc_cntl.c
++++ b/hw/misc/esp32s3_rtc_cntl.c
+@@ -32,6 +32,13 @@
+  * The machine stops and starts the rest of the chip (line "sleep").
+  */
+ #define WAKEUP_DELAY_CYCLES 4   /* ESP-IDF: RTC_CNTL_WAKEUP_DELAY_CYCLES */
++/*
++ * lohuwika-emu (emu#091): after the clocks, the main state machine of a
++ * light sleep needs this time until the CPU runs. ESP-IDF v6.1.1 subtracts it
++ * from every light sleep (sleep_modes.c, LIGHT_SLEEP_TIME_OVERHEAD_US =
++ * DEFAULT_HARDWARE_OUT_OVERHEAD_US, ESP32-S3: 133 us).
++ */
++#define LIGHT_SLEEP_SWITCH_NS 133000
+ 
+ static int64_t rtc_cycles_to_ns(Esp32s3RtcCntlState *s, uint64_t cycles)
+ {
+@@ -83,7 +90,11 @@
+     }
+     uint32_t wait = FIELD_EX32(s->timer1_reg, RTC_CNTL_TIMER1, XTL_BUF_WAIT) +
+                     FIELD_EX32(s->timer1_reg, RTC_CNTL_TIMER1, CK8M_WAIT) + WAKEUP_DELAY_CYCLES;
+-    timer_mod_ns(&s->wake_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + rtc_cycles_to_ns(s, wait));
++    int64_t delay = rtc_cycles_to_ns(s, wait);
++    if (s->sleep == ESP32S3_RTC_LIGHT_SLEEP) {
++        delay += LIGHT_SLEEP_SWITCH_NS;
++    }
++    timer_mod_ns(&s->wake_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + delay);
+ }
+ 
+ static void rtc_sleep_start(Esp32s3RtcCntlState *s)

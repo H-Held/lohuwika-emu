@@ -159,10 +159,10 @@ mod speed_medium {
     }
 
     #[test]
-    #[ignore = "gap emu#091: the first light sleep is 1 % short: ESP-IDF subtracts the wake-up time of a real chip, the emulator runs that code faster"]
     fn gap_first_light_sleep_lasts_the_set_time() {
         // Same check as before TC-063-2: esp_timer sees 50 ms within 1 %
         // also in the first sleep, before ESP-IDF measured its wake-up time.
+        // emu#091 removed the skip of TC-063-2.
         let mut run = Run::new(&["power", "uart"]);
         until_gpio_sleep(&mut run);
         let text = run.close();
@@ -174,7 +174,8 @@ mod speed_medium {
     #[test]
     fn gpio_level_ends_a_light_sleep() {
         // C2: no wake-up before the edge; after it the CPU waits for the
-        // clocks: 34 + 4 + 4 cycles of 136 kHz (309 us).
+        // clocks: 34 + 4 + 4 cycles of 136 kHz (309 us), then 133 us for the
+        // RTC state machine (emu#091). Test-Change TC-091-1: was 300 to 320 us.
         let mut run = Run::new(&["power", "uart"]);
         until_gpio_sleep(&mut run);
         run.run_to(run.now() + 10 * MS);
@@ -183,7 +184,7 @@ mod speed_medium {
         run.until_text("gpio err=0 cause=7 ", 50 * MS);
         let (_, end) = run.sleep("light_sleep", 2);
         assert!(
-            (edge + 300 * US..edge + 320 * US).contains(&end),
+            (edge + 433 * US..edge + 453 * US).contains(&end),
             "{edge} {end}"
         );
         run.close();
