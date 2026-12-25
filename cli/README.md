@@ -211,6 +211,10 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
   TX `GPIO10`, RX `GPIO9`; UART2: TX `GPIO17`, RX `GPIO16`; bit time from
   `UART_CLKDIV` and the APB clock (40 MHz in the ROM, 80 MHz after the
   PLL) or REF_TICK). No receiver clock gate: no byte is dropped.
+- UART pins follow the GPIO matrix (emu#090, as `esp32s3` emu#040), for
+  UART0, UART1 and UART2: a `uart` input is accepted on every GPIO mapped
+  `in` (`EN`: `P0010` `pin 'EN' has no UART receiver`); a byte on a pin no
+  UART listens on is dropped, `EMU013` once per pin.
 - Not modelled: as `esp32s3`; a write to RMT or PCNT gives `EMU017` once
   per register (blocks that ESP-IDF sets up at every start, such as I2S
   or RTC IO, are silent).
@@ -328,7 +332,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target rtl_verilator \
 | `EMU010` | Emulator program exited before the handshake or during the run | 1 |
 | `EMU011` | Firmware missing, not a valid AVR image, or for another chip | 1 |
 | `EMU012` | ADC channel without mapped node, every target (run stops, `bye` `P0014`) | 1 |
-| `EMU013` | Warning: UART byte dropped, receiver disabled; or bytes on a pin no UART listens on (esp32s3, once per pin) | - |
+| `EMU013` | Warning: UART byte dropped, receiver disabled; or bytes on a pin no UART listens on (esp32s3, esp32, once per pin) | - |
 | `EMU014` | Warning: firmware changed an unmapped pin (once per pin) | - |
 | `EMU015` | Emulator program reported an internal error | 1 |
 | `EMU016` | Device model of another hook ABI version (QEMU patches) | 1 |
