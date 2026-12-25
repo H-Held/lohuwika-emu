@@ -7,21 +7,21 @@
 // edges of a phase lie between two marker edges. The QEMU bus of I2C0 has a
 // tmp105 at 0x48 (write 0x90, read 0x91); 0x10 (0x20) has no device.
 //
-// 1. 100 kHz. RSTART, WRITE 0x20 0x90 0x01 0x60 (ack check off), STOP.
-//    Without the fix the data byte 0x90 addressed the tmp105 and 0x60 went
-//    into its configuration register.
+// 1. 100 kHz. RSTART, WRITE 0x20 0x90 0x01 (ack check off), STOP. Without
+//    the fix the data byte 0x90 addressed the tmp105 and 0x01 set its
+//    register pointer to the configuration register.
 // 2. The same with ack check on: ACK_ERR, stop after the address.
-// 3. Read back the tmp105 configuration: RSTART, WRITE 0x90 0x01, RSTART,
-//    WRITE 0x91, READ 1 (NACK), STOP.
-// 4. RSTART, WRITE 0x90 (ACK), END; 100 us; WRITE with BYTE_NUM 0, STOP.
-// 5. RSTART, WRITE 0x91 (ACK), READ 1 with ACK (SDA low), END; 100 us; END
-//    alone; 100 us; STOP.
-// 6. 20 kHz, I2C_SCL_STOP_SETUP 0x400 + 400 (10 bits: 400 cycles), stop
+// 3. RSTART, WRITE 0x90 (ACK), END; 100 us; WRITE with BYTE_NUM 0, STOP.
+// 4. RSTART, WRITE 0x91 (ACK), READ 1 with ACK (SDA low), END; 100 us; END
+//    alone; 100 us; STOP. The byte read is the register at the tmp105
+//    pointer: temperature MSB 0x19 (25 degrees C) if phase 1 did not reach
+//    the tmp105, the configuration 0x00 if it did.
+// 5. 20 kHz, I2C_SCL_STOP_SETUP 0x400 + 400 (10 bits: 400 cycles), stop
 //    hold 2000 cycles. RSTART, WRITE 0x20 (ack check off), STOP. The marker
 //    toggles as soon as TRANS_COMPLETE is seen.
-// 7. As 6 with stop hold 1000 cycles.
+// 6. As 5 with stop hold 1000 cycles.
 //
-// Then "i2c_wire a=<INT_RAW 1> b=<INT_RAW 2> config=<byte of 3> done" on
+// Then "i2c_wire a=<INT_RAW 1> b=<INT_RAW 2> read=<byte of 4> done" on
 // UART0, hexadecimal.
 
 #include <stdint.h>
@@ -117,8 +117,7 @@ static void pad(gpio_num_t pin, uint32_t signal)
 
 void app_main(void)
 {
-	static const uint8_t probe[] = { 0x20, 0x90, 0x01, 0x60 };
-	static const uint8_t pointer[] = { 0x90, 0x01 };
+	static const uint8_t probe[] = { 0x20, 0x90, 0x01 };
 	static const uint8_t tmp105_read = 0x91;
 	static const uint8_t tmp105_write = 0x90;
 	static const uint8_t nobody = 0x20;
@@ -142,7 +141,7 @@ void app_main(void)
 	// 1
 	fifo_reset();
 	push(probe, sizeof(probe));
-	const uint32_t list1[] = { cmd(RSTART, 0, 0), cmd(WRITE, 4, 0), cmd(STOP, 0, 0) };
+	const uint32_t list1[] = { cmd(RSTART, 0, 0), cmd(WRITE, 3, 0), cmd(STOP, 0, 0) };
 	uint32_t a = run(list1, 3, TRANS_COMPLETE | ACK_ERR);
 	idle();
 	toggle();
@@ -150,64 +149,52 @@ void app_main(void)
 	// 2
 	fifo_reset();
 	push(probe, sizeof(probe));
-	const uint32_t list2[] = { cmd(RSTART, 0, 0), cmd(WRITE, 4, CHECK), cmd(STOP, 0, 0) };
+	const uint32_t list2[] = { cmd(RSTART, 0, 0), cmd(WRITE, 3, CHECK), cmd(STOP, 0, 0) };
 	uint32_t b = run(list2, 3, TRANS_COMPLETE | ACK_ERR);
 	idle();
 	toggle();
 
 	// 3
 	fifo_reset();
-	push(pointer, sizeof(pointer));
-	push(&tmp105_read, 1);
-	const uint32_t list3[] = {
-		cmd(RSTART, 0, 0), cmd(WRITE, 2, CHECK), cmd(RSTART, 0, 0),
-		cmd(WRITE, 1, CHECK), cmd(READ, 1, NACK), cmd(STOP, 0, 0),
-	};
-	run(list3, 6, TRANS_COMPLETE | ACK_ERR);
+	push(&tmp105_write, 1);
+	const uint32_t list3a[] = { cmd(RSTART, 0, 0), cmd(WRITE, 1, CHECK), cmd(END, 0, 0) };
+	run(list3a, 3, END_DETECT | ACK_ERR);
+	esp_rom_delay_us(100);
+	const uint32_t list3b[] = { cmd(WRITE, 0, 0), cmd(STOP, 0, 0) };
+	run(list3b, 2, TRANS_COMPLETE);
 	idle();
-	uint32_t config = REG_READ(REG_I2C_BASE(0) + 0x1c) & 0xff;
 	toggle();
 
 	// 4
 	fifo_reset();
-	push(&tmp105_write, 1);
-	const uint32_t list4a[] = { cmd(RSTART, 0, 0), cmd(WRITE, 1, CHECK), cmd(END, 0, 0) };
-	run(list4a, 3, END_DETECT | ACK_ERR);
-	esp_rom_delay_us(100);
-	const uint32_t list4b[] = { cmd(WRITE, 0, 0), cmd(STOP, 0, 0) };
-	run(list4b, 2, TRANS_COMPLETE);
-	idle();
-	toggle();
-
-	// 5
-	fifo_reset();
 	push(&tmp105_read, 1);
-	const uint32_t list5a[] = {
+	const uint32_t list4a[] = {
 		cmd(RSTART, 0, 0), cmd(WRITE, 1, CHECK), cmd(READ, 1, 0), cmd(END, 0, 0),
 	};
-	run(list5a, 4, END_DETECT | ACK_ERR);
+	run(list4a, 4, END_DETECT | ACK_ERR);
 	esp_rom_delay_us(100);
-	const uint32_t list5b[] = { cmd(END, 0, 0) };
-	run(list5b, 1, END_DETECT);
+	const uint32_t list4b[] = { cmd(END, 0, 0) };
+	run(list4b, 1, END_DETECT);
 	esp_rom_delay_us(100);
-	const uint32_t list5c[] = { cmd(STOP, 0, 0) };
-	run(list5c, 1, TRANS_COMPLETE);
+	const uint32_t list4c[] = { cmd(STOP, 0, 0) };
+	run(list4c, 1, TRANS_COMPLETE);
 	idle();
+	uint32_t read = REG_READ(REG_I2C_BASE(0) + 0x1c) & 0xff;
 	fifo_reset();
 	toggle();
 
-	// 6 and 7
+	// 5 and 6
 	const uint32_t holds[] = { 2000, 1000 };
 	for (int i = 0; i < 2; i++) {
 		timing(2000, 0x400 + 400, holds[i]);
 		fifo_reset();
 		push(&nobody, 1);
-		const uint32_t list6[] = { cmd(RSTART, 0, 0), cmd(WRITE, 1, 0), cmd(STOP, 0, 0) };
-		run(list6, 3, TRANS_COMPLETE);
+		const uint32_t list5[] = { cmd(RSTART, 0, 0), cmd(WRITE, 1, 0), cmd(STOP, 0, 0) };
+		run(list5, 3, TRANS_COMPLETE);
 		toggle();
 		idle();
 		esp_rom_delay_us(100);
 	}
 
-	esp_rom_printf("i2c_wire a=%x b=%x config=%x done\n", a, b, config);
+	esp_rom_printf("i2c_wire a=%x b=%x read=%x done\n", a, b, read);
 }

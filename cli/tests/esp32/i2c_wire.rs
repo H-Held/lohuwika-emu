@@ -3,7 +3,7 @@
 
 //! emu#097 on the `esp32` target: edge cases of the I2C master model of
 //! emu#088 (`qemu/patches/0027-esp32-i2c-pins.patch`). Module of `esp32.rs`
-//! (CI job `emulators`). Firmware `examples/esp32/i2c_wire`: seven phases of
+//! (CI job `emulators`). Firmware `examples/esp32/i2c_wire`: six phases of
 //! I2C0 command lists, SCL on GPIO18, SDA on GPIO19; GPIO21 toggles before
 //! phase 1 and after each phase (see its `main.c`). The pins report the
 //! master's own drive (released: 1), so acknowledge bits and read data are
@@ -96,12 +96,13 @@ fn the_decoder_finds_conditions_and_refuses_edges_at_the_same_time() {
         decode(&scl, &sda, 1, 100),
         Ok(vec![Sym::Start, Sym::Bit(1), Sym::Stop])
     );
-    // A repeated start takes back the bit of its rising SCL edge.
-    let scl = [(0, 1), (10, 0), (20, 1), (30, 0), (40, 1)];
-    let sda = [(0, 1), (5, 0), (15, 1), (25, 0), (45, 1)];
+    // A repeated start takes back the bit of its rising SCL edge; then the
+    // bits 0 and 1 without a stop.
+    let scl = [(0, 1), (10, 0), (20, 1), (30, 0), (40, 1), (50, 0), (60, 1)];
+    let sda = [(0, 1), (5, 0), (15, 1), (25, 0), (55, 1)];
     assert_eq!(
         decode(&scl, &sda, 1, 100),
-        Ok(vec![Sym::Start, Sym::Start, Sym::Bit(0), Sym::Stop])
+        Ok(vec![Sym::Start, Sym::Start, Sym::Bit(0), Sym::Bit(1)])
     );
     // Negative: both lines rise at once (the bug of R3).
     let scl = [(0, 1), (10, 0), (20, 1)];
@@ -198,7 +199,7 @@ mod speed_medium {
             );
             let mut events = Vec::new();
             let mut text = String::new();
-            while client.accepted_time() < 300 * MS && !text.contains(" done\n") {
+            while client.accepted_time() < 300 * MS && !text.contains(" done\r\n") {
                 let until = client.accepted_time() + 10 * MS;
                 for message in client.advance(until).unwrap() {
                     if let Message::Uart(uart) = &message {
@@ -211,7 +212,7 @@ mod speed_medium {
             let (code, _, stderr) = finish(child);
             assert_eq!(code, Some(0), "{stderr}");
             let marks: Vec<u64> = edges(&events, "GPIO21").iter().map(|e| e.0).collect();
-            assert_eq!(marks.len(), 8, "GPIO21 edges {marks:?}, UART {text:?}");
+            assert_eq!(marks.len(), 7, "GPIO21 edges {marks:?}, UART {text:?}");
             Run {
                 scl: edges(&events, "GPIO18"),
                 sda: edges(&events, "GPIO19"),
@@ -230,22 +231,15 @@ mod speed_medium {
     #[test]
     fn a_write_after_an_address_nack_without_ack_check_reaches_no_device() {
         // R1 (C1). Address 0x10 (no device), then the data bytes 0x90 0x01
-        // 0x60 with ack check off. Positive: four bytes and a stop on the
-        // pins, TRANS_COMPLETE (0x80) without ACK_ERR.
+        // with ack check off. Positive: three bytes and a stop on the pins,
+        // TRANS_COMPLETE (0x80) without ACK_ERR.
         let run = run();
-        assert_eq!(
-            run.phase(1),
-            Ok(frame(&[(0x20, 1), (0x90, 1), (0x01, 1), (0x60, 1)]))
-        );
-        // Negative (C2): the tmp105 at 0x48 got no transfer. Before the fix
-        // 0x90 addressed it, 0x01 set its pointer and 0x60 went into its
-        // configuration register (read back in phase 3: config=60).
-        let mut expected = vec![Sym::Start];
-        expected.extend(byte(0x90, 1));
-        expected.extend(byte(0x01, 1));
-        expected.extend(frame(&[(0x91, 1), (0xff, 1)]));
-        assert_eq!(run.phase(3), Ok(expected));
-        assert_eq!(result(run), "i2c_wire a=80 b=400 config=0 done");
+        assert_eq!(run.phase(1), Ok(frame(&[(0x20, 1), (0x90, 1), (0x01, 1)])));
+        // Negative (C2): the tmp105 at 0x48 got no transfer. Its register
+        // pointer stays at the temperature: phase 4 reads its MSB 0x19
+        // (25 degrees C). Before the fix 0x90 addressed it and 0x01 set the
+        // pointer to the configuration register: read=0.
+        assert_eq!(result(run), "i2c_wire a=80 b=400 read=19 done");
     }
 
     #[test]
@@ -259,28 +253,28 @@ mod speed_medium {
 
     #[test]
     fn a_command_without_line_change_after_end_keeps_the_levels() {
-        // R3 (C4, C5). Phase 4: WRITE 0x90 (ACK), END, then WRITE with
+        // R3 (C4, C5). Phase 3: WRITE 0x90 (ACK), END, then WRITE with
         // BYTE_NUM 0 and STOP: SCL stays low until the stop condition. Before
         // the fix SCL rose at the WRITE with SDA high and no stop followed.
         let run = run();
-        assert_eq!(run.phase(4), Ok(frame(&[(0x90, 1)])));
-        // Phase 5: READ with ACK (SDA low), END, END alone, STOP. Before the
+        assert_eq!(run.phase(3), Ok(frame(&[(0x90, 1)])));
+        // Phase 4: READ with ACK (SDA low), END, END alone, STOP. Before the
         // fix both lines rose at once at the second END.
         let mut expected = vec![Sym::Start];
         expected.extend(byte(0x91, 1));
         expected.extend(byte(0xff, 0));
         expected.push(Sym::Stop);
-        assert_eq!(run.phase(5), Ok(expected));
-        // The stop of phase 5: SCL rises, then SDA, one stop setup (400
+        assert_eq!(run.phase(4), Ok(expected));
+        // The stop of phase 4: SCL rises, then SDA, one stop setup (400
         // cycles) later. Negative: no edge of SDA at the rise of SCL.
-        let scl = run.edges(&run.scl, 5);
-        let sda = run.edges(&run.sda, 5);
+        let scl = run.edges(&run.scl, 4);
+        let sda = run.edges(&run.sda, 4);
         let (scl_rise, sda_rise) = (scl[scl.len() - 1], sda[sda.len() - 1]);
         assert_eq!((scl_rise.1, sda_rise.1), (1, 1));
         assert_eq!(sda_rise.0 - scl_rise.0, 400 * CYCLE, "{scl:?} {sda:?}");
     }
 
-    /// Phase `n` (6 or 7) at 20 kHz: (stop setup, time from the rise of SDA
+    /// Phase `n` (5 or 6) at 20 kHz: (stop setup, time from the rise of SDA
     /// at the stop to the GPIO21 edge after TRANS_COMPLETE), in ps.
     fn stop_times(run: &Run, n: usize) -> (u64, u64) {
         assert_eq!(run.phase(n), Ok(frame(&[(0x20, 1)])), "phase {n}");
@@ -297,22 +291,22 @@ mod speed_medium {
     fn the_esp32_stop_hold_has_14_bits() {
         // R4 (C6, C7). The stop hold (I2C_SCL_STOP_HOLD_TIME, 14 bits on the
         // ESP32) is the time from the stop condition to TRANS_COMPLETE; the
-        // firmware toggles GPIO21 when it sees TRANS_COMPLETE. Phase 6 has
-        // 2000 cycles, phase 7 1000 cycles, the same code: the difference
+        // firmware toggles GPIO21 when it sees TRANS_COMPLETE. Phase 5 has
+        // 2000 cycles, phase 6 1000 cycles, the same code: the difference
         // is 1000 cycles (12.5 us) within 1 %. Before the fix 2000 was cut
         // to 2000 & 0x3ff = 976 cycles: the difference was -24 cycles.
         let run = run();
+        let (setup5, hold5) = stop_times(run, 5);
         let (setup6, hold6) = stop_times(run, 6);
-        let (setup7, hold7) = stop_times(run, 7);
-        let diff = hold6 as i64 - hold7 as i64;
+        let diff = hold5 as i64 - hold6 as i64;
         let expected = 1000 * CYCLE as i64;
         assert!(
             (diff - expected).abs() <= expected / 100,
-            "stop hold 2000 and 1000 cycles: {hold6} ps and {hold7} ps, difference {diff} ps"
+            "stop hold 2000 and 1000 cycles: {hold5} ps and {hold6} ps, difference {diff} ps"
         );
         // Negative: the other ESP32 fields keep 10 bits. The firmware writes
         // I2C_SCL_STOP_SETUP 0x400 + 400: SDA rises 400 cycles after SCL,
         // not 1424.
-        assert_eq!((setup6, setup7), (400 * CYCLE, 400 * CYCLE));
+        assert_eq!((setup5, setup6), (400 * CYCLE, 400 * CYCLE));
     }
 }
