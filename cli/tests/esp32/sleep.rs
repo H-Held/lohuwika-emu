@@ -159,10 +159,10 @@ mod speed_medium {
     }
 
     #[test]
-    #[ignore = "gap emu#091: the first light sleep is 1 % short: ESP-IDF subtracts the wake-up time of a real chip, the emulator runs that code faster"]
     fn gap_first_light_sleep_lasts_the_set_time() {
         // Same check as before TC-063-2: esp_timer sees 50 ms within 1 %
         // also in the first sleep, before ESP-IDF measured its wake-up time.
+        // emu#091 removed the skip of TC-063-2.
         let mut run = Run::new(&["power", "uart"]);
         until_gpio_sleep(&mut run);
         let text = run.close();
