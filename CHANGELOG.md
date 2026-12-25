@@ -321,3 +321,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - ESP32: a write to the missing GPIO24, GPIO28 to GPIO31 (`GPIO_OUT`,
   `GPIO_ENABLE`, W1TS/W1TC) no longer ends the session; only real pins
   report (QEMU patch 0011, example `missing_pins`, emu#044). (Z)
+- Chip matrix loader: large numbers give `EMU090` with the right reason and
+  never panic. `entry_bytes * entries_per_page` beyond u32 gives the storage
+  reason; ADC channels repeat only with equal unit and channel; a large ADC
+  unit gives the unit reason; `--1` and `+-1` give the syntax reason
+  (emu#084). (Z)
