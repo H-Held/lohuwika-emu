@@ -137,3 +137,4 @@ Closed on 2026-12-09:
 - TC-063-1 (emu#063): golden ESP32-S3 power trace: boot wait 10 ms, messages 4 and 5.
 - TC-063-2 (emu#063): first light sleep check moved to a gap test (emu#091).
 - TC-085-1 (emu#085): module pin lists also leave out the `not_led_out` pads of the chip matrix.
+- TC-087-1 (emu#087): open-drain gap tests run without `#[ignore]`; `open_drain_today` removed.

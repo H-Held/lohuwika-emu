@@ -77,9 +77,6 @@ pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
         Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
             "emu#086: an open input with the internal pull-up reads 0"
         }
-        Function::OpenDrain => {
-            "emu#087: open-drain output 1 reads its own 1, not the level of the line"
-        }
         Function::I2c => "emu#088: no I2C edges on SCL",
         Function::SpiOut | Function::SpiIn => {
             "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
@@ -92,6 +89,19 @@ pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// Closed gap of a cell: the ticket that fixed it. Its gap test still runs
+/// these cells (now with status `Run`).
+pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
+    let esp32 = chip == "esp32";
+    match function {
+        _ if esp32 && (gpio == 1 || gpio == 3) => None,
+        Function::OpenDrain => {
+            Some("emu#087: open-drain output 1 reads its own 1, not the level of the line")
+        }
+        _ => None,
+    }
 }
 
 /// Every cell of `matrix` with its status (R3).
@@ -189,6 +199,34 @@ fn every_cell_is_counted() {
 }
 
 #[test]
+fn the_open_drain_cells_of_087_run() {
+    // emu#087 R4: no `open-drain` cell is a gap; the cells of its gap test
+    // run in the every-cell tests. Negative: `output` is not among them,
+    // ESP32 GPIO1 stays gap emu#090.
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let drains: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::OpenDrain)
+            .collect();
+        assert!(!drains.is_empty(), "{chip}");
+        for cell in &drains {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(
+                fixed(chip, cell.gpio, cell.function).is_some(),
+                !console,
+                "{chip}: GPIO{}",
+                cell.gpio
+            );
+            let ok = cell.status == Status::Run || console;
+            assert!(ok, "{chip}: GPIO{} open-drain {:?}", cell.gpio, cell.status);
+        }
+    }
+    assert_eq!(fixed("esp32", 4, Function::Output), None);
+    assert!(gap("esp32", 1, Function::OpenDrain).is_some_and(|t| t.starts_with("emu#090")));
+}
+
+#[test]
 fn an_extra_cell_is_not_skipped() {
     // C6 (R3, negative): one more function in a copy of the matrix gives one
     // more cell, counted as run.
@@ -226,7 +264,7 @@ pub mod run {
     use std::process::Child;
     use std::time::{Duration, Instant};
 
-    use super::{Cell, Chip, Results, Status, builtin, counts, plan, shuffled};
+    use super::{Cell, Chip, Results, Status, builtin, counts, fixed, plan, shuffled};
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
     use lohuwika_emu_bridge::matrix::{Function, Matrix};
@@ -950,11 +988,20 @@ pub mod run {
                 .filter(|c| c.status == Status::Run)
                 .cloned()
                 .collect(),
-            Mode::Gap(ticket) => all
-                .iter()
-                .filter(|c| matches!(c.status, Status::Gap(t) if t.starts_with(ticket)))
-                .cloned()
-                .collect(),
+            Mode::Gap(ticket) => {
+                let of = |c: &Cell| match c.status {
+                    Status::Gap(t) => Some(t),
+                    Status::Run => fixed(chip.id, c.gpio, c.function),
+                    Status::NotRun(_) => None,
+                };
+                let cells: Vec<Cell> = all
+                    .iter()
+                    .filter(|c| of(c).is_some_and(|t| t.starts_with(ticket)))
+                    .cloned()
+                    .collect();
+                assert!(!cells.is_empty(), "{}: no cell of {ticket}", chip.id);
+                cells
+            }
             Mode::Random(seed, count) => {
                 let run: Vec<Cell> = all
                     .iter()
@@ -1087,15 +1134,15 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Gap("emu#086"));
     }
 
+    // TC-087-1: emu#087 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
     fn esp32_gap_087() {
         // R5: the cells of emu#087; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#087"));
     }
 
+    // TC-087-1: emu#087 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
     fn esp32s3_gap_087() {
         // R5: the cells of emu#087; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#087"));
@@ -1136,6 +1183,32 @@ mod speed_medium {
         run_chip(&ESP32, Mode::Gap("emu#090"));
     }
 
+    /// emu#087: push-pull keeps its own output, open-drain 0 drives 0,
+    /// whatever the host drives (C2, R2).
+    mod drive {
+        use super::super::run::{Bench, Kind};
+        use super::super::{ESP32, ESP32S3, builtin};
+
+        #[test]
+        fn push_pull_and_open_drain_low_keep_their_own_level() {
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = Bench::open(chip, &builtin(chip.id), Kind::In, false);
+                bench.start_cell();
+                for (host, line, want) in [
+                    (0, "4 push-pull 1", "ok 1"),
+                    (1, "4 push-pull 0", "ok 0"),
+                    (1, "4 open-drain 0", "ok 0"),
+                ] {
+                    bench.drive(4, host);
+                    if let Err(e) = bench.expect(line, want) {
+                        panic!("{}: host drives {host}: {e}", chip.id);
+                    }
+                }
+                bench.close();
+            }
+        }
+    }
+
     /// R5: today's behaviour of each gap (fails once the gap is fixed; then the
     /// ignored gap test loses its `#[ignore]` and this test goes).
     mod today {
@@ -1158,16 +1231,8 @@ mod speed_medium {
             }
         }
 
-        #[test]
-        fn open_drain_today() {
-            // emu#087: host drives 0, open-drain 1 still reads 1.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::In, false);
-                bench.drive(4, 0);
-                bench.expect("4 open-drain 1", "ok 1").unwrap();
-                bench.close();
-            }
-        }
+        // TC-087-1: `open_drain_today` (host at 0, open-drain 1 read its own
+        // 1) removed with emu#087 (rd.md R4); the gap tests above check it.
 
         #[test]
         fn i2c_today() {
