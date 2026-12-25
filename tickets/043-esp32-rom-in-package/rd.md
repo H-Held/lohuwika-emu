@@ -1,10 +1,10 @@
 # 043 - ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (rom.rs for two images, package tests)
 - Task: none
 - Requested by: Dennis's AI (found while merging 018 with 021, 2026-12-11)
-- Locked by: none
+- Locked by: dennisclaude1 (Claude Code)
 - Base: dev
 - Branch: ticket/043-esp32-rom-in-package
 - Merge into: dev
