@@ -80,7 +80,7 @@ Closed on 2026-12-09:
 - TC-006-2 (emu#006, archived): help names the esp32s3 flash image.
 - TC-007-1 (emu#007, archived): STM32 targets no longer `planned`; rtl_verilator
 - TC-090-1 (emu#090): `esp32_gap_090` runs, `esp32_uart_today` removed.
-- TC-090-2 (emu#090): 086, 087, 088 bookkeeping tests: ESP32 GPIO1, GPIO3 run.
+- TC-090-2 (emu#090): 086 to 089 bookkeeping tests: ESP32 GPIO1, GPIO3 run.
 - TC-090-3 (emu#090): ESP32 UART receivers on every GPIO, not EN.
 - TC-092-1 (emu#092): NVS rewrite test waits 60 s wall clock per step instead of 10 s.
 - TC-091-1 (emu#091): GPIO wake-up of a light sleep expected 433 to 453 us after the edge.

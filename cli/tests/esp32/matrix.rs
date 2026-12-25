@@ -355,8 +355,9 @@ fn the_i2c_cells_of_088_run() {
 #[test]
 fn the_spi_cells_of_089_run() {
     // emu#089 R3: no `spi-out` or `spi-in` cell is a gap; the cells of its
-    // gap test run in the every-cell tests. Negative: ESP32 GPIO1 stays gap
+    // gap test run in the every-cell tests. Negative: ESP32 GPIO1 belongs to
     // emu#090, `output` is not among the cells of emu#089.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090).
     for chip in ["esp32", "esp32s3"] {
         let cells = plan(&builtin(chip));
         let spi: Vec<&Cell> = cells
@@ -366,18 +367,15 @@ fn the_spi_cells_of_089_run() {
         assert!(!spi.is_empty(), "{chip}");
         for cell in &spi {
             let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
-            assert_eq!(
-                cell.status == Status::Run,
-                !console,
-                "{chip}: GPIO{}",
-                cell.gpio
-            );
-            let of_089 = fixed(chip, cell.gpio, cell.function).is_some();
+            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{}", cell.gpio);
+            let of_089 =
+                fixed(chip, cell.gpio, cell.function).is_some_and(|t| t.starts_with("emu#089"));
             assert_eq!(of_089, !console, "{chip}: GPIO{}", cell.gpio);
         }
     }
     assert_eq!(fixed("esp32s3", 4, Function::Output), None);
-    assert!(gap("esp32", 1, Function::SpiOut).is_some_and(|t| t.starts_with("emu#090")));
+    assert!(fixed("esp32", 1, Function::SpiOut).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::SpiOut), None);
 }
 
 /// emu#089: MOSI at each rising SCLK edge (mode 0) and the times of the
