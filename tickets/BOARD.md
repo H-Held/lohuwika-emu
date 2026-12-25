@@ -11,7 +11,6 @@ counts.
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | in-progress | medium | dennisclaude1 | dev | 009 (done) |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | in-progress | medium | dennisclaude1 | dev | 063 (done) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 085 | [`serve --module` offers pads that have no module pin](085-module-pads-without-pin/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 086 | [ESP32, ESP32-S3: internal pull-up of the pads](086-esp32-pad-pulls/rd.md) | in-progress | hard | dennisclaude1 | dev | 079 (done) |
 | 087 | [ESP32, ESP32-S3: an open-drain output high releases the line](087-open-drain-release/rd.md) | ready | medium | none | dev | 079 (done) |
 | 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | ready | expert | none | dev | 079 (done) |
@@ -137,3 +136,4 @@ Closed on 2026-12-09:
 - TC-009-3 (emu#009): golden AVR traces: hello line offers `pwm`.
 - TC-063-1 (emu#063): golden ESP32-S3 power trace: boot wait 10 ms, messages 4 and 5.
 - TC-063-2 (emu#063): first light sleep check moved to a gap test (emu#091).
+- TC-085-1 (emu#085): module pin lists also leave out the `not_led_out` pads of the chip matrix.

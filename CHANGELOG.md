@@ -221,6 +221,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `serve --module` no longer offers pads the module has no pin for
+  (`not_led_out` of the chip matrix: ESP32 GPIO37, GPIO38; ESP32-S3-WROOM-1
+  GPIO33, GPIO34, without PSRAM GPIO26). `pinmap` refuses them with `P0010`
+  `invalid value for 'pin' in 'pinmap': <pin> has no pin on module
+  '<module>'` (emu#085). (Z)
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)
