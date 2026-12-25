@@ -25,6 +25,7 @@ counts.
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | blocked | expert | none | dev | 079 |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | blocked | hard | none | dev | 079 |
 | 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | blocked | hard | none | dev | 063 |
+| 092 | [Test: NVS rewrite test times out under machine load](092-nvs-test-wall-timeout/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -37,6 +38,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
+- 092: `nvs_rewrites_and_sector_erases_keep_working` times out in full runs under load, passes alone (2026-12-25).
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
