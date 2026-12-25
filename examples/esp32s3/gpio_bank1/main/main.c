@@ -7,7 +7,8 @@
 // 2. Register check: GPIO_OUT1_W1TS sets GPIO36, GPIO40, GPIO48,
 //    GPIO_OUT1_W1TC clears GPIO40; GPIO_OUT1, GPIO_ENABLE1 and GPIO_IN1
 //    are read, then GPIO_OUT1 is written 0. The values go out on UART0
-//    (GPIO43) as "OUT1=00010010 ENABLE1=00010110 IN1=00010010".
+//    (GPIO43) as "OUT1=00010010 ENABLE1=00010110 IN1=00011811" (IN1:
+//    GPIO32, GPIO43, GPIO44 high from their pull-ups, emu#086).
 // 3. GPIO22 (the ESP32-S3 has no such pin) enabled and set high in
 //    GPIO_ENABLE/GPIO_OUT: no pin may report it.
 // 4. From the next whole 10 ms, every 10 ms: GPIO40 and GPIO36 toggle,

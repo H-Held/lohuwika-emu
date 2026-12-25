@@ -221,6 +221,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#086): an input pad that the engine has not driven
+  reads 1 with the internal pull-up on, on every pad with a pull resistor.
+  QEMU patch `0024`: ESP32-S3 IO_MUX in the GPIO model, ESP32 RTC IO pull
+  bits for the RTC pads. The `pull-up` cells of the matrix run pass. (Z)
 - Target `esp32s3`: after a light sleep the CPU runs 133 us later, the switching
   time that ESP-IDF subtracts from every light sleep. The first light sleep with
   a 50 ms timer wake-up was 49495 us long in esp_timer (1 % short), now 49628 us;
