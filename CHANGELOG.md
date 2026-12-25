@@ -221,6 +221,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#098): 8 and 16 bit writes to the SPI2 registers
+  change only their bytes; reads of that size give their bytes. Before, a
+  byte write to `W0 + 1` overwrote the whole word. QEMU patch `0028`; run
+  `sh scripts/build-qemu.sh` again. Test firmware `examples/esp32-spi-bytes`
+  (image `spi_bytes`). (Z)
 - ESP32 (emu#090): UART0, UART1 and UART2 pins follow the GPIO matrix, as
   emu#040 for the ESP32-S3. `uart` outputs carry the routed TX pins (the
   IO_MUX pin when not routed); a `uart` input on any GPIO reaches the UART

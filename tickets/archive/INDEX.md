@@ -92,3 +92,4 @@
 | 089 | ESP32, ESP32-S3: SPI2 master transfers and signals on the pins | done | 2026-12-25 | dev | [089](089-spi-master-pins/SUMMARY.md) |
 | 096 | Cleanup after 091 to 089 (5 tickets since 093) | done | 2026-12-25 | dev | [096](096-cleanup/SUMMARY.md) |
 | 090 | ESP32: UART pins through the GPIO matrix | done | 2026-12-25 | dev | [090](090-esp32-uart-matrix/SUMMARY.md) |
+| 098 | ESP32, ESP32-S3: 8 and 16 bit access to the SPI2 registers | done | 2026-12-25 | dev | [098](098-esp32-gpspi-sub-word-access/SUMMARY.md) |
