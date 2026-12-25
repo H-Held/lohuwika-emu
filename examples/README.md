@@ -57,6 +57,11 @@ code; the build replaces ESP-IDF's `esp_wifi` with the shim
 `components/esp_wifi/`. Built for both chips as `wifi_http.bin` by
 `scripts/build-examples-esp32.sh`. See [docs/wifi.md](../docs/wifi.md).
 
+`esp32s3-wifi-sleep/` (emu#073): joins the same access point, then light
+sleep 300 ms, light sleep 7 s and deep sleep 1 s without `esp_wifi_stop`, and
+joins again after each. ESP32-S3 only, built as `wifi_sleep.bin`. See
+[docs/wifi.md](../docs/wifi.md#model).
+
 `esp32s3-ble-sensor/` (emu#027): Bluetooth LE sensor with NimBLE. Advertises as
 `sensor`; the phone of its `cosim.toml` runs `phone.jsonl`: connects, reads,
 writes, gets 10 notifications. NimBLE of ESP-IDF unchanged, HCI transport
