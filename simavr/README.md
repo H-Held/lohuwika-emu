@@ -17,7 +17,7 @@ avr-gcc, builds `downloads/simavr/lohuwika-emu-simavr`). Linux or WSL.
   start-bit cycle (`max(write cycle, end of previous frame)`), RX via cycle
   timers. ADC: each conversion asks for the voltage (`sample`, `value`).
 - Timer PWM (emu#009): own model from the timer registers, updated on each
-  register write. Command `pwm`: lines `pwm`, simavr's edges of that pin are
-  dropped. Without it: simavr's edges unchanged.
+  register write. simavr's edges of that pin are dropped. Command `pwm`:
+  lines `pwm`. Without it: the edges of the model (emu#070).
 - Power (emu#028): `SLEEP` reports the sleep mode of SMCR.SM at its cycle,
   the wake-up `active`; limits in `docs/power.md`.

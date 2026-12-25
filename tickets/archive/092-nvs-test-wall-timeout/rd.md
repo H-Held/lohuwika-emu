@@ -1,10 +1,10 @@
 # 092 - Test: NVS rewrite test times out under machine load
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (wall-clock timeouts in the ESP32 test harness)
 - Task: none
 - Requested by: coordinator of Dennis's AI (seen in 4 full runs, 2026-12-24 and 2026-12-25)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/092-nvs-test-wall-timeout
 - Merge into: dev

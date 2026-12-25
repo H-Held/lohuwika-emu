@@ -73,6 +73,22 @@ impl Module {
         }
     }
 
+    /// The chip has pad `gpio`, but the module has no pin for it (emu#085,
+    /// `not_led_out` of the chip matrix): ESP32-WROOM-32E and WROVER-E
+    /// lack GPIO37 and GPIO38; ESP32-S3-WROOM-1 lacks GPIO33 and GPIO34
+    /// (octal PSRAM uses them) and, without PSRAM, GPIO26. Pads in
+    /// [`Module::reserved`] are not counted here.
+    pub fn has_no_pin(&self, gpio: u32) -> bool {
+        if self.reserved(gpio).is_some() {
+            return false;
+        }
+        match (self.chip, gpio) {
+            ("esp32", 37 | 38) => true,
+            ("esp32s3", 26 | 33 | 34) => self.name.starts_with("esp32-s3-wroom-1"),
+            _ => false,
+        }
+    }
+
     /// One JSON object (`modules --json`).
     pub fn json(&self) -> String {
         format!(

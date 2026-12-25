@@ -214,6 +214,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   code unchanged. (Y)
 - `serve --module` (esp32, esp32s3): pins the module uses for flash and PSRAM
   offer no mode; mapping one is `P0010` with the module name (emu#049). (Y)
+- ESP32 and ESP32-S3 instruction timing (emu#056): error bounds documented
+  in `docs/esp32-validation-runtime.md`, section "Instruction timing: error
+  bounds". The timing stays at 4 ns per instruction (`-icount shift=2`); gap
+  G8 stays open. (Z)
 
 ### Fixed
 
@@ -225,6 +229,18 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   QEMU reports sleep changes as `sleep <t> <state>` lines (hook ABI 1,
   `lohuwika_emu_sleep`): run `sh scripts/build-qemu.sh` again. Example
   `examples/esp32s3-wifi-sleep` (`wifi_sleep.bin`) (emu#073). (Z)
+- `atmega328p` without agreed `pwm` (emu#070): timer PWM edges come from the
+  timer model of emu#009, not from simavr 1.7. Fixed: pin low at `OCRnx` =
+  TOP, no edges in phase correct modes with fixed TOP, period `TOP + 1`
+  instead of `2 * TOP` in phase correct modes with TOP in `ICR1` or `OCRnA`,
+  `PORTx` writes on a timer pin, edges up to 3 cycles late. With `pwm`, the
+  extra edge of simavr at the start of a phase correct PWM is gone. Users
+  must run `sh scripts/fetch-avr.sh` again. (Z)
+- `serve --module` no longer offers pads the module has no pin for
+  (`not_led_out` of the chip matrix: ESP32 GPIO37, GPIO38; ESP32-S3-WROOM-1
+  GPIO33, GPIO34, without PSRAM GPIO26). `pinmap` refuses them with `P0010`
+  `invalid value for 'pin' in 'pinmap': <pin> has no pin on module
+  '<module>'` (emu#085). (Z)
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)

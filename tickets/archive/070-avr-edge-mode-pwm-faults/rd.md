@@ -1,10 +1,10 @@
 # 070 - AVR without `pwm`: wrong or missing PWM edges of simavr
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (edges from the timer model of emu#009 instead of simavr)
 - Task: none
 - Requested by: dennisclaude1 (found by emu#009)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/070-avr-edge-mode-pwm-faults
 - Merge into: dev
