@@ -77,3 +77,4 @@
 | 068 | fetch-verilator.sh: build fails with flex 2.7.20 (yyread defined twice) | done | 2026-12-25 | dev | [068](068-verilator-flex-yyread/SUMMARY.md) |
 | 063 | ESP32-S3: light sleep and deep sleep run and are reported as `power` | done | 2026-12-25 | dev | [063](063-esp32s3-light-sleep/SUMMARY.md) |
 | 079 | Run every pin function of the matrix (esp32, esp32s3) | done | 2026-12-25 | dev | [079](079-pin-function-matrix-run/SUMMARY.md) |
+| 084 | Chip matrix loader: wrong checks for large numbers | done | 2026-12-25 | dev | [084](084-matrix-number-checks/SUMMARY.md) |
