@@ -1,10 +1,10 @@
 # 073 - ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (sleep state from QEMU to the Wi-Fi world, without `power` too)
 - Task: none
 - Requested by: emu#063
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/073-wifi-sleep
 - Merge into: dev

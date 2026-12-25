@@ -934,3 +934,13 @@ mod validation_runtime;
 #[cfg(target_os = "linux")]
 #[path = "esp32/sleep.rs"]
 mod sleep;
+
+// emu#079: every pin function of the chip matrix (`speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/matrix.rs"]
+mod matrix;
+
+// Memory limits and NVS retention per chip matrix (emu#080).
+#[path = "esp32/memory_matrix.rs"]
+mod memory_matrix;
