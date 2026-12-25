@@ -39,24 +39,89 @@ fn image(size: usize, at: usize, magic: u8, chip: u8) -> Vec<u8> {
 
 // ---------------------------------------------------------------- fast
 
-#[test]
-fn missing_build_or_rom_is_emu008() {
-    // R4: QEMU, then each ROM image, named in the order the target needs.
-    let dir = temp_dir("esp32-files");
-    let mut stderrs = Vec::new();
-    for files in [&[][..], &[PROGRAM][..], &[PROGRAM, ROMS[0]][..]] {
-        touch(&dir, files);
-        stderrs.push(serve_in(&dir, Some("blink.bin")));
+/// Exit code, stdout, stderr of `serve --target esp32 --firmware esp32.bin`
+/// in `dir` with an ESP32 flash image there, the variables `env` and an
+/// empty cache.
+fn serve_with_roms(dir: &Path, env: &[(&str, &Path)]) -> (Option<i32>, String, String) {
+    std::fs::write(dir.join("esp32.bin"), image(4 << 20, 0x1000, 0xE9, 0)).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
+    command
+        .current_dir(dir)
+        .args(["serve", "--target", "esp32", "--firmware", "esp32.bin"])
+        .env("XDG_CACHE_HOME", dir.join("cache"))
+        .env_remove("ESP32_ROM_PATH")
+        .env_remove("ESP32_ROM_APP_PATH")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    for (key, value) in env {
+        command.env(key, value);
     }
+    finish(command.spawn().unwrap())
+}
+
+#[test]
+fn missing_build_is_emu008() {
+    // R4: QEMU missing.
+    // TC-043-1: the ROM images are no longer files of the build (EMU008);
+    // they come from their variables, downloads/esp32/rom, the cache or a
+    // download (emu#043 R1), see `missing_rom_is_emu028`.
+    let dir = temp_dir("esp32-files");
+    let result = serve_in(&dir, Some("blink.bin"));
     std::fs::remove_dir_all(&dir).unwrap();
-    let expected = [PROGRAM, ROMS[0], ROMS[1]].map(|file| {
+    assert_eq!(
+        result,
         (
             Some(1),
             String::new(),
-            format!("error EMU008: target 'esp32' needs '{file}'; run scripts/fetch-esp32.sh\n"),
+            format!("error EMU008: target 'esp32' needs '{PROGRAM}'; run scripts/fetch-esp32.sh\n"),
         )
-    });
-    assert_eq!(stderrs, expected);
+    );
+}
+
+#[test]
+fn missing_rom_is_emu028() {
+    // emu#043 R1 (C3): QEMU there, ESP32_ROM_PATH names a missing file:
+    // EMU028 before any download. Then without the variable: a damaged
+    // image in downloads/esp32/rom is reported, not replaced by a download.
+    let dir = temp_dir("esp32-rom");
+    touch(&dir, &[PROGRAM]);
+    let missing = dir.join("nonexistent");
+    let (code, stdout, stderr) = serve_with_roms(&dir, &[("ESP32_ROM_PATH", &missing)]);
+    touch(&dir, &[ROMS[0]]);
+    let damaged = serve_with_roms(&dir, &[]);
+    let cache = dir.join("cache");
+    let cache_made = cache.exists();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!((code, stdout.as_str()), (Some(1), ""));
+    assert!(
+        stderr.starts_with(&format!(
+            "error EMU028: ESP32 ROM 'esp32-v3-rom.bin' not available: ESP32_ROM_PATH '{}': ",
+            missing.display()
+        )),
+        "{stderr}"
+    );
+    assert!(
+        stderr.trim_end().ends_with("or set ESP32_ROM_PATH"),
+        "{stderr}"
+    );
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert_eq!(
+        damaged,
+        (
+            Some(1),
+            String::new(),
+            format!(
+                "error EMU028: ESP32 ROM 'esp32-v3-rom.bin' not available: '{}' has SHA-256 \
+                 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855, expected \
+                 9115bbcd03da9f54d3baca5ad94d588a43da54ed332347137ba3dc9010df258b; copy it to \
+                 '{}' or set ESP32_ROM_PATH\n",
+                ROMS[0],
+                cache.join("lohuwika-emu/rom").display()
+            )
+        )
+    );
+    assert!(!cache_made, "nothing copied or downloaded");
 }
 
 #[test]
@@ -115,7 +180,8 @@ fn esp32s3_image_on_esp32_is_emu018() {
 
 #[test]
 fn list_targets_status_follows_the_build() {
-    // C1: esp32 next to esp32s3; available only with QEMU and both ROMs.
+    // C1: esp32 next to esp32s3; available with QEMU alone.
+    // TC-043-1: the ROM images come at start (emu#043 R2), as for esp32s3.
     let dir = temp_dir("esp32-list");
     let status = |dir: &Path| {
         let output = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
@@ -133,15 +199,12 @@ fn list_targets_status_follows_the_build() {
         lines[at].to_string()
     };
     let before = status(&dir);
-    touch(&dir, &[PROGRAM, ROMS[0]]);
-    let one_rom = status(&dir);
-    touch(&dir, &[ROMS[1]]);
+    touch(&dir, &[PROGRAM]);
     let after = status(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     let line =
         |status: &str| format!("esp32          ESP32                     QEMU       {status}");
     assert_eq!(before, line("not built"));
-    assert_eq!(one_rom, line("not built"));
     assert_eq!(after, line("available"));
 }
 
