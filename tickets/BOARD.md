@@ -22,7 +22,7 @@ counts.
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | blocked | expert | none | dev | 079 |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | blocked | hard | none | dev | 079 |
 | 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | ready | hard | none | dev | 063 (done) |
-| 092 | [Test: NVS rewrite test times out under machine load](092-nvs-test-wall-timeout/rd.md) | ready | medium | none | dev | none |
+| 092 | [Test: NVS rewrite test times out under machine load](092-nvs-test-wall-timeout/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
