@@ -841,10 +841,15 @@ impl Adapter for Qemu {
         let stop = if self.wifi.is_some() {
             self.advance_wifi(until)?
         } else {
-            let stop = self.child.advance(until)?;
-            // emu#073: only the Wi-Fi world needs them.
-            self.child.take_sleeps();
-            stop
+            // emu#073: a `sleep` line stops the run; only the Wi-Fi world
+            // needs it.
+            loop {
+                let stop = self.child.advance(until)?;
+                let slept = !self.child.take_sleeps().is_empty();
+                if !(slept && matches!(stop, Stop::Reached(_)) && self.child.now() < until) {
+                    break stop;
+                }
+            }
         };
         // UART0 TX: `lohuwika_mem` report lines (emu#022 R4).
         if let Stop::Uart(uart) = &stop
