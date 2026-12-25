@@ -18,7 +18,7 @@
 mod host {
     use std::collections::BTreeMap;
 
-    use crate::validation_runtime::run::{CHIPS, Chip, MS, Run, vals};
+    use crate::validation_runtime::run::{CHIPS, Chip, End, MS, Run, vals};
     use lohuwika_emu_bridge::matrix::{self, Matrix, ModuleEntry};
     use lohuwika_emu_bridge::module::PsramMode;
 
@@ -116,6 +116,22 @@ mod host {
         }
     }
 
+    /// Longest `advance` here. ESP32 NVS flash work runs about 100 times
+    /// slower than real time on the host; 20 ms (`Run::until`) can take
+    /// more than the 10 s wall-clock limit of one `advance`.
+    const SLICE: u64 = 2 * MS;
+
+    /// [`Run::until`] in slices of [`SLICE`].
+    pub fn until(run: &mut Run, limit: u64, done: impl Fn(&str) -> bool) -> bool {
+        while run.end == End::Alive && run.t_acc < limit {
+            let next = (run.t_acc + SLICE).min(limit);
+            if run.until(next, &done) {
+                return true;
+            }
+        }
+        done(&run.text())
+    }
+
     /// Sends `command` and runs until its next `VAL <name>_done 1` or
     /// `limit` ps more; returns the text the command printed.
     pub fn command(run: &mut Run, command: &str, limit: u64) -> String {
@@ -125,7 +141,7 @@ mod host {
         let before = run.text().matches(&done).count();
         run.send(command);
         let end = run.t_acc + limit;
-        let finished = run.until(end, |text| text.matches(&done).count() > before);
+        let finished = until(run, end, |text| text.matches(&done).count() > before);
         let bytes: Vec<u8> = run.bytes[mark..].iter().map(|(_, b)| *b).collect();
         let text = String::from_utf8_lossy(&bytes).into_owned();
         assert!(
@@ -146,7 +162,8 @@ mod host {
         run.input("EN", 1);
         let limit = run.t_acc + 1_500 * MS;
         assert!(
-            run.until(limit, |text| text.matches("VAL ready 1").count() > boots),
+            until(run, limit, |text| text.matches("VAL ready 1").count()
+                > boots),
             "{}: no boot after EN ({:?}):\n{}",
             run.chip.target,
             run.end,
@@ -579,57 +596,6 @@ mod speed_medium {
         }
     }
 
-    // -------------------------------------------------------- R4 NVS full
-
-    #[test]
-    fn nvs_full() {
-        // Real chip: NVS keeps one page free for its garbage collection; a
-        // write that does not fit returns ESP_ERR_NVS_NOT_ENOUGH_SPACE
-        // (0x1105). The keys written before read back equal, the failed key
-        // does not exist (not half written), also after a reset.
-        for chip in chips() {
-            let matrix = matrix(chip);
-            let storage = &matrix.storage;
-            let mut run = Run::boot(chip, firmware(chip, None), &[]);
-            command(&mut run, "nvs_erase", 500 * MS);
-            let text = command(&mut run, "nvs_fill", 60_000 * MS);
-            check_nvs_layout(&matrix, &text);
-            let v = vals(&text);
-            let count = v["fill_count"];
-            let want = (0..count).fold(FNV_START, |d, i| fnv(d, &blob(i + 2, FILL_BYTES)));
-            println!(
-                "{}: {count} blobs of {FILL_BYTES} bytes, {v:?}",
-                chip.target
-            );
-            assert_eq!(v["fill_err"], NVS_NOT_ENOUGH_SPACE, "{}", chip.target);
-            // A 64 byte blob takes 4 entries of 32 bytes (index, data
-            // header, 2 data); one page stays free.
-            let pages = storage.default_partition_bytes / storage.sector_bytes;
-            let usable = i64::from((pages - 1) * storage.entries_per_page);
-            assert!(
-                count * 4 <= usable && count * 4 > usable - 2 * i64::from(storage.entries_per_page),
-                "{}: {count} blobs, {usable} entries",
-                chip.target
-            );
-            assert_eq!(v["fill_bad"], 0, "{}", chip.target);
-            assert_eq!(digest(v["fill_digest"]), want, "{}", chip.target);
-            assert_eq!(v["fill_next_err"], NVS_NOT_FOUND, "{}", chip.target);
-            // Negative: no crash, no lost key after a reset.
-            reset(&mut run);
-            let check = vals(&command(
-                &mut run,
-                &format!("nvs_check {count}"),
-                30_000 * MS,
-            ));
-            let text = run.text();
-            finish(run);
-            assert!(!text.contains("Guru Meditation"), "{text}");
-            assert_eq!(check["check_bad"], 0, "{}", chip.target);
-            assert_eq!(digest(check["check_digest"]), want, "{}", chip.target);
-            assert_eq!(check["check_next_err"], NVS_NOT_FOUND, "{}", chip.target);
-        }
-    }
-
     // ------------------------------------------------- R5 random sequence
 
     #[test]
@@ -771,10 +737,63 @@ mod speed_medium {
     }
 }
 
-/// R1, R2 on every module of the matrix (20 boots per test).
+/// R1, R2 on every module of the matrix (20 boots per test); R4 (ESP32
+/// NVS flash work is slow on the host).
 #[cfg(target_os = "linux")]
 mod speed_slow {
     use super::host::*;
+    use crate::validation_runtime::run::{MS, Run, vals};
+
+    // -------------------------------------------------------- R4 NVS full
+
+    #[test]
+    fn nvs_full() {
+        // Real chip: NVS keeps one page free for its garbage collection; a
+        // write that does not fit returns ESP_ERR_NVS_NOT_ENOUGH_SPACE
+        // (0x1105). The keys written before read back equal, the failed key
+        // does not exist (not half written), also after a reset.
+        for chip in chips() {
+            let matrix = matrix(chip);
+            let storage = &matrix.storage;
+            let mut run = Run::boot(chip, firmware(chip, None), &[]);
+            command(&mut run, "nvs_erase", 500 * MS);
+            let text = command(&mut run, "nvs_fill", 60_000 * MS);
+            check_nvs_layout(&matrix, &text);
+            let v = vals(&text);
+            let count = v["fill_count"];
+            let want = (0..count).fold(FNV_START, |d, i| fnv(d, &blob(i + 2, FILL_BYTES)));
+            println!(
+                "{}: {count} blobs of {FILL_BYTES} bytes, {v:?}",
+                chip.target
+            );
+            assert_eq!(v["fill_err"], NVS_NOT_ENOUGH_SPACE, "{}", chip.target);
+            // A 64 byte blob takes 4 entries of 32 bytes (index, data
+            // header, 2 data); one page stays free.
+            let pages = storage.default_partition_bytes / storage.sector_bytes;
+            let usable = i64::from((pages - 1) * storage.entries_per_page);
+            assert!(
+                count * 4 <= usable && count * 4 > usable - 2 * i64::from(storage.entries_per_page),
+                "{}: {count} blobs, {usable} entries",
+                chip.target
+            );
+            assert_eq!(v["fill_bad"], 0, "{}", chip.target);
+            assert_eq!(digest(v["fill_digest"]), want, "{}", chip.target);
+            assert_eq!(v["fill_next_err"], NVS_NOT_FOUND, "{}", chip.target);
+            // Negative: no crash, no lost key after a reset.
+            reset(&mut run);
+            let check = vals(&command(
+                &mut run,
+                &format!("nvs_check {count}"),
+                30_000 * MS,
+            ));
+            let text = run.text();
+            finish(run);
+            assert!(!text.contains("Guru Meditation"), "{text}");
+            assert_eq!(check["check_bad"], 0, "{}", chip.target);
+            assert_eq!(digest(check["check_digest"]), want, "{}", chip.target);
+            assert_eq!(check["check_next_err"], NVS_NOT_FOUND, "{}", chip.target);
+        }
+    }
 
     fn summary(chip: &str, results: &[(String, Psram)]) -> (usize, usize) {
         let pass = results.iter().filter(|r| r.1 == Psram::Pass).count();

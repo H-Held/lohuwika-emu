@@ -9,7 +9,8 @@
 # (blink, ledc, uart_echo, idle; emu#021; mem, emu#022; missing_pins,
 # emu#044; validate, validate/bootlog for both and validate/octal for
 # esp32s3, emu#045) and
-# examples/esp32s3-wifi-http/ for both chips as wifi_http (emu#025)
+# examples/esp32s3-wifi-http/ for both chips as wifi_http (emu#025),
+# memory for both and memory/octal for esp32s3 (emu#080)
 # with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
 #   downloads/examples/esp32s3/<name>.bin   (4 MB flash image for QEMU)
 #   downloads/examples/esp32/<name>.bin
