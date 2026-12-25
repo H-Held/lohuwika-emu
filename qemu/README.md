@@ -126,6 +126,19 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     the protocol has no released level. Numbers 0023 and 0024 belong to
     emu#091 and emu#086; one line of context, so it applies with and
     without 0024.
+  - `0027`: I2C master signals on the GPIO matrix pins (emu#088), both
+    chips. The ESP32 I2C model (`hw/i2c/esp32_i2c.c`) plays each
+    transaction as steps of SCL and SDA (start, 8 bits and the acknowledge
+    clock per byte, stop) at the times of its timing registers (ESP32: APB
+    80 MHz; ESP32-S3: `I2C_SCLK` and its divider); interrupts, RX bytes,
+    done bits and `BUS_BUSY` follow the wire. The pins of
+    `I2CEXTn_SCL_OUT` and `I2CEXTn_SDA_OUT` report the master's own drive
+    (released: 1). A NACK where an ACK is expected ends with a stop. The
+    ESP32-S3 machine gets two instances with its registers (opcodes, 8
+    commands, FSM reset, bus clear) and no device on the bus; the ESP32 bus
+    keeps its `tmp105` at 0x48. Devices on the host side cannot answer
+    (no ACK, no data from the pins). Numbers 0023 to 0026 belong to
+    emu#091, emu#086, emu#087 and emu#094 (its branch).
   - `0028`: GPSPI2 master of both chips (emu#089), new model
     `hw/misc/lohuwika_esp32_gpspi.c` above the machine's SPI2 region
     (ESP32 HSPI, ESP32-S3 FSPI). A user transaction (`SPI_CMD.USR`) plays
