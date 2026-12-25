@@ -187,6 +187,9 @@ mod speed_medium {
                 panic!("serve did not start (exit {code:?}): {stderr}");
             };
             let mut client = Client::connect(&spec, Encoding::Json);
+            // One stop per edge: no 100 ms wait after each (`classic.rs` has
+            // that check for this target).
+            client.no_drain();
             client.hello_with(&["uart"]);
             client.pinmap_modes(
                 "esp32",
@@ -258,8 +261,13 @@ mod speed_medium {
         // the fix SCL rose at the WRITE with SDA high and no stop followed.
         let run = run();
         assert_eq!(run.phase(3), Ok(frame(&[(0x90, 1)])));
-        // Phase 4: READ with ACK (SDA low), END, END alone, STOP. Before the
-        // fix both lines rose at once at the second END.
+    }
+
+    #[test]
+    fn an_end_alone_after_a_read_with_ack_keeps_both_lines_low() {
+        // R3 (C4, C5). Phase 4: READ with ACK (SDA low), END, END alone,
+        // STOP. Before the fix both lines rose at once at the second END.
+        let run = run();
         let mut expected = vec![Sym::Start];
         expected.extend(byte(0x91, 1));
         expected.extend(byte(0xff, 0));
