@@ -174,7 +174,8 @@ mod speed_medium {
     #[test]
     fn gpio_level_ends_a_light_sleep() {
         // C2: no wake-up before the edge; after it the CPU waits for the
-        // clocks: 34 + 4 + 4 cycles of 136 kHz (309 us).
+        // clocks: 34 + 4 + 4 cycles of 136 kHz (309 us), then 133 us for the
+        // RTC state machine (emu#091). Test-Change TC-091-1: was 300 to 320 us.
         let mut run = Run::new(&["power", "uart"]);
         until_gpio_sleep(&mut run);
         run.run_to(run.now() + 10 * MS);
@@ -183,7 +184,7 @@ mod speed_medium {
         run.until_text("gpio err=0 cause=7 ", 50 * MS);
         let (_, end) = run.sleep("light_sleep", 2);
         assert!(
-            (edge + 300 * US..edge + 320 * US).contains(&end),
+            (edge + 433 * US..edge + 453 * US).contains(&end),
             "{edge} {end}"
         );
         run.close();
