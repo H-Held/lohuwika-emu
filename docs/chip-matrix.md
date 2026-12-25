@@ -2,8 +2,8 @@
 
 One file per chip says what the real chip can do: every GPIO with every
 function, memory sizes, the kind of non-volatile storage, and the modules.
-Tests of emu#079 (run every pin function) and emu#080 (memory limits, NVS)
-are generated from it. Rule for new chips: [TESTING.md](TESTING.md#new-chips).
+Tests of emu#079 (run every pin function) and emu#080 (memory limits, NVS,
+[esp32-memory-matrix.md](esp32-memory-matrix.md)) are generated from it. Rule for new chips: [TESTING.md](TESTING.md#new-chips).
 
 | Chip | File | GPIOs |
 |---|---|---|
