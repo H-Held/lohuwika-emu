@@ -107,6 +107,19 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     model `hw/misc/lohuwika_esp32_sens.c`, the voltage comes from the engine
     (`sample`, `value`). See [docs/adc.md](../docs/adc.md). Numbers 0018 to
     0020 belong to emu#053, emu#052 and emu#063.
+  - `0026`: I2C master signals on the GPIO matrix pins (emu#088), both
+    chips. The ESP32 I2C model (`hw/i2c/esp32_i2c.c`) plays each
+    transaction as steps of SCL and SDA (start, 8 bits and the acknowledge
+    clock per byte, stop) at the times of its timing registers (ESP32: APB
+    80 MHz; ESP32-S3: `I2C_SCLK` and its divider); interrupts, RX bytes,
+    done bits and `BUS_BUSY` follow the wire. The pins of
+    `I2CEXTn_SCL_OUT` and `I2CEXTn_SDA_OUT` report the master's own drive
+    (released: 1). A NACK where an ACK is expected ends with a stop. The
+    ESP32-S3 machine gets two instances with its registers (opcodes, 8
+    commands, FSM reset, bus clear) and no device on the bus; the ESP32 bus
+    keeps its `tmp105` at 0x48. Devices on the host side cannot answer
+    (no ACK, no data from the pins). Numbers 0023 to 0025 belong to
+    emu#091, emu#086 and emu#087.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
