@@ -18,6 +18,12 @@ After answer A: in `cli/tests/traces/esp32s3_power.power` `22825420000` to
 `Test-Change: TC-063-1` in all five places. If 053 or 052 merged before:
 merge `dev`, build QEMU, measure the times again. Full run, `SUMMARY.md`, merge.
 
+## Test changes
+
+- TC-063-1 (2026-12-25): messages 4 and 5 of the golden power trace, per
+  Henry's answer A (2026-12-21). Measured after the merges of 053 and 052:
+  `41858252000`, `49984280000` (+0.94 ms each). See `docs/TEST_CHANGES.md`.
+
 ## Golden times: cause
 
 - QEMU counted the slow clock with 150 kHz, the calibration reported 136 kHz.
