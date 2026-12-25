@@ -102,8 +102,8 @@ mod speed_medium {
 
         /// Times of the `n`-th `state` and of the state after it (`active`).
         fn sleep(&self, state: &str, n: usize) -> (u64, u64) {
-            let mut found = self.states.iter().enumerate().filter(|(_, s)| s.1 == state);
-            let (index, start) = found.nth(n).unwrap_or_else(|| {
+            let found = self.states.iter().enumerate().filter(|(_, s)| s.1 == state);
+            let (index, start) = found.clone().nth(n).unwrap_or_else(|| {
                 panic!("no {state} {n}: {:?}", self.states);
             });
             let end = &self.states[index + 1];

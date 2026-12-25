@@ -45,13 +45,6 @@ pub struct Chip {
     pub missing: &'static [u32],
 }
 
-impl Chip {
-    /// `gpio` is a UART0 pin at reset.
-    pub fn is_console(&self, gpio: u32) -> bool {
-        gpio == self.console.0 || gpio == self.console.1
-    }
-}
-
 pub const ESP32: Chip = Chip {
     id: "esp32",
     console: (1, 3),
@@ -378,7 +371,7 @@ pub mod run {
                 if gpio == tx || gpio == rx || (console && gpio == chip.select) {
                     continue;
                 }
-                let tested = !console || chip.is_console(gpio);
+                let tested = !console || gpio == chip.console.0 || gpio == chip.console.1;
                 let mode = match kind {
                     _ if !tested && partners.contains(&gpio) => "out",
                     _ if !tested => continue,
@@ -670,14 +663,10 @@ pub mod run {
         Ok(())
     }
 
-    /// `data` as lowercase hex digits, as in the firmware's commands.
-    fn hex(data: &[u8]) -> String {
-        data.iter().map(|b| format!("{b:02x}")).collect()
-    }
-
     fn uart_tx(bench: &mut Bench, gpio: u32) -> Result<(), String> {
         let data = [0x55, gpio as u8, 0xa5];
-        let line = format!("{gpio} uart-tx {}", hex(&data));
+        let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
+        let line = format!("{gpio} uart-tx {hex}");
         let reply = bench.expect(&line, "ok")?;
         let pin = name(gpio);
         let got: Vec<u8> = reply
@@ -706,7 +695,10 @@ pub mod run {
         bench.expect(&line, "ok")?;
         bench.send_bytes(gpio, &data);
         bench.driven.insert(gpio);
-        let want = format!("rx {}", hex(&data));
+        let want = format!(
+            "rx {}",
+            data.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
         let reply = bench.next_line()?;
         if reply.text != want {
             return Err(format!(
@@ -893,7 +885,7 @@ pub mod run {
             record(results, cell, chip.id, result);
         }
         bench.start_cell();
-        let problems = extra(&mut bench);
+        let mut problems = extra(&mut bench);
         let stderr = bench.close();
         if !stderr.is_empty() {
             eprintln!(
@@ -901,6 +893,7 @@ pub mod run {
                 chip.id
             );
         }
+        problems.retain(|p| !p.is_empty());
         problems
     }
 
@@ -910,7 +903,12 @@ pub mod run {
         let no_adc = matrix
             .gpios
             .iter()
-            .find(|g| g.has(Function::Output) && !g.has(Function::Adc) && !chip.is_console(g.gpio))
+            .find(|g| {
+                g.has(Function::Output)
+                    && !g.has(Function::Adc)
+                    && g.gpio != chip.console.0
+                    && g.gpio != chip.console.1
+            })
             .map(|g| g.gpio);
         let missing = chip.missing;
         move |bench: &mut Bench| {
@@ -960,7 +958,11 @@ pub mod run {
             Mode::Random(seed, count) => {
                 let run: Vec<Cell> = all
                     .iter()
-                    .filter(|c| c.status == Status::Run && !chip.is_console(c.gpio))
+                    .filter(|c| {
+                        c.status == Status::Run
+                            && c.gpio != chip.console.0
+                            && c.gpio != chip.console.1
+                    })
                     .cloned()
                     .collect();
                 let order = shuffled(&run, seed, count);
@@ -972,8 +974,10 @@ pub mod run {
                 order
             }
         };
-        let (console, normal): (Vec<Cell>, Vec<Cell>) =
-            cells.iter().cloned().partition(|c| chip.is_console(c.gpio));
+        let (console, normal): (Vec<Cell>, Vec<Cell>) = cells
+            .iter()
+            .cloned()
+            .partition(|c| c.gpio == chip.console.0 || c.gpio == chip.console.1);
         let mut results = Results::new();
         let mut problems = Vec::new();
         let none = |_: &mut Bench| Vec::new();
