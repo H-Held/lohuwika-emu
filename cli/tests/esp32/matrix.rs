@@ -64,8 +64,9 @@ pub const ESP32S3: Chip = Chip {
 };
 
 /// Gap of the emulator for a cell (rule of emu#045 R5): ticket and reason.
-/// The cell runs in an ignored test until the ticket is done.
-pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
+/// The cell runs in an ignored test until the ticket is done. No open gap
+/// depends on chip or pin since emu#090; the parameters stay for the next.
+pub fn gap(_chip: &str, _gpio: u32, function: Function) -> Option<&'static str> {
     Some(match function {
         Function::I2c => "emu#088: no I2C edges on SCL",
         Function::SpiOut | Function::SpiIn => {
@@ -214,7 +215,12 @@ fn the_pull_up_cells_of_086_run() {
             .collect();
         assert_eq!(of_086.len(), want, "{chip}");
         for cell in &pulls {
-            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{} pull-up", cell.gpio);
+            assert_eq!(
+                cell.status,
+                Status::Run,
+                "{chip}: GPIO{} pull-up",
+                cell.gpio
+            );
         }
     }
     assert_eq!(fixed("esp32", 5, Function::PullUp), None);
@@ -244,7 +250,12 @@ fn the_open_drain_cells_of_087_run() {
                 "{chip}: GPIO{}",
                 cell.gpio
             );
-            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{} open-drain", cell.gpio);
+            assert_eq!(
+                cell.status,
+                Status::Run,
+                "{chip}: GPIO{} open-drain",
+                cell.gpio
+            );
         }
     }
     assert_eq!(fixed("esp32", 4, Function::Output), None);
@@ -1287,7 +1298,7 @@ mod speed_medium {
     /// R5: today's behaviour of each gap (fails once the gap is fixed; then the
     /// ignored gap test loses its `#[ignore]` and this test goes).
     mod today {
-        use super::super::run::{Bench, Kind, name};
+        use super::super::run::{Bench, Kind};
         use super::super::{Chip, ESP32, ESP32S3, builtin};
 
         fn open<'a>(chip: &'a Chip, kind: Kind, console: bool) -> Bench<'a> {
@@ -1325,35 +1336,8 @@ mod speed_medium {
             }
         }
 
-        #[test]
-        fn esp32_uart_today() {
-            // emu#090: UART1 TX routed to GPIO4 comes out on GPIO10.
-            let mut bench = open(&ESP32, Kind::Out, false);
-            let reply = bench.expect("4 uart-tx 55", "ok").unwrap();
-            let pins: Vec<String> = reply
-                .events
-                .iter()
-                .filter_map(|m| match m {
-                    lohuwika_emu_bridge::protocol::Message::Uart(u) => Some(u.pin.clone()),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(pins, [name(10)]);
-            bench.close();
-            // Input on a routed pad ends the session with P0010.
-            let mut bench = open(&ESP32, Kind::In, false);
-            bench.expect("4 uart-rx 1", "ok").unwrap();
-            bench.send_bytes(4, b"x");
-            assert!(bench.next_line().is_err());
-            let stderr = bench.close();
-            assert_eq!(
-                stderr,
-                "error P0010: invalid value for 'pin' in 'uart': pin 'GPIO4' has no UART receiver\n"
-            );
-            // UART0 does not move: no ready line on GPIO22.
-            let bench = open(&ESP32, Kind::Out, true);
-            assert!(bench.ready.starts_with("no ready line"), "{}", bench.ready);
-            bench.close();
-        }
+        // TC-090-1: `esp32_uart_today` (UART1 TX routed to GPIO4 came out on
+        // GPIO10, input on GPIO4 was P0010, UART0 did not move) removed with
+        // emu#090 (rd.md R3); `esp32_gap_090` and `uart` above check it.
     }
 }

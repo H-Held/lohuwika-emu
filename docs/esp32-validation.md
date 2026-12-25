@@ -110,5 +110,5 @@ modes on the flash and PSRAM pins.
 | emu#087 (closed) | was: open-drain output high did not release the line | A2 |
 | emu#088 | no I2C signals on the pins | A2 |
 | emu#089 | SPI2 master transfers never end, no signals on the pins | A2 |
-| emu#090 | ESP32: UART pins not through the GPIO matrix | A2 |
+| emu#090 (closed) | was: ESP32 UART pins not through the GPIO matrix | A2 |
 | LoHuWiKa#070 | no part ratings: abs-max limits are `.check` lines in the netlist; no damage model | C |

@@ -221,6 +221,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32 (emu#090): UART0, UART1 and UART2 pins follow the GPIO matrix, as
+  emu#040 for the ESP32-S3. `uart` outputs carry the routed TX pins (the
+  IO_MUX pin when not routed); a `uart` input on any GPIO reaches the UART
+  whose RX takes from it, else `EMU013` once per pin, instead of `P0010`.
+  UART0 can move off GPIO1 and GPIO3. QEMU patch `0029`. The `uart-tx`,
+  `uart-rx` cells and all cells of GPIO1 and GPIO3 of the matrix run pass. (Z)
 - ESP32, ESP32-S3 (emu#087): an open-drain output 1 releases the line;
   `GPIO_IN` reads the engine's level (wired AND), not the pad's own 1. QEMU
   patch `0025`. The `open-drain` cells of the matrix run pass. Matrix

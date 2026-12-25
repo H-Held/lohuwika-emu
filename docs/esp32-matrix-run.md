@@ -97,7 +97,6 @@ cells, fails until fixed) and a test of today's behaviour in `speed_medium`.
 |---|---|---|
 | emu#088 | `i2c`, both chips | no edge on SCL |
 | emu#089 | `spi-out`, `spi-in`, both chips | transfer not done in 20 ms (`err timeout 263`) |
-| emu#090 | `esp32` `uart-tx` (except GPIO10), `uart-rx` (except GPIO9), every cell of GPIO1 and GPIO3 | UART1 TX stays on GPIO10; input on a routed pad ends the session with `P0010`; UART0 does not move |
 
 Closed: emu#086 (`pull-up`, 2026-12-25). Its cells run in the every-cell
 tests; `<chip>_gap_086` still runs them alone (`fixed` in `matrix.rs`).
@@ -108,3 +107,9 @@ Closed: emu#087 (`open-drain`, 2026-12-25). Its cells run in the every-cell
 tests; `<chip>_gap_087` still runs them alone (`fixed` in `matrix.rs`).
 `push-pull` is no matrix function: `drive` in `matrix.rs` checks with it
 that a push-pull output keeps its own level while the host drives the other.
+
+Closed: emu#090 (ESP32 UART pins through the GPIO matrix, 2026-12-25).
+Its cells (`uart-tx` except GPIO10, `uart-rx` except GPIO9, every cell of
+GPIO1 and GPIO3) run in the every-cell tests; `esp32_gap_090` still runs
+them alone (`fixed` in `matrix.rs`). The `i2c` and `spi-*` cells of GPIO1
+and GPIO3 are gaps emu#088 and emu#089 now.
