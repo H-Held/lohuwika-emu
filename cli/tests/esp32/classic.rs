@@ -554,6 +554,31 @@ mod speed_medium {
         assert_eq!(stderr, "");
     }
 
+    #[test]
+    fn uart_input_on_en_is_p0010() {
+        // emu#090 C2: since the GPIO matrix routes UART RX, every GPIO may
+        // receive; EN never does.
+        let (child, mut client) = serve(&firmware("uart_echo"), &["uart"]);
+        client.pinmap_modes("esp32", &[("GPIO1", "out"), ("GPIO3", "in"), ("EN", "in")]);
+        client.send(&Message::Uart(Uart {
+            t: 0,
+            pin: "EN".to_string(),
+            baud: 115_200,
+            format: "8N1".to_string(),
+            data: b"x".to_vec(),
+        }));
+        let (code, text) = client.expect_error(STEP);
+        assert_eq!(
+            (code.as_str(), text.as_str()),
+            (
+                "P0010",
+                "invalid value for 'pin' in 'uart': pin 'EN' has no UART receiver"
+            )
+        );
+        let (exit, _, _) = finish(child);
+        assert_eq!(exit, Some(1));
+    }
+
     /// Levels of the TX line from the `uart` messages: (t, level) changes,
     /// idle high, 8N1 frames.
     fn waveform(uarts: &[Uart]) -> Vec<(u64, u8)> {

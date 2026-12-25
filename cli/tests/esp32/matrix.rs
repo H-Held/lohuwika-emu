@@ -66,21 +66,10 @@ pub const ESP32S3: Chip = Chip {
 /// Gap of the emulator for a cell (rule of emu#045 R5): ticket and reason.
 /// The cell runs in an ignored test until the ticket is done.
 pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
-    let esp32 = chip == "esp32";
     Some(match function {
-        _ if esp32 && (gpio == 1 || gpio == 3) => {
-            "emu#090: UART0 cannot move off GPIO1 and GPIO3 (no UART routes in the ESP32 \
-             GPIO matrix), so the console pins cannot be tested"
-        }
         Function::I2c => "emu#088: no I2C edges on SCL",
         Function::SpiOut | Function::SpiIn => {
             "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
-        }
-        Function::UartTx if esp32 && gpio != 10 => {
-            "emu#090: UART1 TX stays on GPIO10 (IO_MUX), not on the routed pad"
-        }
-        Function::UartRx if esp32 && gpio != 9 => {
-            "emu#090: uart input on a routed pad is refused (P0010 ... has no UART receiver)"
         }
         _ => return None,
     })
@@ -93,7 +82,16 @@ pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> 
     // ESP32 pads whose pull resistors the RTC IO block sets.
     const RTC_PULLS: [u32; 12] = [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33];
     match function {
-        _ if esp32 && (gpio == 1 || gpio == 3) => None,
+        _ if esp32 && (gpio == 1 || gpio == 3) => Some(
+            "emu#090: UART0 cannot move off GPIO1 and GPIO3 (no UART routes in the ESP32 \
+             GPIO matrix), so the console pins cannot be tested",
+        ),
+        Function::UartTx if esp32 && gpio != 10 => {
+            Some("emu#090: UART1 TX stays on GPIO10 (IO_MUX), not on the routed pad")
+        }
+        Function::UartRx if esp32 && gpio != 9 => {
+            Some("emu#090: uart input on a routed pad is refused (P0010 ... has no UART receiver)")
+        }
         Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
             Some("emu#086: an open input with the internal pull-up reads 0")
         }
@@ -202,7 +200,8 @@ fn every_cell_is_counted() {
 fn the_pull_up_cells_of_086_run() {
     // emu#086 C3 (R3): no `pull-up` cell is a gap; the cells of its gap test
     // run in the every-cell tests. Negative: a cell outside emu#086 (ESP32
-    // GPIO5, a digital pad) is not among them, GPIO1 stays gap emu#090.
+    // GPIO5, a digital pad) is not among them; GPIO1 belongs to emu#090.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090).
     for (chip, want) in [("esp32", 12), ("esp32s3", 45)] {
         let cells = plan(&builtin(chip));
         let pulls: Vec<&Cell> = cells
@@ -211,25 +210,25 @@ fn the_pull_up_cells_of_086_run() {
             .collect();
         let of_086: Vec<&&Cell> = pulls
             .iter()
-            .filter(|c| fixed(chip, c.gpio, c.function).is_some())
+            .filter(|c| fixed(chip, c.gpio, c.function).is_some_and(|t| t.starts_with("emu#086")))
             .collect();
         assert_eq!(of_086.len(), want, "{chip}");
         for cell in &pulls {
-            let ok = cell.status == Status::Run || (chip == "esp32" && [1, 3].contains(&cell.gpio));
-            assert!(ok, "{chip}: GPIO{} pull-up {:?}", cell.gpio, cell.status);
+            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{} pull-up", cell.gpio);
         }
     }
     assert_eq!(fixed("esp32", 5, Function::PullUp), None);
     assert_eq!(fixed("esp32", 4, Function::PullDown), None);
-    assert_eq!(fixed("esp32", 1, Function::PullUp), None);
-    assert!(gap("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
+    assert!(fixed("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::PullUp), None);
 }
 
 #[test]
 fn the_open_drain_cells_of_087_run() {
     // emu#087 R4: no `open-drain` cell is a gap; the cells of its gap test
     // run in the every-cell tests. Negative: `output` is not among them,
-    // ESP32 GPIO1 stays gap emu#090.
+    // ESP32 GPIO1 belongs to emu#090.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090).
     for chip in ["esp32", "esp32s3"] {
         let cells = plan(&builtin(chip));
         let drains: Vec<&Cell> = cells
@@ -240,17 +239,17 @@ fn the_open_drain_cells_of_087_run() {
         for cell in &drains {
             let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
             assert_eq!(
-                fixed(chip, cell.gpio, cell.function).is_some(),
+                fixed(chip, cell.gpio, cell.function).is_some_and(|t| t.starts_with("emu#087")),
                 !console,
                 "{chip}: GPIO{}",
                 cell.gpio
             );
-            let ok = cell.status == Status::Run || console;
-            assert!(ok, "{chip}: GPIO{} open-drain {:?}", cell.gpio, cell.status);
+            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{} open-drain", cell.gpio);
         }
     }
     assert_eq!(fixed("esp32", 4, Function::Output), None);
-    assert!(gap("esp32", 1, Function::OpenDrain).is_some_and(|t| t.starts_with("emu#090")));
+    assert!(fixed("esp32", 1, Function::OpenDrain).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::OpenDrain), None);
 }
 
 #[test]
@@ -1203,8 +1202,8 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Gap("emu#089"));
     }
 
+    // TC-090-1: emu#090 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#090: UART pins do not go through the ESP32 GPIO matrix; console pins untestable"]
     fn esp32_gap_090() {
         // R5: the cells of emu#090; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#090"));
@@ -1233,6 +1232,55 @@ mod speed_medium {
                 }
                 bench.close();
             }
+        }
+    }
+
+    /// emu#090: ESP32 UART pins through the GPIO matrix, negative checks
+    /// (C2). The positive cells run in `esp32_gap_090` and the every-cell
+    /// test.
+    mod uart {
+        use super::super::run::{Bench, Kind, name};
+        use super::super::{ESP32, builtin};
+        use lohuwika_emu_bridge::protocol::Message;
+
+        #[test]
+        fn esp32_uart_tx_leaves_the_io_mux_pin() {
+            // UART1 TX routed to GPIO4: bytes on GPIO4 only, none on the
+            // IO_MUX pin GPIO10.
+            let mut bench = Bench::open(&ESP32, &builtin("esp32"), Kind::Out, false);
+            bench.start_cell();
+            let reply = bench.expect("4 uart-tx 55", "ok").unwrap();
+            let pins: Vec<String> = reply
+                .events
+                .iter()
+                .filter_map(|m| match m {
+                    Message::Uart(u) => Some(u.pin.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(pins, [name(4)]);
+            bench.close();
+        }
+
+        #[test]
+        fn esp32_uart_rx_on_a_pad_without_route_is_dropped() {
+            // UART1 RX routed to GPIO4: bytes on GPIO5 reach no UART, the
+            // firmware reads nothing, EMU013 once for GPIO5, the session
+            // goes on.
+            let mut bench = Bench::open(&ESP32, &builtin("esp32"), Kind::In, false);
+            for _ in 0..2 {
+                bench.start_cell();
+                bench.expect("4 uart-rx 1", "ok").unwrap();
+                bench.send_bytes(5, b"x");
+                let reply = bench.next_line().unwrap();
+                assert_eq!(reply.text, "rx ");
+            }
+            bench.start_cell();
+            bench.expect("4 reset", "ok").unwrap();
+            let stderr = bench.close();
+            let warning =
+                "warning EMU013: UART RX bytes on GPIO5 dropped, no UART listens on this pin\n";
+            assert_eq!(stderr.matches(warning).count(), 1, "{stderr}");
         }
     }
 

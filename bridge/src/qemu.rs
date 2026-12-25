@@ -140,7 +140,8 @@ pub static ESP32: Chip = Chip {
         ("GPIO10", "GPIO9"),
         ("GPIO17", "GPIO16"),
     ],
-    uart_routing: false,
+    // emu#090: UART0 to UART2 through the GPIO matrix, as emu#040.
+    uart_routing: true,
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
     adc: &[
         36, 37, 38, 39, 32, 33, 34, 35, // ADC1
@@ -1080,16 +1081,19 @@ mod tests {
 
     #[test]
     fn uart_receivers_follow_the_routing() {
-        // emu#040: ESP32-S3 routes UART RX through the GPIO matrix, any
-        // GPIO may receive; the ESP32 keeps its default RX pins.
+        // emu#040, emu#090: both chips route UART RX through the GPIO
+        // matrix, any GPIO may receive; EN never does.
         for pin in ["GPIO44", "GPIO18", "GPIO46", "GPIO3", "GPIO2"] {
             assert!(uart_receiver(&ESP32S3, pin), "{pin}");
         }
-        for pin in ["EN", "GPIO", "GPIOx", "U2RXD"] {
-            assert!(!uart_receiver(&ESP32S3, pin), "{pin}");
+        for pin in ["GPIO3", "GPIO9", "GPIO16", "GPIO4", "GPIO23", "GPIO39"] {
+            assert!(uart_receiver(&ESP32, pin), "{pin}");
         }
-        assert!(uart_receiver(&ESP32, "GPIO3"));
-        assert!(!uart_receiver(&ESP32, "GPIO46"));
+        for chip in [&ESP32S3, &ESP32] {
+            for pin in ["EN", "GPIO", "GPIOx", "U2RXD"] {
+                assert!(!uart_receiver(chip, pin), "{} {pin}", chip.id);
+            }
+        }
         assert_eq!(gpio_number("GPIO46"), Some(46));
         assert_eq!(gpio_number("EN"), None);
     }
