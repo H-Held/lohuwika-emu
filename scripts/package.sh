@@ -62,6 +62,10 @@ need examples/avr/blink.elf build-examples-avr.sh
 need examples/esp32s3/blink.bin build-examples-esp32.sh
 need examples/stm32/f4/blink.elf build-examples-stm32.sh
 need examples/stm32/g0/blink.elf build-examples-stm32.sh
+# Platform files of the repository: renode/ next to the program (emu#081).
+for f in lohuwika.resc stm32f4.repl stm32g0.repl; do
+  [ -f "renode/$f" ] || fail "missing renode/$f in the repository"
+done
 
 binary="${LOHUWIKA_EMU_PACKAGE_BINARY:-}"
 if [ -z "$binary" ]; then
@@ -101,6 +105,10 @@ find "$e/verilator/install" -name '*_dbg' -delete
 # RTL driver source: compiled into lohuwika-rtl at start (R7: from the package).
 mkdir -p "$e/fpga"
 cp fpga/driver.cpp "$e/fpga/driver.cpp"
+# Own Renode platform files and models, found as renode/ next to the program
+# (emu#081): without them stm32f4 and stm32g0 stop with EMU091.
+mkdir -p "$stage/renode"
+git ls-files -z renode | xargs -0 -I{} cp {} "$stage/renode/"
 # Built example firmware only (no build folders or logs).
 for sub in avr esp32s3 stm32/f4 stm32/g0; do
   [ -d "$d/examples/$sub" ] || continue
@@ -124,6 +132,7 @@ cat >"$l/README.md" <<EOF
 | \`emulators/esp32/qemu/\` (QEMU, Espressif fork, with the patches in \`qemu/\` of the source) | GPL-2.0, some files GPL-2.0-only; parts LGPL-2.1 | \`QEMU-COPYING.txt\`, \`QEMU-COPYING.LIB.txt\` |
 | \`emulators/simavr/lohuwika-emu-simavr\` (simavr 1.7 and \`simavr/bridge.c\`) | shipped under GPL-3.0 terms | \`simavr-COPYING.txt\` |
 | \`emulators/renode/\` (Renode portable with its .NET runtime) | MIT; bundled parts: own licences | \`emulators/renode/licenses/\` |
+| \`renode/\` (own Renode platform files and models, compiled by Renode at start) | GPL-2.0-or-later | \`lohuwika-emu-GPL-2.0-or-later.txt\` |
 | \`emulators/fpga/driver.cpp\` (RTL driver source) | GPL-2.0-or-later | \`lohuwika-emu-GPL-2.0-or-later.txt\` |
 | \`emulators/verilator/\` (Verilator) | LGPL-3.0-only OR Artistic-2.0 | \`Verilator-LICENSE.txt\` |
 | \`emulators/lib/\` (bundled libraries, R8) | per library | \`libs/libraries.md\`, \`libs/<package>.copyright\` |

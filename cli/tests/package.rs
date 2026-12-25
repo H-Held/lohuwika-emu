@@ -25,7 +25,7 @@ const SCRIPT: u8 = 1;
 const ELF: u8 = 2;
 
 /// Placeholder downloads: path below `downloads/` and kind.
-const DOWNLOADS: [(&str, u8); 28] = [
+const DOWNLOADS: [(&str, u8); 30] = [
     ("simavr/lohuwika-emu-simavr", ELF),
     ("avr/simavr-1.7.tar.gz", FILE),
     ("avr/simavr-1.7/COPYING", FILE),
@@ -54,6 +54,8 @@ const DOWNLOADS: [(&str, u8); 28] = [
     ("verilator/verilator-5.054/LICENSE", FILE),
     ("examples/avr/blink.elf", FILE),
     ("examples/esp32s3/blink.bin", FILE),
+    ("examples/esp32s3/demo.bin", FILE),
+    ("examples/esp32s3/esp32s3-demo.elf", FILE),
     ("examples/esp32s3/build-blink/bootloader.bin", FILE),
     ("examples/stm32/f4/blink.elf", FILE),
     ("examples/stm32/g0/blink.elf", FILE),
@@ -61,7 +63,7 @@ const DOWNLOADS: [(&str, u8); 28] = [
 
 /// Files of the package besides `manifest.json`, `licenses/` and the copies
 /// of the repository files.
-const SHIPPED: [&str; 20] = [
+const SHIPPED: [&str; 26] = [
     "lohuwika-emu",
     "emulators/simavr/lohuwika-emu-simavr",
     "emulators/esp32/qemu/bin/qemu-system-xtensa",
@@ -80,8 +82,23 @@ const SHIPPED: [&str; 20] = [
     "emulators/verilator/install/.lohuwika-sha256",
     "examples/avr/blink.elf",
     "examples/esp32s3/blink.bin",
+    // emu#062 R3: the demo flash image next to its ELF.
+    "examples/esp32s3/demo.bin",
+    "examples/esp32s3/esp32s3-demo.elf",
     "examples/stm32/f4/blink.elf",
     "examples/stm32/g0/blink.elf",
+    "renode/lohuwika.resc",
+    "renode/stm32f4.repl",
+    "renode/stm32g0.repl",
+    "renode/Stm32Usart.cs",
+];
+
+/// Files of `renode/` in the repository (platform files and models).
+const RENODE: [&str; 4] = [
+    "lohuwika.resc",
+    "stm32f4.repl",
+    "stm32g0.repl",
+    "Stm32Usart.cs",
 ];
 
 fn script_dir() -> PathBuf {
@@ -206,7 +223,8 @@ struct Repo(PathBuf);
 
 impl Repo {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("lohuwika-emu-pkg-{}-{tag}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("lohuwika-emu-pkg-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("scripts")).unwrap();
         for script in ["package.sh", "package_zip.py", "bundle-libs.sh"] {
@@ -224,6 +242,11 @@ impl Repo {
         fs::write(dir.join("fpga/driver.cpp"), "driver\n").unwrap();
         fs::create_dir_all(dir.join("qemu/patches")).unwrap();
         fs::write(dir.join("qemu/patches/0001.patch"), "patch\n").unwrap();
+        // Own Renode platform files (emu#081), shipped as renode/.
+        fs::create_dir_all(dir.join("renode")).unwrap();
+        for file in RENODE {
+            fs::write(dir.join("renode").join(file), format!("{file}\n")).unwrap();
+        }
         fs::write(
             dir.join(".gitignore"),
             "/downloads/\n/dist/\n/bin/\n/stubs/\n",
@@ -256,7 +279,10 @@ impl Repo {
         Command::new("bash")
             .arg(self.0.join("scripts/package.sh"))
             .current_dir(&self.0)
-            .env("LOHUWIKA_EMU_PACKAGE_BINARY", self.0.join("bin/lohuwika-emu"))
+            .env(
+                "LOHUWIKA_EMU_PACKAGE_BINARY",
+                self.0.join("bin/lohuwika-emu"),
+            )
             .env("LOHUWIKA_EMU_DOC_ROOT", self.0.join("stubs/doc"))
             .env(
                 "PATH",
@@ -554,6 +580,22 @@ fn missing_download_names_file_and_script() {
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
         "package: missing downloads/verilator/install/bin/verilator; run scripts/fetch-verilator.sh\n"
+    );
+    assert!(!r.0.join("dist").exists());
+}
+
+/// emu#081: without the platform files in `renode/` the STM32 targets of
+/// the package stop with EMU091; the script refuses to build it.
+#[test]
+fn missing_renode_platform_file_stops() {
+    let r = Repo::new("renode");
+    git(&r.0, &["rm", "-q", "renode/stm32g0.repl"]);
+    git(&r.0, &["commit", "-q", "-m", "no g0"]);
+    let out = r.package();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "package: missing renode/stm32g0.repl in the repository\n"
     );
     assert!(!r.0.join("dist").exists());
 }

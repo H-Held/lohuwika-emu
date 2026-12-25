@@ -40,7 +40,8 @@ fn package() -> PathBuf {
 /// `serve` of the package program in an empty folder; connected client after
 /// the handshake.
 fn serve(tag: &str, args: &[&str]) -> (Child, Client, PathBuf) {
-    let work = std::env::temp_dir().join(format!("lohuwika-emu-pkgrun-{}-{tag}", std::process::id()));
+    let work =
+        std::env::temp_dir().join(format!("lohuwika-emu-pkgrun-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).unwrap();
     let mut child = Command::new(package().join("lohuwika-emu"))

@@ -1,6 +1,6 @@
 # Package layout
 
-emu#018 (in progress). How the package is built and how `lohuwika-emu` finds
+emu#018. How the package is built and how `lohuwika-emu` finds
 its emulator programs.
 
 ## Program lookup (R7)
@@ -22,6 +22,18 @@ then in the repository:
 | `rtl_verilator` | `verilator/install/bin/verilator`, `verilator/install/.lohuwika-sha256`; driver source: package `emulators/fpga/driver.cpp`, repository `fpga/driver.cpp` |
 
 Error texts (`EMU008`) name the development path and its fetch script.
+
+Own Renode platform files and models (`lohuwika.resc`, `stm32f4.repl`,
+`stm32g0.repl`, `*.cs`) are not below `emulators/`: the package ships them as
+`renode/` next to `lohuwika-emu`, the first folder of the emu#081 lookup
+(`LOHUWIKA_EMU_RENODE_SCRIPTS`, then `renode/` next to the program, then
+`renode/` in the working directory). Without them `stm32f4` and `stm32g0`
+stop with `EMU091` (Windows test of 2026-12-21).
+
+Example firmware: every flash image and ELF at the top of
+`downloads/examples/<target>/`, for example `examples/esp32s3/demo.bin` next
+to `esp32s3-demo.elf` (emu#062 R3: `serve` needs the flash image, the ELF is
+for the debugger).
 
 Built RTL models (`rtl_verilator`): in a package they go to the user cache
 folder `rtl-cache/` (Linux `$XDG_CACHE_HOME/lohuwika-emu`, else

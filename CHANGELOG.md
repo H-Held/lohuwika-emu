@@ -11,7 +11,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   22.04, bundled libraries) and `scripts/package.ps1` (Windows x86_64, QEMU
   cross-built with MinGW-w64 by `scripts/build-qemu-windows.sh`), each with
   emulators, examples, licences, sources and `manifest.json`; programs and
-  data found relative to the program. (Y)
+  data found relative to the program; Renode platform files as `renode/`
+  next to the program, the demo flash image next to its ELF. (Y)
 - Matrix run (emu#079): firmware `examples/<chip>/matrix` (`esp32`,
   `esp32s3`) runs every function of the chip matrix on every pin it lists;
   `cli/tests/esp32/matrix.rs` drives and measures the pins and prints

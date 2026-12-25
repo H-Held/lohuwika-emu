@@ -70,6 +70,10 @@ Need 'renode/Renode.deps.json' 'fetch-stm32.ps1'
 Need 'examples/esp32s3/blink.bin' 'build-examples-esp32.sh'
 Need 'examples/stm32/f4/blink.elf' 'build-examples-stm32.sh'
 Need 'examples/stm32/g0/blink.elf' 'build-examples-stm32.sh'
+# Platform files of the repository: renode\ next to the program (emu#081).
+foreach ($f in 'lohuwika.resc', 'stm32f4.repl', 'stm32g0.repl') {
+    if (-not (Test-Path -LiteralPath "renode/$f" -PathType Leaf)) { Fail "missing renode/$f in the repository" }
+}
 
 $python = $null
 foreach ($candidate in @(@('python'), @('py', '-3'), @('python3'))) {
@@ -115,6 +119,10 @@ try {
     Get-ChildItem -Recurse -File (Join-Path $e 'esp32/qemu/share') -Filter 'esp32*_rom*.bin' | Remove-Item
     Copy-Item -Recurse (Join-Path $d 'renode') (Join-Path $e 'renode')
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $e 'renode/.lohuwika-sha256')
+    # Own Renode platform files and models, found as renode\ next to the
+    # program (emu#081): without them stm32f4 and stm32g0 stop with EMU091.
+    New-Item -ItemType Directory -Force (Join-Path $stage 'renode') | Out-Null
+    foreach ($file in (git ls-files renode)) { Copy-Item -LiteralPath $file (Join-Path $stage 'renode') }
     # Built example firmware only (no build folders or logs); no AVR on Windows.
     foreach ($sub in 'esp32s3', 'stm32/f4', 'stm32/g0') {
         $from = Join-Path $d "examples/$sub"
@@ -142,6 +150,7 @@ try {
 | ``emulators/esp32/qemu/`` (QEMU, Espressif fork, with the patches in ``qemu/`` of the source) | GPL-2.0, some files GPL-2.0-only; parts LGPL-2.1 | ``QEMU-COPYING.txt``, ``QEMU-COPYING.LIB.txt`` |
 | ``emulators/esp32/qemu/bin/*.dll`` (MinGW-w64 libraries of QEMU) | per library | ``qemu-dlls/libraries.md``, ``qemu-dlls/<package>/`` |
 | ``emulators/renode/`` (Renode portable with its .NET runtime) | MIT; bundled parts: own licences | ``emulators/renode/licenses/`` |
+| ``renode/`` (own Renode platform files and models, compiled by Renode at start) | GPL-2.0-or-later | ``lohuwika-emu-GPL-2.0-or-later.txt`` |
 | ``examples/`` (built example firmware) | see ``THIRD_PARTY.md`` (libraries of the toolchains and ESP-IDF) | ``THIRD_PARTY.md`` |
 
 Source: ``SOURCE.md``. Versions and SHA-256: ``THIRD_PARTY.md``.

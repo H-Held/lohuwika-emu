@@ -21,7 +21,7 @@ use lohuwika_emu_bridge::rom::sha256_hex;
 const NAME: &str = "lohuwika-emu-7.8.9-x86_64-pc-windows-msvc";
 
 /// Placeholder downloads below `downloads/`.
-const DOWNLOADS: [&str; 22] = [
+const DOWNLOADS: [&str; 24] = [
     "esp32/qemu-win/bin/qemu-system-xtensa.exe",
     "esp32/qemu-win/bin/libglib-2.0-0.dll",
     "esp32/qemu-win/bin/libslirp-0.dll",
@@ -40,6 +40,8 @@ const DOWNLOADS: [&str; 22] = [
     "renode/.lohuwika-sha256",
     "examples/avr/blink.elf",
     "examples/esp32s3/blink.bin",
+    "examples/esp32s3/demo.bin",
+    "examples/esp32s3/esp32s3-demo.elf",
     "examples/esp32s3/build-blink/bootloader.bin",
     "examples/stm32/f4/blink.elf",
     "examples/stm32/g0/blink.elf",
@@ -47,7 +49,7 @@ const DOWNLOADS: [&str; 22] = [
 ];
 
 /// Every file of the package besides `manifest.json`.
-const SHIPPED: [&str; 23] = [
+const SHIPPED: [&str; 29] = [
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
@@ -60,6 +62,9 @@ const SHIPPED: [&str; 23] = [
     "emulators/renode/licenses/d-license",
     "emulators/renode/renode.exe",
     "examples/esp32s3/blink.bin",
+    // emu#062 R3: the demo flash image next to its ELF.
+    "examples/esp32s3/demo.bin",
+    "examples/esp32s3/esp32s3-demo.elf",
     "examples/stm32/f4/blink.elf",
     "examples/stm32/g0/blink.elf",
     "licenses/QEMU-COPYING.LIB.txt",
@@ -71,6 +76,18 @@ const SHIPPED: [&str; 23] = [
     "licenses/qemu-dlls/libslirp/COPYRIGHT",
     "licenses/qemu-dlls/mingw64-glib2/COPYING",
     "lohuwika-emu.exe",
+    "renode/Stm32Usart.cs",
+    "renode/lohuwika.resc",
+    "renode/stm32f4.repl",
+    "renode/stm32g0.repl",
+];
+
+/// Files of `renode/` in the repository (platform files and models).
+const RENODE: [&str; 4] = [
+    "lohuwika.resc",
+    "stm32f4.repl",
+    "stm32g0.repl",
+    "Stm32Usart.cs",
 ];
 
 /// The PowerShell to run the script with, or `None` (Linux and macOS
@@ -151,6 +168,11 @@ impl Repo {
             fs::write(dir.join(file), format!("{file}\n")).unwrap();
         }
         fs::write(dir.join(".gitignore"), "/downloads/\n/dist/\n/bin/\n").unwrap();
+        // Own Renode platform files (emu#081), shipped as renode/.
+        fs::create_dir_all(dir.join("renode")).unwrap();
+        for file in RENODE {
+            fs::write(dir.join("renode").join(file), format!("{file}\n")).unwrap();
+        }
         for file in DOWNLOADS {
             let path = dir.join("downloads").join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -313,7 +335,10 @@ fn windows_package_contents_licences_and_manifest() {
     }
     assert!(!readme.contains('\r'), "CRLF in licenses/README.md");
     let source = fs::read_to_string(top.join("licenses/SOURCE.md")).unwrap();
-    assert!(source.contains("`lohuwika-emu-7.8.9-source.zip`"), "{source}");
+    assert!(
+        source.contains("`lohuwika-emu-7.8.9-source.zip`"),
+        "{source}"
+    );
     let sums = fs::read_to_string(r.dist("SHA256SUMS")).unwrap();
     let zip = fs::read(r.dist(&format!("{NAME}.zip"))).unwrap();
     assert_eq!(sums, format!("{}  {NAME}.zip\n", sha256_hex(&zip)));
