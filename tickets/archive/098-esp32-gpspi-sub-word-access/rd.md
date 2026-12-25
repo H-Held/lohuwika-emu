@@ -1,10 +1,10 @@
 # 098 - ESP32, ESP32-S3: 8 and 16 bit access to the SPI2 registers
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (QEMU SPI2 model, test firmware)
 - Task: none
 - Requested by: cleanup emu#096 (review of emu#089, 2026-12-25)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/098-esp32-gpspi-sub-word-access
 - Merge into: dev
