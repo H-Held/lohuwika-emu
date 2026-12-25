@@ -22,6 +22,8 @@ mod speed_medium {
         client: Client,
         /// `cpu` states: time, state.
         states: Vec<(u64, String)>,
+        /// `cpu` messages with a clock: time, `clock_hz`.
+        clocks: Vec<(u64, u64)>,
         text: String,
         /// UART0 messages: time, bytes.
         bytes: Vec<(u64, Vec<u8>)>,
@@ -53,6 +55,7 @@ mod speed_medium {
                 child,
                 client,
                 states: Vec::new(),
+                clocks: Vec::new(),
                 text: String::new(),
                 bytes: Vec::new(),
                 chunk: CHUNK,
@@ -78,7 +81,12 @@ mod speed_medium {
                         self.text.push_str(&String::from_utf8_lossy(&uart.data));
                         self.bytes.push((uart.t, uart.data));
                     }
-                    Message::Power(p) if p.domain == "cpu" => self.states.push((p.t, p.state)),
+                    Message::Power(p) if p.domain == "cpu" => {
+                        if let Some(hz) = p.clock_hz {
+                            self.clocks.push((p.t, hz));
+                        }
+                        self.states.push((p.t, p.state));
+                    }
                     Message::Power(p) => panic!("unexpected {p:?}"),
                     _ => {}
                 }
@@ -169,6 +177,32 @@ mod speed_medium {
         let name = "timer err=0 cause=4 ";
         assert!(text.contains(name), "{text:?}");
         assert_1_percent(slept_us(&text, name) * US, 50 * MS);
+    }
+
+    /// Clocks of the `cpu` messages from `start` to before `end`.
+    fn clocks_between(run: &Run, start: u64, end: u64) -> Vec<u64> {
+        let inside = run.clocks.iter().filter(|(t, _)| (start..end).contains(t));
+        inside.map(|(_, hz)| *hz).collect()
+    }
+
+    #[test]
+    fn light_sleep_keeps_the_cpu_clock() {
+        // emu#094 C1: before a light sleep ESP-IDF saves the clock and
+        // switches to the crystal (40 MHz); after the wake-up it sets the
+        // saved clock again. Before the first and the second sleep the
+        // firmware runs at 160 MHz, not at the 80 MHz reset value.
+        let mut run = Run::new(&["power", "uart"]);
+        until_gpio_sleep(&mut run);
+        let (start, end) = run.sleep("light_sleep", 0);
+        let (next, _) = run.sleep("light_sleep", 1);
+        for clocks in [
+            clocks_between(&run, 0, start),
+            clocks_between(&run, end, next),
+        ] {
+            let last_two = clocks.iter().rev().take(2).collect::<Vec<_>>();
+            assert_eq!(last_two, [&40_000_000, &160_000_000], "{:?}", run.clocks);
+        }
+        run.close();
     }
 
     #[test]
