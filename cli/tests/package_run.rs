@@ -156,7 +156,8 @@ fn package_runs_avr_blink() {
 #[test]
 #[ignore = "needs LOHUWIKA_EMU_PACKAGE_DIR and ESP32S3_ROM_PATH (CI package job)"]
 fn package_runs_esp32s3_blink_offline() {
-    // As esp32.rs R5: GPIO2 toggles every millisecond after the boot.
+    // As esp32.rs R5: GPIO2 toggles every millisecond after the boot (about
+    // 51 ms), run for 80 ms as `blink_edges` there.
     assert!(
         std::env::var_os("ESP32S3_ROM_PATH").is_some(),
         "offline run needs ESP32S3_ROM_PATH (R10)"
@@ -172,7 +173,7 @@ fn package_runs_esp32s3_blink_offline() {
         ],
     );
     client.pinmap_modes("esp32s3", &[("GPIO2", "out")]);
-    let found = edges(client, child, work, "GPIO2", 60 * MS, 20 * MS);
+    let found = edges(client, child, work, "GPIO2", 80 * MS, 20 * MS);
     assert!(found.len() >= 10, "{found:?}");
     let first = found[0].0 / MS * MS;
     assert_period(&found, first, MS, 10_000_000, 10);
