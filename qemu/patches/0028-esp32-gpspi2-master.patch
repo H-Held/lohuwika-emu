@@ -47,7 +47,7 @@
  
 --- /dev/null
 +++ b/hw/misc/lohuwika_esp32_gpspi.c
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,619 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/* Copyright 2026 The LoHuWiKa Authors */
 +
@@ -525,10 +525,8 @@
 +    gpspi_wire_run(s);
 +}
 +
-+static uint64_t gpspi_read(void *opaque, hwaddr addr, unsigned size)
++static uint32_t gpspi_read_word(struct gpspi_state *s, hwaddr addr)
 +{
-+    struct gpspi_state *s = opaque;
-+
 +    if (addr >= GPSPI_REGS) {
 +        return 0;
 +    }
@@ -541,15 +539,31 @@
 +    return reg(s, addr);
 +}
 +
++/* 8 and 16 bit reads give their bytes of the register (emu#098). */
++static uint64_t gpspi_read(void *opaque, hwaddr addr, unsigned size)
++{
++    uint32_t word = gpspi_read_word(opaque, addr & ~(hwaddr)3);
++
++    return extract32(word, 8 * (addr & 3), 8 * size);
++}
++
 +static void gpspi_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
 +{
 +    struct gpspi_state *s = opaque;
 +    const struct gpspi_chip *c = s->chip;
-+    uint32_t v = value;
++    unsigned shift = 8 * (addr & 3);
++    uint32_t v;
 +
++    addr &= ~(hwaddr)3;
 +    if (addr >= GPSPI_REGS) {
 +        return;
 +    }
++    /*
++     * 8 and 16 bit writes change only their bytes (emu#098). The other bytes
++     * come from the stored value: 0 for the write-only INT_CLR and INT_SET,
++     * so those clear or set only the bits of the written bytes.
++     */
++    v = deposit32(reg(s, addr), shift, 8 * size, value);
 +    if (addr == c->cmd) {
 +        bool start = v & c->usr;
 +        /* USR stays while a transaction runs; UPDATE is done at once */
@@ -596,6 +610,10 @@
 +    .read = gpspi_read,
 +    .write = gpspi_write,
 +    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 1,
++    .impl.max_access_size = 4,
 +};
 +
 +static void gpspi_reset(void *opaque)

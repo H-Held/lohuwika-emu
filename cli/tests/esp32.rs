@@ -941,6 +941,12 @@ mod sleep;
 #[path = "esp32/matrix.rs"]
 mod matrix;
 
+// emu#098: 8 and 16 bit access to the SPI2 registers (`speed_medium` tests,
+// CI job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/spi_bytes.rs"]
+mod spi_bytes;
+
 // Memory limits and NVS retention per chip matrix (emu#080).
 #[path = "esp32/memory_matrix.rs"]
 mod memory_matrix;

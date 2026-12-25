@@ -221,6 +221,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#098): 8 and 16 bit writes to the SPI2 registers
+  change only their bytes; reads of that size give their bytes. Before, a
+  byte write to `W0 + 1` overwrote the whole word. QEMU patch `0028`; run
+  `sh scripts/build-qemu.sh` again. Test firmware `examples/esp32-spi-bytes`
+  (image `spi_bytes`). (Z)
 - ESP32, ESP32-S3 (emu#089): SPI2 master transfers end. SCLK, MOSI and CS
   come out on the pads of the GPIO matrix at the rate of `SPI_CLOCK`, MISO
   is read from its pad; then the done bit and its interrupt. A pad that the

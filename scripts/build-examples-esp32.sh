@@ -133,3 +133,6 @@ build esp32 matrix
 mkdir -p downloads/examples/esp32s3/memory
 build esp32s3 memory memory/octal
 build esp32 memory
+# spi_bytes (emu#098): 8 and 16 bit access to the SPI2 registers, both chips.
+build esp32s3 esp32-spi-bytes=spi_bytes
+build esp32 esp32-spi-bytes=spi_bytes
