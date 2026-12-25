@@ -12,16 +12,15 @@ counts.
 | 070 | [AVR without `pwm`: wrong or missing PWM edges of simavr](070-avr-edge-mode-pwm-faults/rd.md) | in-progress | medium | dennisclaude1 | dev | 009 (done) |
 | 073 | [ESP32-S3: light and deep sleep do not turn the simulated Wi-Fi off](073-wifi-sleep/rd.md) | in-progress | medium | dennisclaude1 | dev | 063 (done) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 080 | [Memory limits and NVS retention per matrix (esp32, esp32s3)](080-memory-nvs-matrix/rd.md) | in-progress | hard | dennisclaude1 | dev | 078 (done) |
-| 084 | [Chip matrix loader: wrong checks for large numbers](084-matrix-number-checks/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 085 | [`serve --module` offers pads that have no module pin](085-module-pads-without-pin/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 086 | [ESP32, ESP32-S3: internal pull-up of the pads](086-esp32-pad-pulls/rd.md) | ready | hard | none | dev | 079 (done) |
 | 087 | [ESP32, ESP32-S3: an open-drain output high releases the line](087-open-drain-release/rd.md) | ready | medium | none | dev | 079 (done) |
 | 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | ready | expert | none | dev | 079 (done) |
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | ready | expert | none | dev | 079 (done) |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | ready | hard | none | dev | 079 (done) |
-| 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | ready | hard | none | dev | 063 (done) |
-| 092 | [Test: NVS rewrite test times out under machine load](092-nvs-test-wall-timeout/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | in-progress | hard | dennisclaude1 | dev | 063 (done) |
+| 093 | [Cleanup after 009 to 084](093-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -37,7 +36,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 073, 091: 063 merged 2026-12-25.
 - 070: 009 merged 2026-12-25.
-- 092: `nvs_rewrites_and_sector_erases_keep_working` times out in full runs under load, passes alone (2026-12-25).
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - 056: 053 merged 2026-12-25. R1 is documented error bounds only per
   [decision](../decisions/closed/2026-12-20-056-instruction-timing.md) (Henry, 2026-12-21, A).
@@ -92,6 +90,7 @@ Closed on 2026-12-09:
 - TC-006-1 (emu#006, archived): esp32s3 no longer `planned`.
 - TC-006-2 (emu#006, archived): help names the esp32s3 flash image.
 - TC-007-1 (emu#007, archived): STM32 targets no longer `planned`; rtl_verilator
+- TC-092-1 (emu#092): NVS rewrite test waits 60 s wall clock per step instead of 10 s.
   planned; wider `list-targets` columns.
 - TC-007-2 (emu#007, archived): help names ELF for the STM32 targets.
 - TC-008-1 (emu#008, archived): `StartOptions` literal gets `..default()`.

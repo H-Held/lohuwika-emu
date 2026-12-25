@@ -17,9 +17,10 @@
 //! Linux only: QEMU and the examples build only there (R10 of emu#006).
 
 #[cfg(target_os = "linux")]
-mod run {
+pub(crate) mod run {
     use std::collections::BTreeMap;
     use std::process::Child;
+    use std::time::Duration;
 
     use crate::client::{Client, Got, STEP};
     use crate::common::{finish, read_listening, spawn_in};
@@ -95,6 +96,9 @@ mod run {
         /// UART0 TX bytes with their start time (ps).
         pub bytes: Vec<(u64, u8)>,
         pub end: End,
+        /// Wall-clock wait for one `stopped` (default `STEP`). Test
+        /// infrastructure, not a chip limit: a hang still fails after it.
+        pub step_wall: Duration,
     }
 
     impl Run {
@@ -127,6 +131,7 @@ mod run {
                 t_acc: 0,
                 bytes: Vec::new(),
                 end: End::Alive,
+                step_wall: STEP,
             }
         }
 
@@ -149,7 +154,7 @@ mod run {
         fn step(&mut self, until: u64) -> bool {
             self.client.send(&Message::Advance { until });
             loop {
-                match self.client.recv(STEP) {
+                match self.client.recv(self.step_wall) {
                     Got::Message(Message::Stopped { at, .. }) => {
                         self.t_acc = at;
                         return true;
@@ -168,7 +173,7 @@ mod run {
                         self.end = End::Closed;
                         return false;
                     }
-                    other => panic!("{other:?} during advance"),
+                    other => panic!("{other:?} during advance (wall limit {:?})", self.step_wall),
                 }
             }
         }
@@ -1278,11 +1283,30 @@ mod speed_medium {
             assert_eq!((code, stderr.as_str()), (Some(0), ""), "{}", chip.target);
         }
     }
+
+    /// emu#092 R2: a step longer than `step_wall` still fails with
+    /// `Timeout during advance` and names the limit. NVS writes take
+    /// hundreds of ms of wall time per step, far over 1 ms.
+    #[test]
+    #[should_panic(expected = "Timeout during advance (wall limit 1ms)")]
+    fn step_over_the_wall_limit_fails_with_timeout() {
+        let chip = CHIPS[0];
+        let mut run = Run::boot(chip, firmware(chip), &[]);
+        run.step_wall = std::time::Duration::from_millis(1);
+        run.command("nvs 2000", 60_000 * MS);
+    }
 }
 
 #[cfg(target_os = "linux")]
 mod speed_slow {
     use super::run::*;
+    use std::time::Duration;
+
+    /// Wall-clock limit per 20 ms step for the NVS test (emu#092,
+    /// TC-092-1). Measured at load 7 on 8 cores: up to 6.7 s per step
+    /// (flash writes under QEMU); the default 10 s failed at load 11.
+    /// 60 s still ends a hung step.
+    const NVS_STEP_WALL: Duration = Duration::from_secs(60);
 
     #[test]
     fn nvs_rewrites_and_sector_erases_keep_working() {
@@ -1293,6 +1317,7 @@ mod speed_slow {
         // about 190 s on the host (NVS flash writes under QEMU).
         for chip in CHIPS {
             let mut run = Run::boot(chip, firmware(chip), &[]);
+            run.step_wall = NVS_STEP_WALL;
             assert!(
                 run.command("nvs 2000", 60_000 * MS),
                 "{:?}\n{}",
