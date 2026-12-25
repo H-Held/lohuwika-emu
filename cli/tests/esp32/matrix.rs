@@ -68,7 +68,6 @@ pub const ESP32S3: Chip = Chip {
 /// depends on chip or pin since emu#090; the parameters stay for the next.
 pub fn gap(_chip: &str, _gpio: u32, function: Function) -> Option<&'static str> {
     Some(match function {
-        Function::I2c => "emu#088: no I2C edges on SCL",
         Function::SpiOut | Function::SpiIn => {
             "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
         }
@@ -99,6 +98,7 @@ pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> 
         Function::OpenDrain => {
             Some("emu#087: open-drain output 1 reads its own 1, not the level of the line")
         }
+        Function::I2c => Some("emu#088: no I2C edges on SCL"),
         _ => None,
     }
 }
@@ -261,6 +261,95 @@ fn the_open_drain_cells_of_087_run() {
     assert_eq!(fixed("esp32", 4, Function::Output), None);
     assert!(fixed("esp32", 1, Function::OpenDrain).is_some_and(|t| t.starts_with("emu#090")));
     assert_eq!(gap("esp32", 1, Function::OpenDrain), None);
+}
+
+/// emu#088: SDA at each rising SCL edge between the start and the stop
+/// condition (the rise of the stop itself left out), and the times of the rising SCL edges. Levels start at
+/// 0 (fresh session).
+pub fn i2c_wire(scl: &[(u64, u8)], sda: &[(u64, u8)]) -> Result<(Vec<u8>, Vec<u64>), String> {
+    let mut events: Vec<(u64, bool, u8)> = scl.iter().map(|&(t, l)| (t, true, l)).collect();
+    events.extend(sda.iter().map(|&(t, l)| (t, false, l)));
+    events.sort_by_key(|e| e.0);
+    let (mut c, mut d) = (0u8, 0u8);
+    let (mut started, mut stopped) = (false, false);
+    let (mut bits, mut rises) = (Vec::new(), Vec::new());
+    for (t, is_scl, level) in events {
+        if is_scl {
+            if started && c == 0 && level == 1 {
+                bits.push(d);
+                rises.push(t);
+            }
+            c = level;
+        } else {
+            if c == 1 && d == 1 && level == 0 && !started {
+                started = true;
+            } else if c == 1 && d == 0 && level == 1 && started {
+                // The SCL rise of the stop condition carries no bit.
+                bits.pop();
+                rises.pop();
+                stopped = true;
+                break;
+            }
+            d = level;
+        }
+    }
+    if !started {
+        return Err("no start condition (SDA falls while SCL is high)".to_string());
+    }
+    if !stopped {
+        return Err(format!("no stop condition after the bits {bits:?}"));
+    }
+    Ok((bits, rises))
+}
+
+#[test]
+fn an_i2c_wire_without_start_or_stop_is_refused() {
+    // emu#088, the decoder of the I2C tests (negative): SCL clocks without a
+    // start, and a start without a stop, are found.
+    let scl = [(0, 1), (10, 0), (20, 1), (30, 0)];
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1)]),
+        Err("no start condition (SDA falls while SCL is high)".to_string())
+    );
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1), (5, 0)]),
+        Err("no stop condition after the bits [0]".to_string())
+    );
+    let scl = [(0, 1), (10, 0), (20, 1), (30, 0), (40, 1)];
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1), (5, 0), (15, 1), (35, 0), (45, 1)]),
+        Ok((vec![1], vec![20]))
+    );
+}
+
+#[test]
+fn the_i2c_cells_of_088_run() {
+    // emu#088 R2: no `i2c` cell is a gap; the cells of its gap test run in
+    // the every-cell tests. Negative: `spi-out` is not among them, ESP32
+    // GPIO1 belongs to emu#090.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090).
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let i2c: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::I2c)
+            .collect();
+        assert!(!i2c.is_empty(), "{chip}");
+        for cell in &i2c {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(
+                fixed(chip, cell.gpio, cell.function).is_some_and(|t| t.starts_with("emu#088")),
+                !console,
+                "{chip}: GPIO{}",
+                cell.gpio
+            );
+            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{} i2c", cell.gpio);
+        }
+    }
+    assert_eq!(fixed("esp32", 4, Function::SpiOut), None);
+    assert!(gap("esp32", 4, Function::SpiOut).is_some_and(|t| t.starts_with("emu#089")));
+    assert!(fixed("esp32", 1, Function::I2c).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::I2c), None);
 }
 
 #[test]
@@ -1185,15 +1274,15 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Gap("emu#087"));
     }
 
+    // TC-088-1: emu#088 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#088: no I2C edges on SCL"]
     fn esp32_gap_088() {
         // R5: the cells of emu#088; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#088"));
     }
 
+    // TC-088-1: emu#088 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#088: no I2C edges on SCL"]
     fn esp32s3_gap_088() {
         // R5: the cells of emu#088; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#088"));
@@ -1313,17 +1402,8 @@ mod speed_medium {
         // TC-087-1: `open_drain_today` (host at 0, open-drain 1 read its own
         // 1) removed with emu#087 (rd.md R4); the gap tests above check it.
 
-        #[test]
-        fn i2c_today() {
-            // emu#088: an address probe gives no edge on SCL.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::Out, false);
-                let reply = bench.command("4 i2c").unwrap();
-                assert!(reply.text.starts_with("ok"), "{}: {}", chip.id, reply.text);
-                assert_eq!(reply.edges(4), [], "{}", chip.id);
-                bench.close();
-            }
-        }
+        // TC-088-1: `i2c_today` (an address probe gave no edge on SCL)
+        // removed with emu#088 (rd.md R2); the gap tests above check it.
 
         #[test]
         fn spi_today() {
@@ -1339,5 +1419,52 @@ mod speed_medium {
         // TC-090-1: `esp32_uart_today` (UART1 TX routed to GPIO4 came out on
         // GPIO10, input on GPIO4 was P0010, UART0 did not move) removed with
         // emu#090 (rd.md R3); `esp32_gap_090` and `uart` above check it.
+    }
+
+    /// emu#088 R1: the wire of an address probe of 0x3c (no device) with SCL
+    /// on GPIO4 and SDA on the partner pin, both chips.
+    mod i2c {
+        use super::super::run::{Bench, Kind};
+        use super::super::{Chip, ESP32, ESP32S3, builtin, i2c_wire};
+
+        fn probe(chip: &Chip) {
+            let mut bench = Bench::open(chip, &builtin(chip.id), Kind::Out, false);
+            bench.start_cell();
+            // Negative (no device answers): NACK, ESP_ERR_NOT_FOUND (261),
+            // no hang (cell limit).
+            let reply = match bench.expect("4 i2c", "ok 261") {
+                Ok(reply) => reply,
+                Err(e) => panic!("{}: {e}", chip.id),
+            };
+            let sda = chip.partners.0;
+            let (bits, rises) = match i2c_wire(&reply.edges(4), &reply.edges(sda)) {
+                Ok(wire) => wire,
+                Err(e) => panic!("{}: SCL GPIO4, SDA GPIO{sda}: {e}", chip.id),
+            };
+            // Address 0x3c and write bit (0x78), then the released ACK bit
+            // (NACK): 9 clocks.
+            assert_eq!(bits, [0, 1, 1, 1, 1, 0, 0, 0, 1], "{}", chip.id);
+            // 100 kHz within 1 %: 8 periods between the first and the ninth
+            // rising edge.
+            let period = (rises[8] - rises[0]) / 8;
+            assert!(
+                (9_900_000..=10_100_000).contains(&period),
+                "{}: SCL period {period} ps, expected 10 us",
+                chip.id
+            );
+            // Negative: a pin without the I2C signals shows no edge.
+            assert_eq!(reply.edges(5), [], "{}", chip.id);
+            bench.close();
+        }
+
+        #[test]
+        fn esp32_address_probe_on_the_pins() {
+            probe(&ESP32);
+        }
+
+        #[test]
+        fn esp32s3_address_probe_on_the_pins() {
+            probe(&ESP32S3);
+        }
     }
 }
