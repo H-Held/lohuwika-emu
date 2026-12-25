@@ -13,7 +13,7 @@ counts.
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
 | 097 | [ESP32, ESP32-S3: I2C write after an address NACK without ack check](097-esp32-i2c-nack-without-ack-check/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 098 | [ESP32, ESP32-S3: 8 and 16 bit access to the SPI2 registers](098-esp32-gpspi-sub-word-access/rd.md) | ready | easy | none | dev | none |
+| 098 | [ESP32, ESP32-S3: 8 and 16 bit access to the SPI2 registers](098-esp32-gpspi-sub-word-access/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
