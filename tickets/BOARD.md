@@ -21,6 +21,7 @@ counts.
 | 091 | [ESP32-S3: the first light sleep with timer wake-up is 1 % short](091-first-light-sleep-short/rd.md) | in-progress | hard | dennisclaude1 | dev | 063 (done) |
 | 092 | [Test: NVS rewrite test times out under machine load](092-nvs-test-wall-timeout/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 093 | [Cleanup after 009 to 084](093-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
