@@ -107,7 +107,7 @@ modes on the flash and PSRAM pins.
 | emu#056 (closed) | 4 ns per instruction, not cycle accurate. Not fixed (decision A); error bounds in `docs/esp32-validation-runtime.md` | B |
 | emu#025 | Wi-Fi: `esp_wifi_start` fails on `dev` (in progress) | B |
 | emu#086 (closed) | was: open input with the internal pull-up read 0 (every ESP32-S3 pad, ESP32 RTC IO pads) | A2 |
-| emu#087 | open-drain output high does not release the line | A2 |
+| emu#087 (closed) | was: open-drain output high did not release the line | A2 |
 | emu#088 (closed) | was: no I2C signals on the pins | A2 |
 | emu#089 | SPI2 master transfers never end, no signals on the pins | A2 |
 | emu#090 | ESP32: UART pins not through the GPIO matrix | A2 |

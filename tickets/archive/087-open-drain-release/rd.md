@@ -1,10 +1,10 @@
 # 087 - ESP32, ESP32-S3: an open-drain output high releases the line
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (QEMU GPIO patch, protocol check)
 - Task: none
 - Requested by: matrix run emu#079 (gap, rule of emu#045 R5)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/087-open-drain-release
 - Merge into: dev

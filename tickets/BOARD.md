@@ -9,11 +9,10 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 087 | [ESP32, ESP32-S3: an open-drain output high releases the line](087-open-drain-release/rd.md) | in-progress | medium | dennisclaude1 | dev | 079 (done) |
 | 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | ready | hard | none | dev | 079 (done) |
-| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
 
 ## Releases
 
@@ -27,7 +26,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 ## Can start now
 
 - Next cleanup: also review 080, 092, 056, 085, 070, 073. They merged while cleanup 093 ran, so their INDEX rows come before 093 (2026-12-25).
-- 087 to 090: gaps found by the matrix run 079 (merged 2026-12-25; 086 done); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
+- 087 to 090: gaps found by the matrix run 079 (merged 2026-12-25; 086, 087 done); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
@@ -60,7 +59,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Open decisions
 
-None.
+- [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md): golden boot
+  times and the Wi-Fi line order with the ESP32-S3 clock fix (2026-12-25).
 
 Closed on 2026-12-21:
 [009](../decisions/closed/2026-12-19-009-trace-hello-golden.md),
@@ -135,3 +135,4 @@ Closed on 2026-12-09:
 - TC-063-1 (emu#063): golden ESP32-S3 power trace: boot wait 10 ms, messages 4 and 5.
 - TC-063-2 (emu#063): first light sleep check moved to a gap test (emu#091, skip removed 2026-12-25).
 - TC-085-1 (emu#085): module pin lists also leave out the `not_led_out` pads of the chip matrix.
+- TC-087-1 (emu#087): open-drain gap tests run without `#[ignore]`; `open_drain_today` removed.

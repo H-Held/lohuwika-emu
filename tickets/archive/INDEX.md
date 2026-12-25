@@ -87,3 +87,4 @@
 | 093 | Cleanup after 009 to 084 (5 tickets since 083) | done | 2026-12-25 | dev | [093](093-cleanup/SUMMARY.md) |
 | 091 | ESP32-S3: the first light sleep with timer wake-up is 1 % short | done | 2026-12-25 | dev | [091](091-first-light-sleep-short/SUMMARY.md) |
 | 086 | ESP32, ESP32-S3: internal pull-up of the pads | done | 2026-12-25 | dev | [086](086-esp32-pad-pulls/SUMMARY.md) |
+| 087 | ESP32, ESP32-S3: an open-drain output high releases the line | done | 2026-12-25 | dev | [087](087-open-drain-release/SUMMARY.md) |

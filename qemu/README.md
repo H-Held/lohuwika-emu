@@ -117,7 +117,16 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     have no pull resistor. Pull-down or no pull reads 0. Pull-up and
     pull-down both on read 1 (the chip's level is undefined; assumed).
     Number 0023 belongs to emu#091.
-  - `0026`: I2C master signals on the GPIO matrix pins (emu#088), both
+  - `0025`: an open-drain output 1 releases the line (emu#087): a pad with
+    `GPIO_PINn_PAD_DRIVER` that outputs `GPIO_OUT` 1 reads in `GPIO_IN`,
+    `GPIO_IN1`, interrupts and wake-up the level outside (the engine's
+    level, else the pull-up): wired AND. Output 0 drives 0; push-pull pads
+    read their own output. Peripheral signals through the GPIO matrix are
+    not covered. The endpoint still reports level 1 for a released pad:
+    the protocol has no released level. Numbers 0023 and 0024 belong to
+    emu#091 and emu#086; one line of context, so it applies with and
+    without 0024.
+  - `0027`: I2C master signals on the GPIO matrix pins (emu#088), both
     chips. The ESP32 I2C model (`hw/i2c/esp32_i2c.c`) plays each
     transaction as steps of SCL and SDA (start, 8 bits and the acknowledge
     clock per byte, stop) at the times of its timing registers (ESP32: APB
@@ -128,8 +137,8 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     ESP32-S3 machine gets two instances with its registers (opcodes, 8
     commands, FSM reset, bus clear) and no device on the bus; the ESP32 bus
     keeps its `tmp105` at 0x48. Devices on the host side cannot answer
-    (no ACK, no data from the pins). Numbers 0023 to 0025 belong to
-    emu#091, emu#086 and emu#087.
+    (no ACK, no data from the pins). Numbers 0023 to 0026 belong to
+    emu#091, emu#086, emu#087 and emu#094 (its branch).
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`

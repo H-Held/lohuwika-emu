@@ -11,7 +11,8 @@
 # signals on (LEDC). ESP32-S3: two instances of the model with its registers
 # (opcodes, 8 commands, I2C_SCLK divider, FSM reset, bus clear done at once);
 # no device on its bus. The master's own drive is reported; a released line
-# is 1. Number 0023 belongs to emu#091, 0024 to emu#086, 0025 to emu#087.
+# is 1. Number 0023 belongs to emu#091, 0024 to emu#086, 0025 to emu#087,
+# 0026 to emu#094 (its branch).
 --- a/include/hw/i2c/esp32_i2c.h
 +++ b/include/hw/i2c/esp32_i2c.h
 @@ -5,6 +5,8 @@

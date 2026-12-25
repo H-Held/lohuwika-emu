@@ -221,11 +221,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#087): an open-drain output 1 releases the line;
+  `GPIO_IN` reads the engine's level (wired AND), not the pad's own 1. QEMU
+  patch `0025`. The `open-drain` cells of the matrix run pass. Matrix
+  firmware command `push-pull <0|1>` reads a push-pull output back. (Z)
 - ESP32, ESP32-S3 (emu#088): an I2C master drives SCL and SDA on its GPIO
   matrix pins: start, bits, acknowledge clocks and stop at the timing of
   its registers (100 kHz probe: 10 us per clock). The ESP32-S3 machine has
   I2C0 and I2C1 now (no device on the bus). Interrupts and `BUS_BUSY`
-  follow the wire. QEMU patch `0026`. The `i2c` cells of the matrix run
+  follow the wire. QEMU patch `0027`. The `i2c` cells of the matrix run
   pass. (Z)
 - ESP32, ESP32-S3 (emu#086): an input pad that the engine has not driven
   reads 1 with the internal pull-up on, on every pad with a pull resistor.

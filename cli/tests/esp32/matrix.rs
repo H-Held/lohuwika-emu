@@ -72,9 +72,6 @@ pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
             "emu#090: UART0 cannot move off GPIO1 and GPIO3 (no UART routes in the ESP32 \
              GPIO matrix), so the console pins cannot be tested"
         }
-        Function::OpenDrain => {
-            "emu#087: open-drain output 1 reads its own 1, not the level of the line"
-        }
         Function::SpiOut | Function::SpiIn => {
             "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
         }
@@ -98,6 +95,9 @@ pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> 
         _ if esp32 && (gpio == 1 || gpio == 3) => None,
         Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
             Some("emu#086: an open input with the internal pull-up reads 0")
+        }
+        Function::OpenDrain => {
+            Some("emu#087: open-drain output 1 reads its own 1, not the level of the line")
         }
         Function::I2c => Some("emu#088: no I2C edges on SCL"),
         _ => None,
@@ -198,6 +198,61 @@ fn every_cell_is_counted() {
     }
 }
 
+#[test]
+fn the_pull_up_cells_of_086_run() {
+    // emu#086 C3 (R3): no `pull-up` cell is a gap; the cells of its gap test
+    // run in the every-cell tests. Negative: a cell outside emu#086 (ESP32
+    // GPIO5, a digital pad) is not among them, GPIO1 stays gap emu#090.
+    for (chip, want) in [("esp32", 12), ("esp32s3", 45)] {
+        let cells = plan(&builtin(chip));
+        let pulls: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::PullUp)
+            .collect();
+        let of_086: Vec<&&Cell> = pulls
+            .iter()
+            .filter(|c| fixed(chip, c.gpio, c.function).is_some())
+            .collect();
+        assert_eq!(of_086.len(), want, "{chip}");
+        for cell in &pulls {
+            let ok = cell.status == Status::Run || (chip == "esp32" && [1, 3].contains(&cell.gpio));
+            assert!(ok, "{chip}: GPIO{} pull-up {:?}", cell.gpio, cell.status);
+        }
+    }
+    assert_eq!(fixed("esp32", 5, Function::PullUp), None);
+    assert_eq!(fixed("esp32", 4, Function::PullDown), None);
+    assert_eq!(fixed("esp32", 1, Function::PullUp), None);
+    assert!(gap("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
+}
+
+#[test]
+fn the_open_drain_cells_of_087_run() {
+    // emu#087 R4: no `open-drain` cell is a gap; the cells of its gap test
+    // run in the every-cell tests. Negative: `output` is not among them,
+    // ESP32 GPIO1 stays gap emu#090.
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let drains: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::OpenDrain)
+            .collect();
+        assert!(!drains.is_empty(), "{chip}");
+        for cell in &drains {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(
+                fixed(chip, cell.gpio, cell.function).is_some(),
+                !console,
+                "{chip}: GPIO{}",
+                cell.gpio
+            );
+            let ok = cell.status == Status::Run || console;
+            assert!(ok, "{chip}: GPIO{} open-drain {:?}", cell.gpio, cell.status);
+        }
+    }
+    assert_eq!(fixed("esp32", 4, Function::Output), None);
+    assert!(gap("esp32", 1, Function::OpenDrain).is_some_and(|t| t.starts_with("emu#090")));
+}
+
 /// emu#088: SDA at each rising SCL edge between the start and the stop
 /// condition (the rise of the stop itself left out), and the times of the rising SCL edges. Levels start at
 /// 0 (fresh session).
@@ -255,33 +310,6 @@ fn an_i2c_wire_without_start_or_stop_is_refused() {
         i2c_wire(&scl, &[(0, 1), (5, 0), (15, 1), (35, 0), (45, 1)]),
         Ok((vec![1], vec![20]))
     );
-}
-
-#[test]
-fn the_pull_up_cells_of_086_run() {
-    // emu#086 C3 (R3): no `pull-up` cell is a gap; the cells of its gap test
-    // run in the every-cell tests. Negative: a cell outside emu#086 (ESP32
-    // GPIO5, a digital pad) is not among them, GPIO1 stays gap emu#090.
-    for (chip, want) in [("esp32", 12), ("esp32s3", 45)] {
-        let cells = plan(&builtin(chip));
-        let pulls: Vec<&Cell> = cells
-            .iter()
-            .filter(|c| c.function == Function::PullUp)
-            .collect();
-        let of_086: Vec<&&Cell> = pulls
-            .iter()
-            .filter(|c| fixed(chip, c.gpio, c.function).is_some())
-            .collect();
-        assert_eq!(of_086.len(), want, "{chip}");
-        for cell in &pulls {
-            let ok = cell.status == Status::Run || (chip == "esp32" && [1, 3].contains(&cell.gpio));
-            assert!(ok, "{chip}: GPIO{} pull-up {:?}", cell.gpio, cell.status);
-        }
-    }
-    assert_eq!(fixed("esp32", 5, Function::PullUp), None);
-    assert_eq!(fixed("esp32", 4, Function::PullDown), None);
-    assert_eq!(fixed("esp32", 1, Function::PullUp), None);
-    assert!(gap("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
 }
 
 #[test]
@@ -1221,15 +1249,15 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Gap("emu#086"));
     }
 
+    // TC-087-1: emu#087 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
     fn esp32_gap_087() {
         // R5: the cells of emu#087; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#087"));
     }
 
+    // TC-087-1: emu#087 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
     fn esp32s3_gap_087() {
         // R5: the cells of emu#087; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#087"));
@@ -1270,6 +1298,32 @@ mod speed_medium {
         run_chip(&ESP32, Mode::Gap("emu#090"));
     }
 
+    /// emu#087: push-pull keeps its own output, open-drain 0 drives 0,
+    /// whatever the host drives (C2, R2).
+    mod drive {
+        use super::super::run::{Bench, Kind};
+        use super::super::{ESP32, ESP32S3, builtin};
+
+        #[test]
+        fn push_pull_and_open_drain_low_keep_their_own_level() {
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = Bench::open(chip, &builtin(chip.id), Kind::In, false);
+                bench.start_cell();
+                for (host, line, want) in [
+                    (0, "4 push-pull 1", "ok 1"),
+                    (1, "4 push-pull 0", "ok 0"),
+                    (1, "4 open-drain 0", "ok 0"),
+                ] {
+                    bench.drive(4, host);
+                    if let Err(e) = bench.expect(line, want) {
+                        panic!("{}: host drives {host}: {e}", chip.id);
+                    }
+                }
+                bench.close();
+            }
+        }
+    }
+
     /// R5: today's behaviour of each gap (fails once the gap is fixed; then the
     /// ignored gap test loses its `#[ignore]` and this test goes).
     mod today {
@@ -1285,16 +1339,8 @@ mod speed_medium {
         // TC-086-1: `pull_up_today` (GPIO4 open with the pull-up read 0)
         // removed with emu#086 (rd.md R3); the gap tests above check it.
 
-        #[test]
-        fn open_drain_today() {
-            // emu#087: host drives 0, open-drain 1 still reads 1.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::In, false);
-                bench.drive(4, 0);
-                bench.expect("4 open-drain 1", "ok 1").unwrap();
-                bench.close();
-            }
-        }
+        // TC-087-1: `open_drain_today` (host at 0, open-drain 1 read its own
+        // 1) removed with emu#087 (rd.md R4); the gap tests above check it.
 
         // TC-088-1: `i2c_today` (an address probe gave no edge on SCL)
         // removed with emu#088 (rd.md R2); the gap tests above check it.

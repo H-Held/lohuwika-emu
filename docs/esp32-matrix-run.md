@@ -25,6 +25,7 @@ UART0, 115200 baud 8N1, one line per command, one answer line.
 | `<pin> pull-up`, `<pin> pull-down` | input with that pull resistor | `ok <level>` |
 | `<pin> output <0\|1>` | push-pull output | `ok` |
 | `<pin> open-drain <0\|1>` | open-drain output, input on | `ok <level read>` |
+| `<pin> push-pull <0\|1>` | push-pull output, input on (emu#087) | `ok <level read>` |
 | `<pin> pwm <hz> <percent>` | LEDC low speed channel 0, timer 0, 10 bit | `ok` |
 | `<pin> uart-tx <hex>` | UART1 TX on the pin, sends the bytes (1 to 16) | `ok` after the last byte |
 | `<pin> uart-rx <count>` | UART1 RX on the pin | `ok`, then `rx <hex>` of what came within 50 ms |
@@ -94,7 +95,6 @@ cells, fails until fixed) and a test of today's behaviour in `speed_medium`.
 
 | Ticket | Cells | Today |
 |---|---|---|
-| emu#087 | `open-drain`, both chips | written 1 reads its own 1 although the host drives 0 |
 | emu#089 | `spi-out`, `spi-in`, both chips | transfer not done in 20 ms (`err timeout 263`) |
 | emu#090 | `esp32` `uart-tx` (except GPIO10), `uart-rx` (except GPIO9), every cell of GPIO1 and GPIO3 | UART1 TX stays on GPIO10; input on a routed pad ends the session with `P0010`; UART0 does not move |
 
@@ -102,6 +102,11 @@ Closed: emu#086 (`pull-up`, 2026-12-25). Its cells run in the every-cell
 tests; `<chip>_gap_086` still runs them alone (`fixed` in `matrix.rs`).
 Since then `pull-down` is sharp too: the pad open after the pull-up reads 0
 only when the pull-up is off again.
+
+Closed: emu#087 (`open-drain`, 2026-12-25). Its cells run in the every-cell
+tests; `<chip>_gap_087` still runs them alone (`fixed` in `matrix.rs`).
+`push-pull` is no matrix function: `drive` in `matrix.rs` checks with it
+that a push-pull output keeps its own level while the host drives the other.
 
 Closed: emu#088 (`i2c`, 2026-12-25). Its cells run in the every-cell tests;
 `<chip>_gap_088` still runs them alone (`fixed` in `matrix.rs`). The tests
