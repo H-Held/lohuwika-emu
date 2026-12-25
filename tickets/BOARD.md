@@ -9,7 +9,6 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | in-progress | hard | dennisclaude1 | dev | 079 (done) |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
