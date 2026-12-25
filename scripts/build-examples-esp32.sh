@@ -120,3 +120,8 @@ build esp32 esp32s3-ble-sensor=ble_sensor
 build esp32s3 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver \
     espnow-pair/keys=espnow_keys
 build esp32 espnow-pair/sender=espnow_sender espnow-pair/receiver=espnow_receiver
+# memory (emu#080): memory limits and NVS retention per matrix, both chips;
+# memory/octal for octal PSRAM: downloads/examples/esp32s3/memory/octal.bin.
+mkdir -p downloads/examples/esp32s3/memory
+build esp32s3 memory memory/octal
+build esp32 memory

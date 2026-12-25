@@ -928,3 +928,7 @@ mod validation_pins;
 // serial output, compute limits, start-up).
 #[path = "esp32/validation_runtime.rs"]
 mod validation_runtime;
+
+// Memory limits and NVS retention per chip matrix (emu#080).
+#[path = "esp32/memory_matrix.rs"]
+mod memory_matrix;
