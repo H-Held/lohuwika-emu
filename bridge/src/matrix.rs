@@ -402,6 +402,13 @@ impl Cx<'_> {
         }
     }
 
+    fn opt_int(&self, table: &Table, key: &str) -> Result<Option<u32>, Error> {
+        if table.get(key).is_none() {
+            return Ok(None);
+        }
+        self.int(table, key).map(Some)
+    }
+
     fn string(&self, table: &Table, key: &str) -> Result<String, Error> {
         match self.value(table, key)? {
             (_, Value::Str(text)) => Ok(text.clone()),
@@ -485,7 +492,7 @@ impl Cx<'_> {
     /// names a section or symbol.
     fn source(&self, table: &Table, ids: &[Source]) -> Result<String, Error> {
         let text = self.string(table, "source")?;
-        let line = table.get("source").map_or(table.line, |(line, _)| line);
+        let line = table.line_of("source");
         if text.trim().is_empty() {
             return Err(self.err("source", "empty", line));
         }
@@ -541,7 +548,7 @@ pub fn parse(file: &str, text: &str) -> Result<Matrix, Error> {
         }
     };
     if schema != SCHEMA {
-        let line = root.get("schema").map_or(0, |(line, _)| line);
+        let line = root.line_of("schema");
         return Err(cx.err(
             "schema",
             format!("unsupported {schema}, expected {SCHEMA}"),
@@ -629,7 +636,7 @@ pub fn parse(file: &str, text: &str) -> Result<Matrix, Error> {
 
     let gpio_count = cx.int(&root, "gpio_count")?;
     if usize::try_from(gpio_count).ok() != Some(gpios.len()) {
-        let line = root.get("gpio_count").map_or(0, |(line, _)| line);
+        let line = root.line_of("gpio_count");
         return Err(cx.err(
             "gpio_count",
             format!("{gpio_count} given, {} [[gpio]] entries", gpios.len()),
@@ -768,8 +775,8 @@ fn parse_gpios(
             return Err(cx.err("gpio", format!("duplicate GPIO{number}"), table.line));
         }
         let mut functions = Vec::new();
+        let line = table.line_of("functions");
         for name in cx.strings(table, "functions")? {
-            let line = table.get("functions").map_or(table.line, |(line, _)| line);
             let Some(function) = Function::from_name(&name) else {
                 return Err(cx.err("function", format!("unknown {name}"), line));
             };
@@ -799,18 +806,12 @@ fn parse_gpios(
                 _ => return Err(cx.err("adc", "expected [unit, channel]", line)),
             },
         };
-        let optional = |key: &str| -> Result<Option<u32>, Error> {
-            if table.get(key).is_none() {
-                return Ok(None);
-            }
-            cx.int(table, key).map(Some)
-        };
         let gpio = Gpio {
             gpio: number,
             functions,
             adc,
-            touch: optional("touch")?,
-            dac: optional("dac")?,
+            touch: cx.opt_int(table, "touch")?,
+            dac: cx.opt_int(table, "dac")?,
             source: cx.source(table, sources)?,
         };
         check_pin_rules(cx, &gpio, table.line)?;
@@ -854,7 +855,7 @@ fn parse_storage(cx: &Cx, table: &Table, sources: &[Source]) -> Result<Storage, 
     )?;
     let kind = cx.string(table, "kind")?;
     if kind != "nvs-flash" {
-        let line = table.get("kind").map_or(table.line, |(line, _)| line);
+        let line = table.line_of("kind");
         return Err(cx.err("kind", format!("unknown {kind}"), line));
     }
     let storage = Storage {
