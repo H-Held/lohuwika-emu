@@ -17,7 +17,7 @@
 //! Linux only: QEMU and the examples build only there (R10 of emu#006).
 
 #[cfg(target_os = "linux")]
-mod run {
+pub(crate) mod run {
     use std::collections::BTreeMap;
     use std::process::Child;
 
