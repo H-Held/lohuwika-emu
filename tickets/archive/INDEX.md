@@ -72,3 +72,4 @@
 | 053 | ESP32-S3 CCOUNT at the CPU clock (240 MHz) | done | 2026-12-25 | dev | [053](053-esp32s3-ccount-clock/SUMMARY.md) |
 | 078 | Chip matrix file: pins × functions, memory, non-volatile storage | done | 2026-12-25 | dev | [078](078-chip-matrix-format/SUMMARY.md) |
 | 052 | UART TX FIFO with back-pressure: printf blocks, no EMU015 at 1024 bytes | done | 2026-12-25 | dev | [052](052-uart-tx-backpressure/SUMMARY.md) |
+| 083 | Cleanup after 053 to 082 (5 tickets since 076) | done | 2026-12-25 | dev | [083](083-cleanup/SUMMARY.md) |
