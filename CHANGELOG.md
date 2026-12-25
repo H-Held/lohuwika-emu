@@ -228,6 +228,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   SDA at their levels. The ESP32 stop hold time uses all 14 bits. QEMU
   patch `0027`; run `sh scripts/build-qemu.sh` again. Test firmware
   `examples/esp32/i2c_wire`, tests `cli/tests/esp32/i2c_wire.rs`. (Z)
+- ESP32 (emu#090): UART0, UART1 and UART2 pins follow the GPIO matrix, as
+  emu#040 for the ESP32-S3. `uart` outputs carry the routed TX pins (the
+  IO_MUX pin when not routed); a `uart` input on any GPIO reaches the UART
+  whose RX takes from it, else `EMU013` once per pin, instead of `P0010`.
+  UART0 can move off GPIO1 and GPIO3. QEMU patch `0029`. The `uart-tx`,
+  `uart-rx` cells and all cells of GPIO1 and GPIO3 of the matrix run pass. (Z)
 - ESP32, ESP32-S3 (emu#089): SPI2 master transfers end. SCLK, MOSI and CS
   come out on the pads of the GPIO matrix at the rate of `SPI_CLOCK`, MISO
   is read from its pad; then the done bit and its interrupt. A pad that the
