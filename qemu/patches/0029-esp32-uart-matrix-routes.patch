@@ -2,20 +2,19 @@
 # Copyright 2026 The LoHuWiKa Authors
 #
 # lohuwika-emu (emu#090): UART pins of the ESP32 GPIO matrix, as 0008 for
-# the ESP32-S3. The ESP32 GPIO model gets GPIO_FUNCn_IN_SEL_CFG (offset
-# 0x130) and the signals of UART0, UART1 and UART2, so the GPIO model
-# reports their TX and RX pins to the bridge (lohuwika_emu_uart_route).
-# Numbers 0026 to 0028 belong to emu#094, emu#088 and emu#089. The hunk
-# sits after the RTC pulls of 0024, so it applies with and without 0028,
-# which also sets func_in_off.
+# the ESP32-S3. The ESP32 GPIO model gets the signals of UART0, UART1 and
+# UART2, so it reports their TX and RX pins to the bridge
+# (lohuwika_emu_uart_route). GPIO_FUNCn_IN_SEL_CFG (offset 0x130) is kept
+# since 0028. Numbers 0026 to 0028 belong to emu#094, emu#088 and emu#089.
+# Applies after 0024 and 0028 (scripts/build-qemu.sh).
 --- a/hw/xtensa/esp32.c
 +++ b/hw/xtensa/esp32.c
-@@ -913,6 +913,19 @@
+@@ -913,6 +913,18 @@
                           (0x7ull << 25) | (0xffull << 32);
          gpio->rtc_pulls = rtc_pulls;
          gpio->rtc_pull_count = ARRAY_SIZE(rtc_pulls);
 +        /* lohuwika-emu (emu#090): UART pins through the GPIO matrix, as
-+         * emu#040 for the ESP32-S3. GPIO_FUNCn_IN_SEL_CFG at 0x130; signals
++         * emu#040 for the ESP32-S3 (GPIO_FUNCn_IN_SEL_CFG: emu#089); signals
 +         * U0TXD/U0RXD 14 (IO_MUX GPIO1/GPIO3), U1TXD/U1RXD 17
 +         * (GPIO10/GPIO9), U2TXD/U2RXD 198 (GPIO17/GPIO16), ESP-IDF
 +         * gpio_sig_map.h and uart_periph.c */
@@ -24,7 +23,6 @@
 +            { 17, 17, 10, 9 },
 +            { 198, 198, 17, 16 },
 +        };
-+        gpio->func_in_off = 0x130;
 +        gpio->uarts = uarts;
 +        gpio->uart_count = ARRAY_SIZE(uarts);
      }

@@ -89,3 +89,4 @@
 | 086 | ESP32, ESP32-S3: internal pull-up of the pads | done | 2026-12-25 | dev | [086](086-esp32-pad-pulls/SUMMARY.md) |
 | 087 | ESP32, ESP32-S3: an open-drain output high releases the line | done | 2026-12-25 | dev | [087](087-open-drain-release/SUMMARY.md) |
 | 088 | ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins | done | 2026-12-25 | dev | [088](088-i2c-pins/SUMMARY.md) |
+| 089 | ESP32, ESP32-S3: SPI2 master transfers and signals on the pins | done | 2026-12-25 | dev | [089](089-spi-master-pins/SUMMARY.md) |

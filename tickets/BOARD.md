@@ -9,7 +9,6 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | in-progress | hard | dennisclaude1 | dev | 079 (done) |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
@@ -128,6 +127,8 @@ Closed on 2026-12-09:
 - TC-086-1 (emu#086): matrix `pull-up` gap tests no longer ignored, `pull_up_today` removed.
 - TC-086-2 (emu#086): ESP32-S3 bank 1 test expects GPIO32, GPIO43, GPIO44 high in `GPIO_IN1` (pull-ups).
 - TC-088-1 (emu#088): matrix `i2c` gap tests no longer ignored, `i2c_today` removed.
+- TC-089-1 (emu#089): matrix SPI gap tests no longer ignored, `spi_today` removed.
+- TC-089-2 (emu#089): negative cell of `the_i2c_cells_of_088_run` is `uart-tx`, not `spi-out`.
 - TC-052-2 (emu#052): printf flood tests expect line-timed output.
 - TC-052-3 (emu#052): ESP32 runs end 20 ms later (boot log at its line time).
 - TC-052-4 (emu#052): golden ESP32-S3 power trace: five boot times, run end 65 ms.
