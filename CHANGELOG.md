@@ -221,6 +221,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- ESP32, ESP32-S3 (emu#089): SPI2 master transfers end. SCLK, MOSI and CS
+  come out on the pads of the GPIO matrix at the rate of `SPI_CLOCK`, MISO
+  is read from its pad; then the done bit and its interrupt. A pad that the
+  GPIO matrix gives the signal of a peripheral without a model is no longer
+  driven by its `GPIO_ENABLE` bit. QEMU patch `0028`; run
+  `sh scripts/build-qemu.sh` again. The `spi-out` and `spi-in` cells of the
+  matrix run pass. (Z)
 - ESP32, ESP32-S3 (emu#086): an input pad that the engine has not driven
   reads 1 with the internal pull-up on, on every pad with a pull resistor.
   QEMU patch `0024`: ESP32-S3 IO_MUX in the GPIO model, ESP32 RTC IO pull

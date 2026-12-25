@@ -117,6 +117,24 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     have no pull resistor. Pull-down or no pull reads 0. Pull-up and
     pull-down both on read 1 (the chip's level is undefined; assumed).
     Number 0023 belongs to emu#091.
+  - `0028`: GPSPI2 master of both chips (emu#089), new model
+    `hw/misc/lohuwika_esp32_gpspi.c` above the machine's SPI2 region
+    (ESP32 HSPI, ESP32-S3 FSPI). A user transaction (`SPI_CMD.USR`) plays
+    SCLK, MOSI and CS0 to CS2 (ESP32-S3: CS5) as GPIO matrix signals at
+    the rate of `SPI_CLOCK` (80 MHz APB; ESP32-S3 also XTAL 40 MHz) and
+    samples MISO from the pad of SPIQ (matrix pin, constant, or the IO_MUX
+    pin); then the done bit (ESP32 `SPI_SLAVE.TRANS_DONE`, ESP32-S3
+    `SPI_DMA_INT_RAW.TRANS_DONE`) and its interrupt. Phases command,
+    address, dummy, data out, data in; full duplex; bit order; W0 to W15
+    (W8 with the high part bits). Not modelled: slave mode, DMA, dual,
+    quad and octal lines, the direct IO_MUX outputs, CS setup and hold
+    times, MISO delay. ESP32: `GPIO_FUNCn_IN_SEL_CFG` is kept (offset
+    0x130). GPIO model: a pad that the matrix gives the signal of a
+    peripheral without a model, with the peripheral's output enable
+    (`OEN_SEL` 0), is not driven; the boot leaves the SPI0 flash signals
+    on ESP32 GPIO7 to GPIO11 with `GPIO_ENABLE` set, which drove those pads
+    low. Numbers 0025 to 0027 belong to emu#087, emu#088, emu#094 or stay
+    free for them.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
