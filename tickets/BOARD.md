@@ -128,6 +128,7 @@ Closed on 2026-12-09:
 - TC-078-1 (emu#078): ESP32 has 34 GPIOs, GPIO20 refused with `P0002`.
 - TC-078-2 (emu#078): module pins per module datasheet (WROOM-32E `r2` GPIO17 and S3 GPIO26 without PSRAM free).
 - TC-052-1 (emu#052): UART gap tests of 045 no longer ignored.
+- TC-086-1 (emu#086): matrix `pull-up` gap tests no longer ignored, `pull_up_today` removed.
 - TC-052-2 (emu#052): printf flood tests expect line-timed output.
 - TC-052-3 (emu#052): ESP32 runs end 20 ms later (boot log at its line time).
 - TC-052-4 (emu#052): golden ESP32-S3 power trace: five boot times, run end 65 ms.
