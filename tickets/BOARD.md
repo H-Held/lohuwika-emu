@@ -93,6 +93,7 @@ Closed on 2026-12-09:
 - TC-006-1 (emu#006, archived): esp32s3 no longer `planned`.
 - TC-006-2 (emu#006, archived): help names the esp32s3 flash image.
 - TC-007-1 (emu#007, archived): STM32 targets no longer `planned`; rtl_verilator
+- TC-092-1 (emu#092): NVS rewrite test waits 60 s wall clock per step instead of 10 s.
   planned; wider `list-targets` columns.
 - TC-007-2 (emu#007, archived): help names ELF for the STM32 targets.
 - TC-008-1 (emu#008, archived): `StartOptions` literal gets `..default()`.
