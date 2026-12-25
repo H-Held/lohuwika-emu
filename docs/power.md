@@ -60,6 +60,14 @@ emu#063. Real firmware: `esp_light_sleep_start`, `esp_deep_sleep_start`.
   CPU runs again: wake-up condition plus the wait for the clocks
   (`XTL_BUF_WAIT`, `CK8M_WAIT`, 4 cycles of the 136 kHz slow clock). ESP-IDF
   wakes up earlier by that time.
+- After a light sleep the CPU runs 133 us later still: the switching time of
+  the RTC main state machine. ESP-IDF v6.1.1 subtracts this time from every
+  light sleep (`DEFAULT_HARDWARE_OUT_OVERHEAD_US` in `sleep_modes.c`), emu#091.
+  A timer wake-up after 50 ms: esp_timer sees 49995 us from the second sleep
+  on. In the first sleep ESP-IDF also subtracts 382 us for its own wake-up
+  code (`DEFAULT_SLEEP_OUT_OVERHEAD_US`); QEMU runs that code in about 10 us,
+  so the first sleep is 49628 us (0.74 % short). That rest is instruction
+  timing (emu#056).
 - Wake-up sources: timer, GPIO level (light sleep only), EXT1. No other source
   wakes the chip (EXT0, UART, touch, ULP, Wi-Fi, USB): it sleeps until the end
   of the run or `EN` low, without an error.
