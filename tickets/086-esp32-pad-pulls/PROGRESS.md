@@ -43,4 +43,12 @@ Full run under the machine lock, then merge into `dev`.
 TC-086-1: `#[ignore]` of `esp32_gap_086`, `esp32s3_gap_086` removed,
 `pull_up_today` removed (rd.md R3).
 
+TC-086-2: `cli/tests/esp32/bank1.rs` expects `IN1=00011811` instead of
+`IN1=00010010`: GPIO32, GPIO43, GPIO44 have their IO_MUX pull-up on and are
+not driven (datasheet "After Reset": IE, WPU).
+
 ## Open problems
+
+- `--test esp32 -- --skip speed_slow --test-threads=2` at load 17: 5 NVS and
+  flash tests `Timeout during advance (wall limit 10s)`; all 5 pass alone at
+  load 7 (load, not this change).
