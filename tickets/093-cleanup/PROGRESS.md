@@ -1,15 +1,15 @@
 # 093 - Progress
 
-Updated: 2026-12-25 03:10 UTC
+Updated: 2026-12-25 02:40 UTC
 
 ## State
 
 Base commit: `dev` `e8d1ebc`. Review done (findings below). Refactors F1 to
-F6, F10, F11 done, affected tests running. Then benchmark, full run, merge.
+F6, F10, F11 done, affected tests pass, benchmark done, report written.
 
 ## Next step
 
-Affected tests, benchmark, commit, full run with `hold.sh 093`.
+Full run with `hold.sh 093`, then merge.
 
 ## Findings
 
@@ -49,6 +49,11 @@ No bug found, no new ticket.
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release --locked -p lohuwika-emu-bridge` | all ok, 0 failed |
+| `cargo test --release --locked -p lohuwika-emu --test cli --test trace --test avr --test rtl` | 12, 15, 41, 14 passed, 0 failed |
+| `cargo test --release --locked -p lohuwika-emu --test esp32 -- matrix sleep` | `ok. 21 passed; 0 failed; 10 ignored` |
+| `cargo test --release --locked --manifest-path tools/hygiene/Cargo.toml` | ok |
+| benchmark | see `docs/reviews/2026-12-25-093-cleanup.md`: same time |
 
 ## Test changes
 
