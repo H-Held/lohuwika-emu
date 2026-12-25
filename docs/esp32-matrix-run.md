@@ -93,9 +93,10 @@ order is printed: `matrix: <chip>: seed <n>: <pin> <function>, ...`.
 Each gap: `#[ignore = "gap emu#NNN: ..."]` test `<chip>_gap_NNN` (runs the
 cells, fails until fixed) and a test of today's behaviour in `speed_medium`.
 
+No gap is open (2026-12-25). A new one adds a row here:
+
 | Ticket | Cells | Today |
 |---|---|---|
-| emu#090 | `esp32` `uart-tx` (except GPIO10), `uart-rx` (except GPIO9), every cell of GPIO1 and GPIO3 | UART1 TX stays on GPIO10; input on a routed pad ends the session with `P0010`; UART0 does not move |
 
 Closed: emu#086 (`pull-up`, 2026-12-25). Its cells run in the every-cell
 tests; `<chip>_gap_086` still runs them alone (`fixed` in `matrix.rs`).
@@ -117,3 +118,8 @@ Closed: emu#089 (`spi-out`, `spi-in`, 2026-12-25). Its cells run in the
 every-cell tests; `<chip>_gap_089` still runs them alone (`fixed` in
 `matrix.rs`). `spi::<chip>_byte_on_the_pins` also checks the SPI wire: 8
 clocks, the bits of 0xa5 on MOSI at the rising edges, 1 MHz within 1 %.
+
+Closed: emu#090 (ESP32 UART pins through the GPIO matrix, 2026-12-25).
+Its cells (`uart-tx` except GPIO10, `uart-rx` except GPIO9, every cell of
+GPIO1 and GPIO3) run in the every-cell tests; `esp32_gap_090` still runs
+them alone (`fixed` in `matrix.rs`).
