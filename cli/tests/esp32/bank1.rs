@@ -20,7 +20,10 @@ mod speed_medium {
     const FIRMWARE: &str = "downloads/examples/esp32s3/gpio_bank1.bin";
     /// C4: GPIO_OUT1 after W1TS (GPIO36, GPIO40, GPIO48) and W1TC (GPIO40),
     /// GPIO_ENABLE1 of the three outputs, GPIO_IN1 loops the outputs back.
-    const REGISTERS: &str = "OUT1=00010010 ENABLE1=00010110 IN1=00010010";
+    /// TC-086-2: GPIO_IN1 also has GPIO32 (SPID), GPIO43 (U0TXD) and GPIO44
+    /// (U0RXD) high: their IO_MUX pull-up is on (datasheet "After Reset":
+    /// IE, WPU) and nothing drives them in this test (emu#086).
+    const REGISTERS: &str = "OUT1=00010010 ENABLE1=00010110 IN1=00011811";
 
     fn serve() -> (Child, Client) {
         let mut child = spawn_in(

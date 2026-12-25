@@ -107,6 +107,16 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     model `hw/misc/lohuwika_esp32_sens.c`, the voltage comes from the engine
     (`sample`, `value`). See [docs/adc.md](../docs/adc.md). Numbers 0018 to
     0020 belong to emu#053, emu#052 and emu#063.
+  - `0024`: internal pull-up of the pads (emu#086): an input pad that the
+    engine has not driven reads 1 with its pull-up on. ESP32-S3: IO_MUX
+    (register 0 `PIN_CTRL`, register n + 1 GPIOn) is mapped to the GPIO
+    model, all 49 pads. ESP32: the RTC pads (GPIO0, 2, 4, 12 to 15, 25 to
+    27, 32 to 39) take the pull-up from the `RUE` bits of RTC IO (ESP-IDF
+    `rtc_gpio_pullup_en`), not from IO_MUX; the RTC IO registers keep what
+    the firmware writes and reset with the GPIO model. GPIO34 to GPIO39
+    have no pull resistor. Pull-down or no pull reads 0. Pull-up and
+    pull-down both on read 1 (the chip's level is undefined; assumed).
+    Number 0023 belongs to emu#091.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
