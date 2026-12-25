@@ -120,7 +120,7 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
 - Time: `-icount shift=2`, 4 ns per instruction of either core (both cores
   share one virtual clock). `resolution_ps` 1. The cores take turns of 1000
   instructions (patch 0004), so events do not depend on the `advance` step
-  size. ROM, bootloader and ESP-IDF start take about 32 ms of virtual time;
+  size. ROM, bootloader and ESP-IDF start take about 51 ms of virtual time;
   the ROM prints its banner on UART0 in that time.
 - Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`. Plain
   outputs on all of them, `GPIO32`-`GPIO48` through `GPIO_OUT1` and
@@ -211,9 +211,10 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32 \
   PLL) or REF_TICK). No receiver clock gate: no byte is dropped.
 - Not modelled: as `esp32s3`; a write to RMT or PCNT gives `EMU017` once
   per register (blocks that ESP-IDF sets up at every start, such as I2S
-  or RTC IO, are silent). No TX FIFO back pressure (as `esp32s3`): the
-  firmware writes bytes faster than the line, the bridge queues up to
-  1024 per UART (`EMU015` beyond).
+  or RTC IO, are silent).
+- UART TX FIFO (as `esp32s3`, emu#052): 128 bytes, empties at the line
+  rate; `printf` waits while it is full. Firmware that writes without
+  checking the fill level: up to 1024 bytes wait per UART, `EMU015` beyond.
 - Flash image: the bootloader header is at 0x1000 (ESP-IDF's ESP32
   layout).
 - Pin `EN` (mode `in` only, emu#048): low stops the chip (outputs reported

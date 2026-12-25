@@ -7,7 +7,7 @@
 //! of these (also over several lines). Anything else is refused, so every
 //! accepted file is valid TOML for other readers too.
 
-/// A parsed value with the line it starts on (1-based).
+/// A parsed value. Lines are kept in the [`Table`] entries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Str(String),
@@ -47,6 +47,11 @@ impl Table {
             .iter()
             .find(|(k, _, _)| k == key)
             .map(|(_, line, value)| (*line, value))
+    }
+
+    /// Line of `key`, else the line of the table itself.
+    pub fn line_of(&self, key: &str) -> usize {
+        self.get(key).map_or(self.line, |(line, _)| line)
     }
 
     fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
@@ -123,7 +128,7 @@ fn parse_key_path(text: &str, line: usize) -> Result<Vec<String>, SyntaxError> {
 /// Parses `text` into the top-level table.
 pub fn parse(text: &str) -> Result<Table, SyntaxError> {
     let mut root = Table::default();
-    // Path of the current table; `true` per part: last element of `[[...]]`.
+    // Path of the current table. A part that names `[[...]]` means its last element.
     let mut current: Vec<String> = Vec::new();
     let lines: Vec<&str> = text.lines().collect();
     let mut index = 0;

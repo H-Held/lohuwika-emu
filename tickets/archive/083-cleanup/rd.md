@@ -1,6 +1,6 @@
 # 083 - Cleanup after 053 to 082
 
-- Status: ready
+- Status: done
 - Difficulty: medium (review and refactor of 5 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")

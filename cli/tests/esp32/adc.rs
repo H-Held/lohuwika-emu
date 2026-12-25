@@ -182,7 +182,11 @@ mod speed_medium {
             let n: Result<Vec<usize>, _> = line.split(' ').map(str::parse).collect();
             n.ok().filter(|n| n.len() == 4)
         };
-        for (i, n) in text.lines().filter_map(numbers).enumerate() {
+        // Test-Change TC-052-5: only complete lines. With the UART at its line
+        // rate (emu#052) the run can end while a line is on the wire; its
+        // cut digits are no reading.
+        let complete = text.split_inclusive('\n').filter(|l| l.ends_with('\n'));
+        for (i, n) in complete.map(str::trim_end).filter_map(numbers).enumerate() {
             let atten = n[1];
             assert_eq!((n[0], atten), (i % 8 / 4 + 1, i % 4), "{n:?}");
             let (want, lsb) = (asked[i + 2] * 1000.0, ESP32S3_RANGE[atten] / 4.096);

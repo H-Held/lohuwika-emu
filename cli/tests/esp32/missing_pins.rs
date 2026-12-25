@@ -54,7 +54,8 @@ mod speed_medium {
     fn missing_run() -> (Vec<Message>, String) {
         let (child, mut client) = serve();
         let mut events = Vec::new();
-        while client.accepted_time() < 100 * MS {
+        // TC-052-3: 120 ms instead of 100 ms, the firmware starts later.
+        while client.accepted_time() < 120 * MS {
             let until = client.accepted_time() + 20 * MS;
             for message in client.advance(until).unwrap() {
                 if !matches!(message, Message::Stopped { .. }) {
