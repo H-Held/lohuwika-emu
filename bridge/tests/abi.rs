@@ -306,6 +306,36 @@ fn power_states_after_power_on_only() {
     assert_eq!(code, Some(0));
 }
 
+/// emu#073: `lohuwika_emu_sleep` is reported and stops the run also
+/// without `power 1`; with it, after the `power` line.
+#[test]
+fn sleep_changes_without_and_with_power_on() {
+    let host = host_with(1, "sleep", &["FIXTURE_SLEEP"]);
+    let (lines, code) = run(
+        &host,
+        "run 1500\nrun 1500\nrun 1500\npower 1\nrun 2500\nrun 2500\nrun 2500\nrun 2500\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "edge 1000 2 1",
+            "stopped 1000 event",
+            "sleep 1000 active",
+            "stopped 1000 event",
+            "stopped 1500 horizon",
+            "edge 2000 2 0",
+            "stopped 2000 event",
+            "power 2000 cpu light_sleep 0",
+            "stopped 2000 event",
+            "sleep 2000 light_sleep",
+            "stopped 2000 event",
+            "stopped 2500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
 #[test]
 fn bad_power_command_is_emu015() {
     for line in ["power 2", "power", "power x"] {

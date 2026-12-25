@@ -228,6 +228,26 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   442 us after the edge instead of 309 us. QEMU patch
   `qemu/patches/0023-esp32s3-light-sleep-wake-time.patch`; run
   `sh scripts/build-qemu.sh` again (emu#091). (Z)
+- Target `esp32s3` with `--radio`: light and deep sleep turn the simulated
+  Wi-Fi and Bluetooth LE radio off, also without an agreed `power`. Deep sleep
+  is as `EN` low; in a light sleep the radio sends and takes nothing until
+  the wake-up, so a sleep over 6 s ends a link with reason 200. Before, the
+  station stayed connected and an access point went on with its beacons.
+  QEMU reports sleep changes as `sleep <t> <state>` lines (hook ABI 1,
+  `lohuwika_emu_sleep`): run `sh scripts/build-qemu.sh` again. Example
+  `examples/esp32s3-wifi-sleep` (`wifi_sleep.bin`) (emu#073). (Z)
+- `atmega328p` without agreed `pwm` (emu#070): timer PWM edges come from the
+  timer model of emu#009, not from simavr 1.7. Fixed: pin low at `OCRnx` =
+  TOP, no edges in phase correct modes with fixed TOP, period `TOP + 1`
+  instead of `2 * TOP` in phase correct modes with TOP in `ICR1` or `OCRnA`,
+  `PORTx` writes on a timer pin, edges up to 3 cycles late. With `pwm`, the
+  extra edge of simavr at the start of a phase correct PWM is gone. Users
+  must run `sh scripts/fetch-avr.sh` again. (Z)
+- `serve --module` no longer offers pads the module has no pin for
+  (`not_led_out` of the chip matrix: ESP32 GPIO37, GPIO38; ESP32-S3-WROOM-1
+  GPIO33, GPIO34, without PSRAM GPIO26). `pinmap` refuses them with `P0010`
+  `invalid value for 'pin' in 'pinmap': <pin> has no pin on module
+  '<module>'` (emu#085). (Z)
 - `scripts/fetch-verilator.sh` builds Verilator with flex 2.7.20 (Arch
   Linux): `yyread()` is added only when `FlexLexer.h` declares it and flex
   does not generate it; before, the build failed with `FETCH005` (emu#068). (Z)

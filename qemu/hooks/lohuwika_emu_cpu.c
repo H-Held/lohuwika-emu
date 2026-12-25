@@ -5,6 +5,7 @@
  * Power state of the CPU (emu#028): "idle" at a WAITI that halts core 0,
  * "active <hz>" when it wakes up or the firmware changes the CPU clock.
  * emu#063: the sleep states of the chip, until their end nothing else.
+ * emu#073: every sleep change also as a `sleep` line, also without `power 1`.
  * The time is the virtual clock at the instruction (WAITI ends its
  * translation block, -icount counts it exactly). The core reports only
  * after `power 1` from lohuwika-emu.
@@ -40,6 +41,7 @@ void lohuwika_emu_cpu_sleep(const char *state)
 {
 	asleep = 1;
 	lohuwika_emu_power(&model, "cpu", state, 0, NULL);
+	lohuwika_emu_sleep(&model, state);
 }
 
 void lohuwika_emu_cpu_sleep_end(void)
@@ -49,6 +51,7 @@ void lohuwika_emu_cpu_sleep_end(void)
 	asleep = 0;
 	idle = 0;
 	lohuwika_emu_power(&model, "cpu", "active", clock_hz, NULL);
+	lohuwika_emu_sleep(&model, "active");
 }
 
 void lohuwika_emu_cpu_clock_reset(uint64_t hz)

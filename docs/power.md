@@ -78,6 +78,9 @@ emu#063. Real firmware: `esp_light_sleep_start`, `esp_deep_sleep_start`.
 - Deep sleep: outputs are reported low, internal SRAM is lost, RTC memory and
   RTC time are kept. At the wake-up the chip boots again with reset cause 5.
   Pin hold (`gpio_hold_en`) is not modelled.
+- With `--radio` the radio is `off` from the start of either sleep
+  (emu#073, [wifi.md](wifi.md#model)); after a light sleep `rx` again at
+  `active`.
 
 ## Limits
 

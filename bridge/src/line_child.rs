@@ -90,6 +90,8 @@ pub(crate) struct LineChild {
     ready: bool,
     /// `wifi <t> <hex>` lines of the runs (emu#025): (ps, hex).
     wifi: VecDeque<(u64, String)>,
+    /// `sleep <t> <state>` lines of the runs (emu#073): (ps, state).
+    sleeps: VecDeque<(u64, String)>,
 }
 
 impl std::fmt::Debug for LineChild {
@@ -182,6 +184,7 @@ impl LineChild {
             sample_open: false,
             ready: false,
             wifi: VecDeque::new(),
+            sleeps: VecDeque::new(),
         };
         let line = child.read_line()?;
         if line == "ready" {
@@ -379,6 +382,19 @@ impl LineChild {
                     let hex = fields.next().unwrap_or("").to_string();
                     self.wifi.push_back((t * unit, hex));
                 }
+                Some("sleep") => {
+                    // emu#073: also without `power 1`; the run stops after it.
+                    let t: u64 = self.number(fields.next(), &line)?;
+                    let state = match (fields.next(), fields.next()) {
+                        (Some(state @ ("light_sleep" | "deep_sleep" | "active")), None) => state,
+                        _ => {
+                            return Err(Error::Emulator {
+                                text: format!("bad line from '{}': '{line}'", self.wire.program),
+                            });
+                        }
+                    };
+                    self.sleeps.push_back((t * unit, state.to_string()));
+                }
                 Some("power") => {
                     let t: u64 = self.number(fields.next(), &line)?;
                     let domain = fields.next().unwrap_or("").to_string();
@@ -463,6 +479,11 @@ impl LineChild {
     /// `wifi` lines of the runs so far: (time in ps, hex message).
     pub fn take_wifi(&mut self) -> Vec<(u64, String)> {
         self.wifi.drain(..).collect()
+    }
+
+    /// `sleep` lines of the runs so far: (time in ps, state).
+    pub fn take_sleeps(&mut self) -> Vec<(u64, String)> {
+        self.sleeps.drain(..).collect()
     }
 
     /// Closes the open sample; `Err` if none is open.
@@ -666,6 +687,44 @@ mod tests {
                 Stop::Reached(SimTime::from_ps(10)),
             ]
         );
+    }
+
+    #[test]
+    fn sleep_lines_are_kept_apart_from_the_stops() {
+        // emu#073: the run stops at the line; the change is no stop itself.
+        let mut child = start(
+            "echo ready; read cmd; echo 'sleep 4 light_sleep'; echo 'stopped 4 event'; \
+             read cmd; echo 'sleep 6 active'; echo 'sleep 6 deep_sleep'; echo 'stopped 6 event'; \
+             read cmd",
+        )
+        .unwrap();
+        assert_eq!(
+            child.advance(SimTime::from_ps(10)).unwrap(),
+            Stop::Reached(SimTime::from_ps(10))
+        );
+        assert_eq!(child.now(), SimTime::from_ps(4));
+        assert_eq!(child.take_sleeps(), [(4, "light_sleep".to_string())]);
+        child.advance(SimTime::from_ps(10)).unwrap();
+        assert_eq!(
+            child.take_sleeps(),
+            [(6, "active".to_string()), (6, "deep_sleep".to_string())]
+        );
+        assert_eq!(child.take_sleeps(), []);
+    }
+
+    #[test]
+    fn bad_sleep_line_is_an_error() {
+        for line in [
+            "sleep 4 nap",
+            "sleep 4",
+            "sleep x active",
+            "sleep 4 active 1",
+        ] {
+            let mut child =
+                start(&format!("echo ready; read cmd; echo '{line}'; read cmd")).unwrap();
+            let error = child.advance(SimTime::from_ps(10)).unwrap_err();
+            assert_eq!(error.to_string(), format!("bad line from 'sh': '{line}'"));
+        }
     }
 
     #[test]
