@@ -142,11 +142,8 @@ pub static TARGETS: &[Target] = &[
         name: "ESP32",
         emulator: "QEMU",
         start: Some(start_esp32),
-        needs: &[
-            crate::qemu::PROGRAM,
-            crate::qemu::ESP32_ROMS[0],
-            crate::qemu::ESP32_ROMS[1],
-        ],
+        // The ROM images come at start (emu#043), as for esp32s3.
+        needs: &[crate::qemu::PROGRAM],
         tools: &[],
         fetch: "esp32",
     },

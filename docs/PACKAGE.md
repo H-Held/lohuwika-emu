@@ -17,7 +17,7 @@ then in the repository:
 | Target | `<path>` |
 |---|---|
 | `atmega328p` | `simavr/lohuwika-emu-simavr` |
-| `esp32s3` | `esp32/qemu/bin/qemu-system-xtensa`, `esp32/qemu/share/qemu/` |
+| `esp32`, `esp32s3` | `esp32/qemu/bin/qemu-system-xtensa`, `esp32/qemu/share/qemu/`; ESP32 ROM images (development only): `esp32/rom/` |
 | `stm32f4`, `stm32g0` | `renode/renode` (`renode.exe` on Windows), `renode/Renode.deps.json` |
 | `rtl_verilator` | `verilator/install/bin/verilator`, `verilator/install/.lohuwika-sha256`; driver source: package `emulators/fpga/driver.cpp`, repository `fpga/driver.cpp` |
 
@@ -63,6 +63,30 @@ in `bridge/src/rom.rs`
 Network error or wrong hash: `error EMU028: ESP32-S3 ROM
 'esp32s3_rev0_rom.bin' not available: <cause>; copy it to '<cache>/rom' or
 set ESP32S3_ROM_PATH`. The run stops.
+
+## ESP32 ROM images (emu#043)
+
+`esp32` needs two ROM images, of the PRO and the APP core. The package does
+not ship them either (same terms as the ESP32-S3 ROM). `lohuwika-emu` takes
+each image the same way, checked against the SHA-256 of
+`scripts/fetch-esp32-rom.sh` (pinned in `bridge/src/rom.rs` too):
+
+| Image | Variable | SHA-256 |
+|---|---|---|
+| `esp32-v3-rom.bin` | `ESP32_ROM_PATH` | `9115bbcd03da9f54d3baca5ad94d588a43da54ed332347137ba3dc9010df258b` |
+| `esp32-v3-rom-app.bin` | `ESP32_ROM_APP_PATH` | `6d3240e7cdb1ec9c1d683515e0a8578e9fb8ece3e7736cb9a996512c656e8442` |
+
+1. The variable (offline use, CI): checked, then copied into the cache.
+2. The development folder `downloads/esp32/rom/` of
+   `scripts/fetch-esp32-rom.sh` (not in the package).
+3. The cache: `<cache folder>/rom/`.
+4. A download on the first `esp32` start from the same QEMU source tag
+   (`.../pc-bios/esp32-v3-rom.bin`, `.../pc-bios/esp32-v3-rom-app.bin`), as
+   for the ESP32-S3 ROM.
+
+Error: `error EMU028: ESP32 ROM '<image>' not available: <cause>; copy it to
+'<cache>/rom' or set <variable>`. `list-targets` shows `esp32 available` with
+QEMU alone.
 
 The download goes away once the licence question is settled and the ROM is
 shipped in the package.

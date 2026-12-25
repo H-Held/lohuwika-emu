@@ -192,7 +192,9 @@ cargo run --release --locked -p lohuwika-emu -- serve --target esp32s3 \
 
 Same QEMU and scripts as `esp32s3`; `scripts/fetch-esp32.sh` also runs
 `scripts/fetch-esp32-rom.sh` (ESP32 ROM images, pinned SHA-256, into
-`downloads/esp32/rom/`; never committed or shipped).
+`downloads/esp32/rom/`; never committed or shipped). Without them the ROMs
+come from `ESP32_ROM_PATH`, `ESP32_ROM_APP_PATH`, the cache or a checked
+download (emu#043, `docs/PACKAGE.md`).
 
 ```sh
 sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle, missing_pins into downloads/examples/esp32/

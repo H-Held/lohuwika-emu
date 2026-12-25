@@ -171,6 +171,7 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     belong to emu#094, emu#088 and emu#089.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
+  The package finds them at start (emu#043, `docs/PACKAGE.md`).
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
   (`LOHUWIKA_EMU_ABI` 1).
 

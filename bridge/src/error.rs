@@ -55,7 +55,7 @@ pub enum Error {
     Firmware {
         text: String,
     },
-    /// ESP32-S3 ROM image not available (emu#018 R10). `text` is the full
+    /// ESP32 or ESP32-S3 ROM image not available (emu#018 R10, emu#043). `text` is the full
     /// message after the code.
     RomImage {
         text: String,
