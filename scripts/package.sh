@@ -13,7 +13,8 @@
 #     the repository at HEAD (with qemu/ patches and simavr/bridge.c) and the
 #     upstream sources of the shipped GPL and LGPL programs (R3)
 #   SHA256SUMS (one line per archive)
-# Never shipped: the ESP32-S3 ROM (R10, downloaded at the first start),
+# Never shipped: the ESP32-S3 ROM (R10) and the ESP32 ROMs (emu#043), all
+# taken from a variable, the cache or a download at the first start,
 # lohuwika-rtl and downloads/rtl-cache (R5), Verilator *_dbg programs,
 # compilers and ESP-IDF.
 # Same commit and inputs give the same bytes (sorted entries, commit time).
@@ -60,6 +61,7 @@ need verilator/verilator-5.054.tar.gz fetch-verilator.sh
 need verilator/verilator-5.054/LICENSE fetch-verilator.sh
 need examples/avr/blink.elf build-examples-avr.sh
 need examples/esp32s3/blink.bin build-examples-esp32.sh
+need examples/esp32/blink.bin build-examples-esp32.sh
 need examples/stm32/f4/blink.elf build-examples-stm32.sh
 need examples/stm32/g0/blink.elf build-examples-stm32.sh
 # Platform files of the repository: renode/ next to the program (emu#081).
@@ -110,7 +112,7 @@ cp fpga/driver.cpp "$e/fpga/driver.cpp"
 mkdir -p "$stage/renode"
 git ls-files -z renode | xargs -0 -I{} cp {} "$stage/renode/"
 # Built example firmware only (no build folders or logs).
-for sub in avr esp32s3 stm32/f4 stm32/g0; do
+for sub in avr esp32 esp32s3 stm32/f4 stm32/g0; do
   [ -d "$d/examples/$sub" ] || continue
   mkdir -p "$stage/examples/$sub"
   find "$d/examples/$sub" -maxdepth 1 -type f \( -name '*.elf' -o -name '*.hex' -o -name '*.bin' \) \
