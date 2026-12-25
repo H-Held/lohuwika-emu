@@ -13,6 +13,7 @@ counts.
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | in-progress | hard | dennisclaude1 | dev | 079 (done) |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
+| 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
 
 ## Releases
 
