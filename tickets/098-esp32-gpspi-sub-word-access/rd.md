@@ -46,7 +46,7 @@ the buffer does.
 
 ## Decisions and assumptions
 
-- 2026-12-25: found in cleanup emu#096 by reading the patch (finding Q5 in
+- 2026-12-25: found in cleanup emu#096 by reading the patch (finding Q6 in
   `docs/reviews/2026-12-25-096-cleanup.md`). The usual fix is
   `.impl.min_access_size = 4` in `gpspi_ops`, so QEMU merges smaller
   accesses.

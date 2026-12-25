@@ -1,4 +1,4 @@
-# 097 - ESP32, ESP32-S3: I2C write after an address NACK without ack check
+# 097 - ESP32, ESP32-S3: I2C write after an address NACK without ack check, and two more I2C model edge cases
 
 - Status: ready
 - Difficulty: medium (QEMU I2C model, test firmware)
@@ -29,6 +29,11 @@ wrong bus or wrong lines.
    not the current levels `s->scl`, `s->sda`. A command list that goes on
    after an `END` (lines held) and whose first command adds no step (`END`
    alone, `WRITE` with `BYTE_NUM` 0) then shows both lines released at once.
+3. `esp32_i2c_timing` cuts every hold and setup register of the ESP32 with
+   the mask 0x3ff. `I2C_SCL_STOP_HOLD_TIME` has 14 bits on the ESP32
+   (`I2C_SCL_STOP_HOLD_TIME_V` 0x3FFF in ESP-IDF v6.1.1 `i2c_reg.h`), so a
+   stop hold over 1023 cycles of 80 MHz (bus slower than about 40 kHz) is
+   too short.
 
 ## Requirements
 
@@ -38,6 +43,9 @@ wrong bus or wrong lines.
 - R2: With ack check on, the behaviour stays as today (`ACK_ERR`, stop).
 - R3: A command that adds no line change after an `END` keeps SCL and SDA
   at their levels; no edge on the pins.
+- R4: On the ESP32 the stop hold time uses all 14 bits of
+  `I2C_SCL_STOP_HOLD_TIME`; the other ESP32 fields keep 10 bits, the
+  ESP32-S3 fields 9 bits.
 
 ## Edge cases and errors
 
@@ -56,6 +64,6 @@ wrong bus or wrong lines.
 ## Decisions and assumptions
 
 - 2026-12-25: found in cleanup emu#096 by reading the patch (findings Q3,
-  Q4 in `docs/reviews/2026-12-25-096-cleanup.md`). Upstream
+  Q4, Q5 in `docs/reviews/2026-12-25-096-cleanup.md`). Upstream
   `esp32_i2c.c` ended the `WRITE` at the NACK; it never sent the rest to
   the bus as an address either.
