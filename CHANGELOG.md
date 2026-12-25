@@ -225,6 +225,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `GPIO_IN` reads the engine's level (wired AND), not the pad's own 1. QEMU
   patch `0025`. The `open-drain` cells of the matrix run pass. Matrix
   firmware command `push-pull <0|1>` reads a push-pull output back. (Z)
+- Target `esp32s3`: after a light sleep the CPU runs 133 us later, the switching
+  time that ESP-IDF subtracts from every light sleep. The first light sleep with
+  a 50 ms timer wake-up was 49495 us long in esp_timer (1 % short), now 49628 us;
+  the next ones 49995 us instead of 49863 us. A GPIO wake-up ends the sleep
+  442 us after the edge instead of 309 us. QEMU patch
+  `qemu/patches/0023-esp32s3-light-sleep-wake-time.patch`; run
+  `sh scripts/build-qemu.sh` again (emu#091). (Z)
 - Target `esp32s3` with `--radio`: light and deep sleep turn the simulated
   Wi-Fi and Bluetooth LE radio off, also without an agreed `power`. Deep sleep
   is as `EN` low; in a light sleep the radio sends and takes nothing until

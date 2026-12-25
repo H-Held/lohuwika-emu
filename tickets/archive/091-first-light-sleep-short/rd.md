@@ -1,10 +1,10 @@
 # 091 - ESP32-S3: the first light sleep with timer wake-up is 1 % short
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (wake-up timing of the chip, QEMU patch 0020 or instruction timing)
 - Task: none
 - Requested by: emu#063 (gap found at the merge, 2026-12-25)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/091-first-light-sleep-short
 - Merge into: dev

@@ -1,10 +1,10 @@
 # 094 - ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (clock register model of QEMU; may move golden times)
 - Task: none
 - Requested by: emu#091 (found while measuring, 2026-12-25)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/094-esp32s3-clock-after-light-sleep
 - Merge into: dev
