@@ -16,6 +16,7 @@ mod speed_medium {
 
     use crate::client::Client;
     use crate::common::{finish, read_listening, spawn_in};
+    use lohuwika_emu_bridge::matrix;
     use lohuwika_emu_bridge::module::{Module, PsramMode, modules};
     use lohuwika_emu_bridge::protocol::{Encoding, Mode};
 
@@ -189,7 +190,11 @@ mod speed_medium {
         for module in modules() {
             let (_, bare_pins) = bare.iter().find(|(c, _)| *c == module.chip).unwrap();
             let mut want = bare_pins.clone();
-            for gpio in taken(module) {
+            // TC-085-1: pads without a module pin (`not_led_out` of the
+            // chip matrix, module datasheets) offer no mode either.
+            let matrix = matrix::builtin(module.chip).unwrap().unwrap();
+            let entry = matrix.module(&module.name).unwrap();
+            for gpio in taken(module).into_iter().chain(entry.not_led_out.clone()) {
                 want.insert(format!("GPIO{gpio}"), Vec::new());
             }
             let pins = offered(module.chip, Some(&module.name));

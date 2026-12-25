@@ -407,13 +407,18 @@ fn module_reserved_pins_per_variant() {
 #[test]
 fn module_refuses_its_flash_and_psram_pins() {
     // TC-049-1: was ignored as a gap, with the caps of the chip alone.
+    // TC-085-1: pads without a module pin (`not_led_out` of the chip
+    // matrix, module datasheets) offer no mode either.
     for m in modules() {
         let r = if m.chip == "esp32" {
             &ESP32_REF
         } else {
             &ESP32S3_REF
         };
-        let taken = module_reserved(r, m);
+        let mut taken = module_reserved(r, m);
+        let matrix = matrix_of(m.chip);
+        let entry = matrix.module(&m.name).unwrap();
+        taken.extend(&entry.not_led_out);
         for gpio in r.gpios {
             let pin = name(*gpio);
             let caps = pin_caps(r.chip, Some(m), &pin);
