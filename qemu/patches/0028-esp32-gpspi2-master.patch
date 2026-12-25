@@ -1,0 +1,735 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#089): GPSPI2 master of the ESP32 (HSPI) and ESP32-S3
+# (FSPI). New device model hw/misc/lohuwika_esp32_gpspi.c in both machines,
+# above the machine's SPI2 region: a user transaction (SPI_CMD.USR) plays
+# SCLK, MOSI and CS on the GPIO matrix at the rate of SPI_CLOCK and samples
+# MISO from the pad of SPIQ; then the done bit and its interrupt. One line,
+# no DMA. ESP32: GPIO_FUNCn_IN_SEL_CFG kept (offset 0x130), so MISO can be
+# routed. GPIO model: a pad that the matrix gives the signal of a peripheral
+# without a model, with the peripheral's output enable, is not driven (the
+# SPI0 flash lines on ESP32 GPIO7 to GPIO11 drove the pads low). Numbers
+# 0025 to 0027 belong to emu#087, emu#094 and emu#088. Applies after 0001 to
+# 0024, with or without those.
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -140,6 +140,30 @@ static uint64_t esp32_gpio_pad_levels(Esp32GpioState *s)
+     uint64_t pull = (s->gpio_pullup & ~s->rtc_pads) | (s->rtc_pullup & s->rtc_pads);
+     uint64_t outside = (s->in_level & s->in_driven) | (pull & ~s->in_driven);
+ 
++    /* lohuwika-emu (emu#089): a pad that the GPIO matrix gives a peripheral
++     * signal with the peripheral's output enable (OEN_SEL 0) is driven only
++     * by a modelled peripheral (signal_wave, UART TX). The signals of other
++     * peripherals release it, e.g. the SPI0 flash lines that the boot puts
++     * on ESP32 GPIO7 to GPIO11. */
++    for (unsigned pin = 0; s->func_out_off && pin < s->num_gpios && pin < ESP_GPIO_MAX_PINS; pin++) {
++        uint32_t cfg = s->func_out_sel[pin];
++        unsigned signal = FUNC_OUT_SEL(cfg);
++        struct esp32_gpio_wave wave;
++        bool modelled = false;
++
++        if (signal == SIG_GPIO_OUT || (cfg & FUNC_OEN_GPIO)) {
++            continue;
++        }
++        for (unsigned uart = 0; uart < s->uart_count; uart++) {
++            modelled |= s->uarts[uart].tx_signal == signal;
++        }
++        if (!modelled && s->signal_wave) {
++            modelled = s->signal_wave(s->signal_opaque, signal, &wave) == 0;
++        }
++        if (!modelled) {
++            enable &= ~(1ull << pin);
++        }
++    }
+     return (out & enable) | (outside & ~enable);
+ }
+ 
+--- /dev/null
++++ b/hw/misc/lohuwika_esp32_gpspi.c
+@@ -0,0 +1,601 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Copyright 2026 The LoHuWiKa Authors */
++
++/*
++ * GPSPI2 master of the ESP32 (HSPI) and ESP32-S3 (FSPI) (emu#089): a user
++ * transaction (SPI_CMD.USR) clocks SCLK, shifts MOSI out and samples MISO,
++ * one line, at the rate of SPI_CLOCK. The lines go through the GPIO matrix
++ * (signals SPICLK, SPID, SPICSn out, SPIQ in); the model answers the GPIO
++ * model for its output signals and passes the others on. Phases: command,
++ * address, dummy, data out, data in; full duplex (DOUTDIN) samples MISO
++ * during the data out phase. Data from and to W0 to W15 (W8 with the high
++ * part bits), bit order from WR_BIT_ORDER and RD_BIT_ORDER. At the end the
++ * done bit goes up (ESP32 SPI_SLAVE.TRANS_DONE, ESP32-S3
++ * SPI_DMA_INT_RAW.TRANS_DONE) with its interrupt, USR goes to 0. Other
++ * registers keep what is written.
++ * Not modelled: slave mode, DMA, dual, quad and octal lines, the IO_MUX
++ * (direct) pins of the signals, CS setup and hold times, MISO delay.
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/log.h"
++#include "qemu/timer.h"
++#include "exec/address-spaces.h"
++#include "sysemu/reset.h"
++#include "hw/irq.h"
++#include "hw/misc/lohuwika_esp32_gpspi.h"
++
++#define GPSPI_SIZE 0x1000
++#define GPSPI_REGS 0x400
++#define GPSPI_BUF_WORDS 16
++#define GPSPI_CS_MAX 6
++
++/* GPIO_FUNCn_IN_SEL_CFG: IN_SEL [5:0], IN_INV_SEL bit 6, SIG_IN_SEL bit 7 */
++#define IN_SEL(v) ((v) & 0x3f)
++#define IN_INV (1u << 6)
++#define IN_MATRIX (1u << 7)
++#define IN_CONST_ONE 0x38
++
++/* SPI_USER, same bits on both chips */
++#define USER_DOUTDIN (1u << 0)
++#define USER_MISO_HIGHPART (1u << 24)
++#define USER_MOSI_HIGHPART (1u << 25)
++#define USER_MOSI (1u << 27)
++#define USER_MISO (1u << 28)
++#define USER_DUMMY (1u << 29)
++#define USER_ADDR (1u << 30)
++#define USER_COMMAND (1u << 31)
++/* SPI_CLOCK, same fields on both chips */
++#define CLOCK_EQU_SYSCLK (1u << 31)
++/* SPI_PIN (ESP32), SPI_MISC (ESP32-S3) */
++#define PIN_CK_IDLE_EDGE (1u << 29)
++#define PIN_CS_KEEP_ACTIVE (1u << 30)
++
++/* Register layout of one chip */
++struct gpspi_chip {
++    const char *name;
++    hwaddr cmd, addr, ctrl, clock, user, user1, user2, mosi_dlen, miso_dlen, pin, w0;
++    uint32_t usr;           /* SPI_CMD.USR */
++    uint32_t update;        /* SPI_CMD.UPDATE, self-clearing; 0: none */
++    unsigned wr_bit_order;  /* bit of SPI_CTRL */
++    unsigned rd_bit_order;
++    unsigned ck_out_edge;   /* bit of SPI_USER */
++    unsigned addr_bitlen;   /* shift of USR_ADDR_BITLEN in SPI_USER1 */
++    uint32_t clkdiv_pre;    /* mask of CLKDIV_PRE at bit 18 */
++    unsigned cs_pol;        /* shift of MASTER_CS_POL in SPI_PIN / SPI_MISC */
++    unsigned cs_count;
++    unsigned clk_signal, d_signal, q_signal;
++    unsigned cs_signal[GPSPI_CS_MAX];
++    int q_iomux_pin;        /* MISO without the matrix */
++};
++
++static const struct gpspi_chip esp32_chip = {
++    .name = "esp32.gpspi2",
++    .cmd = 0x00, .addr = 0x04, .ctrl = 0x08, .clock = 0x18, .user = 0x1c,
++    .user1 = 0x20, .user2 = 0x24, .mosi_dlen = 0x28, .miso_dlen = 0x2c,
++    .pin = 0x34, .w0 = 0x80,
++    .usr = 1u << 18, .update = 0,
++    .wr_bit_order = 26, .rd_bit_order = 25, .ck_out_edge = 7, .addr_bitlen = 26,
++    .clkdiv_pre = 0x1fff, .cs_pol = 6, .cs_count = 3,
++    /* gpio_sig_map.h: HSPICLK, HSPID, HSPIQ, HSPICS0 to HSPICS2 */
++    .clk_signal = 8, .d_signal = 10, .q_signal = 9,
++    .cs_signal = { 11, 61, 62 },
++    .q_iomux_pin = 12,
++};
++
++static const struct gpspi_chip esp32s3_chip = {
++    .name = "esp32s3.gpspi2",
++    .cmd = 0x00, .addr = 0x04, .ctrl = 0x08, .clock = 0x0c, .user = 0x10,
++    .user1 = 0x14, .user2 = 0x18, .mosi_dlen = 0x1c, .miso_dlen = 0x1c,
++    .pin = 0x20, .w0 = 0x98,
++    .usr = 1u << 24, .update = 1u << 23,
++    .wr_bit_order = 25, .rd_bit_order = 23, .ck_out_edge = 9, .addr_bitlen = 27,
++    .clkdiv_pre = 0xf, .cs_pol = 7, .cs_count = 6,
++    /* gpio_sig_map.h: FSPICLK, FSPID, FSPIQ, FSPICS0 to FSPICS5 */
++    .clk_signal = 101, .d_signal = 103, .q_signal = 102,
++    .cs_signal = { 110, 111, 112, 113, 114, 115 },
++    .q_iomux_pin = 13,
++};
++
++/* ESP32: SPI_SLAVE, done bits [4:0], their enables [9:5]; TRANS_DONE bit 4 */
++#define ESP32_SLAVE 0x38
++#define ESP32_TRANS_DONE (1u << 4)
++#define ESP32_SLAVE_RESET (1u << 9)     /* TRANS_INTEN */
++/* ESP32-S3: SPI_DMA_INT_ENA, _CLR, _RAW, _ST, _SET; TRANS_DONE bit 12 */
++#define S3_INT_ENA 0x34
++#define S3_INT_CLR 0x38
++#define S3_INT_RAW 0x3c
++#define S3_INT_ST 0x40
++#define S3_INT_SET 0x44
++#define S3_TRANS_DONE (1u << 12)
++#define S3_CLK_GATE 0xe8
++#define S3_MST_CLK_SEL (1u << 2)        /* 1: 80 MHz, 0: XTAL 40 MHz */
++
++/* One change of the lines, <delay_ps> after the step before. <sample> >= 0:
++ * MISO goes into received bit <sample>. <done>: end of the transaction. */
++struct gpspi_step {
++    uint64_t delay_ps;
++    int8_t sclk;
++    int8_t mosi;
++    int8_t cs;              /* CS lines active */
++    int16_t sample;
++    bool done;
++};
++
++/* Timing of one bit: SCLK at its idle level, then at the other level */
++struct gpspi_timing {
++    uint64_t idle_ps;
++    uint64_t active_ps;
++    int idle;               /* CK_IDLE_EDGE */
++    bool cpha;              /* data changes on the leading edge (mode 1, 3) */
++};
++
++struct gpspi_state {
++    const struct gpspi_chip *chip;
++    bool s3;
++    MemoryRegion mr;
++    MemoryRegion alias;
++    qemu_irq irq;
++    Esp32GpioState *gpio;
++    int (*next_wave)(void *opaque, unsigned signal, struct esp32_gpio_wave *wave);
++    void *next_opaque;
++    uint32_t regs[GPSPI_REGS / 4];
++    /* Lines the master drives */
++    int sclk;
++    int mosi;
++    bool cs;
++    QEMUTimer *timer;
++    GArray *wire;           /* struct gpspi_step */
++    guint wire_pos;
++    int64_t wire_start_ns;
++    uint64_t wire_ps;
++    /* Received bits and where they go */
++    uint8_t rx[GPSPI_BUF_WORDS * 4];
++    unsigned rx_bits;
++    unsigned rx_word;       /* first W register */
++    bool rx_lsb;
++};
++
++static uint32_t reg(struct gpspi_state *s, hwaddr addr)
++{
++    return s->regs[addr / 4];
++}
++
++static bool busy(struct gpspi_state *s)
++{
++    return s->wire_pos < s->wire->len;
++}
++
++static void gpspi_update_irq(struct gpspi_state *s)
++{
++    int level;
++
++    if (s->s3) {
++        level = (reg(s, S3_INT_RAW) & reg(s, S3_INT_ENA)) != 0;
++    } else {
++        uint32_t slave = reg(s, ESP32_SLAVE);
++        level = (slave & (slave >> 5) & 0x1f) != 0;
++    }
++    qemu_set_irq(s->irq, level);
++}
++
++/* Level of a CS signal: active low unless its MASTER_CS_POL bit is set. */
++static int cs_level(struct gpspi_state *s, unsigned n)
++{
++    uint32_t pin = reg(s, s->chip->pin);
++    bool enabled = !((pin >> n) & 1);
++    bool high_active = (pin >> (s->chip->cs_pol + n)) & 1;
++    bool active = s->cs && enabled;
++
++    return active == high_active;
++}
++
++/* GPIO matrix output of SCLK, MOSI and CS; other signals go on (I2C, LEDC). */
++static int gpspi_signal_wave(void *opaque, unsigned signal, struct esp32_gpio_wave *wave)
++{
++    struct gpspi_state *s = opaque;
++    const struct gpspi_chip *c = s->chip;
++
++    if (signal == c->clk_signal) {
++        /* Between transactions SCLK rests at CK_IDLE_EDGE */
++        memset(wave, 0, sizeof(*wave));
++        wave->level = busy(s) ? s->sclk : (reg(s, c->pin) & PIN_CK_IDLE_EDGE) != 0;
++        return 0;
++    }
++    if (signal == c->d_signal) {
++        memset(wave, 0, sizeof(*wave));
++        wave->level = s->mosi;
++        return 0;
++    }
++    for (unsigned n = 0; n < c->cs_count; n++) {
++        if (signal == c->cs_signal[n]) {
++            memset(wave, 0, sizeof(*wave));
++            wave->level = cs_level(s, n);
++            return 0;
++        }
++    }
++    return s->next_wave ? s->next_wave(s->next_opaque, signal, wave) : -1;
++}
++
++/* MISO as the pad gives it now: the pin of SPIQ in the matrix, a constant,
++ * or the IO_MUX pin. */
++static int gpspi_miso(struct gpspi_state *s)
++{
++    uint32_t in = s->gpio->func_in_sel[s->chip->q_signal];
++    int level;
++
++    if (!s->gpio->func_in_off || !(in & IN_MATRIX)) {
++        return (s->gpio->pads >> s->chip->q_iomux_pin) & 1;
++    }
++    unsigned pin = IN_SEL(in);
++    if (pin >= ESP_GPIO_MAX_PINS) {
++        level = pin == IN_CONST_ONE;
++    } else {
++        level = (s->gpio->pads >> pin) & 1;
++    }
++    return (in & IN_INV) ? !level : level;
++}
++
++static void gpspi_finish(struct gpspi_state *s)
++{
++    const struct gpspi_chip *c = s->chip;
++
++    for (unsigned i = 0; i < (s->rx_bits + 7) / 8; i++) {
++        unsigned word = s->rx_word + i / 4;
++        if (word >= GPSPI_BUF_WORDS) {
++            break;
++        }
++        uint32_t *w = &s->regs[(c->w0 / 4) + word];
++        unsigned shift = 8 * (i % 4);
++        *w = (*w & ~(0xffu << shift)) | ((uint32_t)s->rx[i] << shift);
++    }
++    s->regs[c->cmd / 4] &= ~c->usr;
++    if (s->s3) {
++        s->regs[S3_INT_RAW / 4] |= S3_TRANS_DONE;
++    } else {
++        s->regs[ESP32_SLAVE / 4] |= ESP32_TRANS_DONE;
++    }
++    gpspi_update_irq(s);
++}
++
++static void gpspi_wire_stop(struct gpspi_state *s)
++{
++    timer_del(s->timer);
++    g_array_set_size(s->wire, 0);
++    s->wire_pos = 0;
++}
++
++/* Plays the steps whose time has come; arms the timer for the next one. */
++static void gpspi_wire_run(void *opaque)
++{
++    struct gpspi_state *s = opaque;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    bool changed = false;
++    bool done = false;
++
++    while (s->wire_pos < s->wire->len) {
++        struct gpspi_step *step = &g_array_index(s->wire, struct gpspi_step, s->wire_pos);
++        uint64_t at_ps = s->wire_ps + step->delay_ps;
++        int64_t at_ns = s->wire_start_ns + (int64_t)((at_ps + 999) / 1000);
++        if (at_ns > now) {
++            /* As in esp32_i2c.c (emu#088): with the cores idle, arming the
++             * earliest timer lets the -icount clock jump to it at once. The
++             * timer stays at now during the report, so the clock cannot
++             * pass the next step. */
++            if (changed) {
++                timer_mod(s->timer, now);
++                esp32_gpio_refresh(s->gpio);
++            }
++            timer_mod(s->timer, at_ns);
++            return;
++        }
++        s->wire_ps = at_ps;
++        changed |= s->sclk != step->sclk || s->mosi != step->mosi || s->cs != step->cs;
++        s->sclk = step->sclk;
++        s->mosi = step->mosi;
++        s->cs = step->cs;
++        if (step->sample >= 0 && step->sample < (int)(8 * sizeof(s->rx))) {
++            unsigned bit = step->sample;
++            unsigned at = s->rx_lsb ? bit % 8 : 7 - bit % 8;
++            if (gpspi_miso(s)) {
++                s->rx[bit / 8] |= 1u << at;
++            } else {
++                s->rx[bit / 8] &= ~(1u << at);
++            }
++        }
++        done |= step->done;
++        s->wire_pos++;
++    }
++    gpspi_wire_stop(s);
++    if (done) {
++        gpspi_finish(s);
++    }
++    if (changed) {
++        esp32_gpio_refresh(s->gpio);
++    }
++}
++
++static void push(struct gpspi_state *s, uint64_t delay_ps, int sclk, int mosi, int sample)
++{
++    struct gpspi_step step = {
++        .delay_ps = delay_ps, .sclk = sclk, .mosi = mosi, .cs = true, .sample = sample,
++    };
++    g_array_append_val(s->wire, step);
++}
++
++/* MOSI the wire has at its end */
++static int last_mosi(struct gpspi_state *s)
++{
++    if (s->wire->len == 0) {
++        return s->mosi;
++    }
++    return g_array_index(s->wire, struct gpspi_step, s->wire->len - 1).mosi;
++}
++
++/* One clock. <out>: MOSI level, -1 keeps it. <sample>: received bit index,
++ * -1 none. Mode 0 and 2: MOSI changes with the trailing edge before, MISO is
++ * sampled on the leading edge. Mode 1 and 3: MOSI changes on the leading
++ * edge, MISO is sampled on the trailing edge. */
++static void clock_bit(struct gpspi_state *s, const struct gpspi_timing *t, int out, int sample)
++{
++    int mosi = out < 0 ? last_mosi(s) : out;
++
++    if (t->cpha) {
++        push(s, t->idle_ps, !t->idle, mosi, -1);
++        push(s, t->active_ps, t->idle, mosi, sample);
++    } else {
++        push(s, 0, t->idle, mosi, -1);
++        push(s, t->idle_ps, !t->idle, mosi, sample);
++        push(s, t->active_ps, t->idle, mosi, -1);
++    }
++}
++
++/* Bit <i> of the data buffer from word <word>, in the order of <lsb>. */
++static int buffer_bit(struct gpspi_state *s, unsigned word, unsigned i, bool lsb)
++{
++    unsigned byte = i / 8;
++    unsigned w = word + byte / 4;
++
++    if (w >= GPSPI_BUF_WORDS) {
++        return 0;
++    }
++    uint8_t value = s->regs[(s->chip->w0 / 4) + w] >> (8 * (byte % 4));
++    return (value >> (lsb ? i % 8 : 7 - i % 8)) & 1;
++}
++
++static void gpspi_timing(struct gpspi_state *s, struct gpspi_timing *t)
++{
++    const struct gpspi_chip *c = s->chip;
++    uint32_t clock = reg(s, c->clock);
++    uint64_t hz = 80000000;
++    uint64_t period_ps, n, h;
++
++    if (s->s3 && !(reg(s, S3_CLK_GATE) & S3_MST_CLK_SEL)) {
++        hz = 40000000;
++    }
++    if (clock & CLOCK_EQU_SYSCLK) {
++        period_ps = 1000000000000ull / hz;
++        t->active_ps = period_ps / 2;
++    } else {
++        uint64_t pre = ((clock >> 18) & c->clkdiv_pre) + 1;
++        n = ((clock >> 12) & 0x3f) + 1;
++        h = ((clock >> 6) & 0x3f) + 1;
++        period_ps = 1000000000000ull * pre * n / hz;
++        /* SCLK high for CLKCNT_H + 1 of CLKCNT_N + 1 cycles */
++        t->active_ps = period_ps * MIN(h, n) / n;
++        if (n < 2) {
++            t->active_ps = period_ps / 2;
++        }
++    }
++    t->idle_ps = period_ps - t->active_ps;
++    t->idle = (reg(s, c->pin) & PIN_CK_IDLE_EDGE) != 0;
++    t->cpha = (((reg(s, c->user) >> c->ck_out_edge) & 1) != 0) != (t->idle != 0);
++}
++
++/* Builds the wire of one user transaction and starts it. */
++static void gpspi_start(struct gpspi_state *s)
++{
++    const struct gpspi_chip *c = s->chip;
++    uint32_t user = reg(s, c->user);
++    uint32_t user1 = reg(s, c->user1);
++    uint32_t user2 = reg(s, c->user2);
++    bool tx_lsb = (reg(s, c->ctrl) >> c->wr_bit_order) & 1;
++    bool full = user & USER_DOUTDIN;
++    struct gpspi_timing t;
++
++    if (busy(s)) {
++        qemu_log_mask(LOG_GUEST_ERROR, "%s: start while a transaction runs\n", c->name);
++        return;
++    }
++    gpspi_wire_stop(s);
++    gpspi_timing(s, &t);
++    memset(s->rx, 0, sizeof(s->rx));
++    s->rx_bits = 0;
++    s->rx_lsb = (reg(s, c->ctrl) >> c->rd_bit_order) & 1;
++    s->rx_word = (user & USER_MISO_HIGHPART) ? 8 : 0;
++
++    /* CS active, SCLK at its idle level */
++    push(s, 0, t.idle, s->mosi, -1);
++
++    if (user & USER_COMMAND) {
++        unsigned bits = ((user2 >> 28) & 0xf) + 1;
++        uint32_t value = user2 & 0xffff;
++        for (unsigned i = 0; i < bits; i++) {
++            /* MSB first: bits 7 to 0, then 15 to 8; LSB first: 0 to 15 */
++            unsigned bit = tx_lsb ? i : (i < 8 ? 7 - i : 23 - i);
++            clock_bit(s, &t, (value >> bit) & 1, -1);
++        }
++    }
++    if (user & USER_ADDR) {
++        unsigned bits = MIN(((user1 >> c->addr_bitlen) & 0x3f) + 1, 32u);
++        uint32_t value = reg(s, c->addr);
++        for (unsigned i = 0; i < bits; i++) {
++            /* MSB first: from bit 31; LSB first: bytes 3 to 0, bit 0 first */
++            unsigned bit = tx_lsb ? 8 * (3 - i / 8) + i % 8 : 31 - i;
++            clock_bit(s, &t, (value >> bit) & 1, -1);
++        }
++    }
++    if (user & USER_DUMMY) {
++        unsigned cycles = (user1 & 0xff) + 1;
++        for (unsigned i = 0; i < cycles; i++) {
++            clock_bit(s, &t, -1, -1);
++        }
++    }
++    unsigned mosi_bits = (reg(s, c->mosi_dlen) & 0x3ffff) + 1;
++    unsigned miso_bits = (reg(s, c->miso_dlen) & 0x3ffff) + 1;
++    mosi_bits = MIN(mosi_bits, 8u * sizeof(s->rx));
++    miso_bits = MIN(miso_bits, 8u * sizeof(s->rx));
++    unsigned tx_word = (user & USER_MOSI_HIGHPART) ? 8 : 0;
++    if (user & USER_MOSI) {
++        bool sample = full && (user & USER_MISO);
++        for (unsigned i = 0; i < mosi_bits; i++) {
++            clock_bit(s, &t, buffer_bit(s, tx_word, i, tx_lsb), sample ? (int)i : -1);
++        }
++        if (sample) {
++            s->rx_bits = mosi_bits;
++        }
++    }
++    if ((user & USER_MISO) && !(full && (user & USER_MOSI))) {
++        for (unsigned i = 0; i < miso_bits; i++) {
++            clock_bit(s, &t, -1, i);
++        }
++        s->rx_bits = miso_bits;
++    }
++
++    /* End: CS inactive unless CS_KEEP_ACTIVE, done */
++    struct gpspi_step end = {
++        .delay_ps = 0, .sclk = t.idle, .mosi = last_mosi(s),
++        .cs = (reg(s, c->pin) & PIN_CS_KEEP_ACTIVE) != 0, .sample = -1, .done = true,
++    };
++    g_array_append_val(s->wire, end);
++
++    s->wire_start_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    s->wire_ps = 0;
++    s->wire_pos = 0;
++    gpspi_wire_run(s);
++}
++
++static uint64_t gpspi_read(void *opaque, hwaddr addr, unsigned size)
++{
++    struct gpspi_state *s = opaque;
++
++    if (addr >= GPSPI_REGS) {
++        return 0;
++    }
++    if (s->s3 && addr == S3_INT_ST) {
++        return reg(s, S3_INT_RAW) & reg(s, S3_INT_ENA);
++    }
++    if (s->s3 && (addr == S3_INT_CLR || addr == S3_INT_SET)) {
++        return 0;
++    }
++    return reg(s, addr);
++}
++
++static void gpspi_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    struct gpspi_state *s = opaque;
++    const struct gpspi_chip *c = s->chip;
++    uint32_t v = value;
++
++    if (addr >= GPSPI_REGS) {
++        return;
++    }
++    if (addr == c->cmd) {
++        bool start = v & c->usr;
++        /* USR stays while a transaction runs; UPDATE is done at once */
++        s->regs[addr / 4] = (v & ~(c->usr | c->update)) | (reg(s, addr) & c->usr);
++        if (start && !busy(s)) {
++            s->regs[addr / 4] |= c->usr;
++            gpspi_start(s);
++        }
++        return;
++    }
++    if (s->s3) {
++        switch (addr) {
++        case S3_INT_CLR:
++            s->regs[S3_INT_RAW / 4] &= ~v;
++            gpspi_update_irq(s);
++            return;
++        case S3_INT_SET:
++            s->regs[S3_INT_RAW / 4] |= v;
++            gpspi_update_irq(s);
++            return;
++        case S3_INT_ST:
++            return;
++        case S3_INT_ENA:
++        case S3_INT_RAW:
++            s->regs[addr / 4] = v;
++            gpspi_update_irq(s);
++            return;
++        }
++    } else if (addr == ESP32_SLAVE) {
++        s->regs[addr / 4] = v;
++        gpspi_update_irq(s);
++        return;
++    }
++    if (addr == c->pin && v != reg(s, addr)) {
++        /* SCLK idle level and CS lines may change on the pins */
++        s->regs[addr / 4] = v;
++        esp32_gpio_refresh(s->gpio);
++        return;
++    }
++    s->regs[addr / 4] = v;
++}
++
++static const MemoryRegionOps gpspi_ops = {
++    .read = gpspi_read,
++    .write = gpspi_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++};
++
++static void gpspi_reset(void *opaque)
++{
++    struct gpspi_state *s = opaque;
++    const struct gpspi_chip *c = s->chip;
++    bool lines = (reg(s, c->pin) & PIN_CK_IDLE_EDGE) || !s->mosi || s->cs;
++
++    gpspi_wire_stop(s);
++    memset(s->regs, 0, sizeof(s->regs));
++    if (s->s3) {
++        /* SPI_MISC: CS1 to CS5 disabled */
++        s->regs[c->pin / 4] = 0x3e;
++    } else {
++        /* SPI_PIN: CS1, CS2 disabled; SPI_SLAVE: TRANS_INTEN */
++        s->regs[c->pin / 4] = 0x6;
++        s->regs[ESP32_SLAVE / 4] = ESP32_SLAVE_RESET;
++    }
++    s->sclk = 0;
++    s->mosi = 1;
++    s->cs = false;
++    if (lines) {
++        esp32_gpio_refresh(s->gpio);
++    }
++    gpspi_update_irq(s);
++}
++
++void lohuwika_esp32_gpspi_create(MemoryRegion *sys_mem, bool esp32s3, hwaddr base, hwaddr apb_base,
++                                 qemu_irq irq, Esp32GpioState *gpio)
++{
++    struct gpspi_state *s = g_new0(struct gpspi_state, 1);
++
++    s->s3 = esp32s3;
++    s->chip = esp32s3 ? &esp32s3_chip : &esp32_chip;
++    s->irq = irq;
++    s->gpio = gpio;
++    s->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, gpspi_wire_run, s);
++    s->wire = g_array_new(FALSE, TRUE, sizeof(struct gpspi_step));
++    s->next_wave = gpio->signal_wave;
++    s->next_opaque = gpio->signal_opaque;
++    gpio->signal_wave = gpspi_signal_wave;
++    gpio->signal_opaque = s;
++    memory_region_init_io(&s->mr, NULL, &gpspi_ops, s, s->chip->name, GPSPI_SIZE);
++    /* Above the SPI model of the machine and the catch-all region. */
++    memory_region_add_subregion_overlap(sys_mem, base, &s->mr, 1);
++    if (apb_base) {
++        memory_region_init_alias(&s->alias, NULL, "lohuwika.gpspi2-apb", &s->mr, 0, GPSPI_SIZE);
++        memory_region_add_subregion_overlap(sys_mem, apb_base, &s->alias, 1);
++    }
++    s->mosi = 1;
++    gpspi_reset(s);
++    qemu_register_reset(gpspi_reset, s);
++}
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -153,6 +153,7 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+   'lohuwika_esp32_uart.c',
+   'lohuwika_esp32_sens.c',
+   'lohuwika_esp32_adc_dma.c',
++  'lohuwika_esp32_gpspi.c',
+ ))
+ 
+ system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -22,6 +22,7 @@
+ #include "hw/xtensa/xtensa_memory.h"
+ #include "hw/misc/unimp.h"
+ #include "hw/misc/lohuwika_esp32_sens.h"
++#include "hw/misc/lohuwika_esp32_gpspi.h"
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties.h"
+@@ -779,6 +780,10 @@ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+                              DR_REG_SENS_BASE - DR_REG_DPORT_APB_BASE + APB_REG_BASE);
+     /* lohuwika-emu (emu#075): DMA conversions, the rest of I2S0 stays quiet */
+     lohuwika_esp32_adc_dma_create(sys_mem, qdev_get_gpio_in(intmatrix_dev, ETS_I2S0_INTR_SOURCE));
++    /* lohuwika-emu (emu#089): GPSPI2 (HSPI) master above the SPI model */
++    lohuwika_esp32_gpspi_create(sys_mem, false, DR_REG_SPI2_BASE,
++                                DR_REG_SPI2_BASE - DR_REG_DPORT_APB_BASE + APB_REG_BASE,
++                                qdev_get_gpio_in(intmatrix_dev, ETS_SPI2_INTR_SOURCE), &s->gpio);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+     esp32_soc_add_quiet_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000);
+     esp32_soc_add_quiet_ops(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000, &esp32_slc_ops);
+@@ -887,6 +892,8 @@ static void esp32_soc_init(Object *obj)
+         gpio->in_off = 0x3c;
+         gpio->in1_off = 0x40;
+         gpio->func_out_off = 0x530;
++        /* lohuwika-emu (emu#089): GPIO_FUNCn_IN_SEL_CFG, read by GPSPI2 */
++        gpio->func_in_off = 0x130;
+         gpio->iomux_pins = iomux_pins;
+         gpio->iomux_pin_count = ARRAY_SIZE(iomux_pins);
+         /* lohuwika-emu (emu#044): no GPIO24, GPIO28 to GPIO31 on the ESP32 */
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -21,6 +21,7 @@
+ #include "hw/xtensa/xtensa_memory.h"
+ #include "hw/misc/unimp.h"
+ #include "hw/misc/lohuwika_esp32_sens.h"
++#include "hw/misc/lohuwika_esp32_gpspi.h"
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties.h"
+@@ -1299,6 +1300,10 @@ static void esp32s3_machine_init(MachineState *machine)
+     lohuwika_esp32_sens_create(sys_mem, true, DR_REG_SENS_BASE, 0);
+     /* lohuwika-emu (emu#075): DMA conversions */
+     lohuwika_esp32s3_adc_dma_create(sys_mem, ESP_GDMA(&ss->gdma));
++    /* lohuwika-emu (emu#089): GPSPI2 (FSPI) master */
++    lohuwika_esp32_gpspi_create(sys_mem, true, DR_REG_SPI2_BASE, 0,
++                                qdev_get_gpio_in(intmatrix_dev, ETS_SPI2_INTR_SOURCE),
++                                ESP32_GPIO(&ss->gpio));
+ 
+     esp32s3_soc_add_visible_unimp_device("esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
+     esp32s3_soc_add_visible_unimp_device("esp32s3.rmt-apb", DR_REG_RMT_BASE + APB_REG_BASE, 0x1000);
+--- /dev/null
++++ b/include/hw/misc/lohuwika_esp32_gpspi.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Copyright 2026 The LoHuWiKa Authors */
++
++/* GPSPI2 master of the ESP32 and ESP32-S3 (emu#089). */
++
++#ifndef LOHUWIKA_ESP32_GPSPI_H
++#define LOHUWIKA_ESP32_GPSPI_H
++
++#include "exec/memory.h"
++#include "hw/gpio/esp32_gpio.h"
++
++/*
++ * Maps GPSPI2 at <base> and, if not 0, at <apb_base>, with its interrupt
++ * <irq>. SCLK, MOSI and CS join the GPIO matrix outputs of <gpio>; MISO
++ * comes from its pads.
++ */
++void lohuwika_esp32_gpspi_create(MemoryRegion *sys_mem, bool esp32s3, hwaddr base, hwaddr apb_base,
++                                 qemu_irq irq, Esp32GpioState *gpio);
++
++#endif
