@@ -185,19 +185,41 @@ Tests: `esp_rom_printf_in_an_isr_works`, `printf_in_an_isr_aborts`,
 | 20000 x float mul+add | FPU | 154772 cycles, 644 us | 153649 cycles, 640 us |
 | 20000 x double mul+add | software | 2045205 cycles, 8522 us | 2122013 cycles, 8842 us |
 | double / float | several times | 13.2 | 13.8 |
-| 100000 x (addi + taken bnez) | >= 200000 cycles, >= 833 us | 808 us, 193983 cycles | 808 us, 193951 cycles |
+| 100000 x (addi + taken bnez) | >= 200000 cycles, >= 833 us | 805 us, 193167 cycles (2026-12-25; was 808 us) | 800 us, 192044 cycles (2026-12-25; was 808 us) |
 
-- Timing: QEMU runs with `-icount shift=2`: every instruction takes 4 ns of
-  virtual time, whatever it is (taken branch, FPU, cache miss, flash wait
-  states not modelled). At 240 MHz that is 0.96 cycles per instruction,
-  faster than any real Xtensa LX6/LX7. Instruction timing is not cycle
-  accurate: **gap G8** (`gap_instruction_timing_is_cycle_accurate`).
-  Relative costs from instruction counts (double/float 13x) stay
-  realistic.
+- Timing: QEMU runs with `-icount shift=2`, 4 ns per instruction. Error
+  bounds: [Instruction timing: error bounds](#instruction-timing-error-bounds).
 - CCOUNT counts at the CPU clock the firmware selects on both targets
   (ESP32-S3: was gap G5, 40 MHz, fixed by emu#053; 40 MHz after a reset).
   Waits counted in cycles have their real length after the firmware raises
   the clock: the ESP32-S3 starts in about 32 ms instead of 41 ms.
+
+#### Instruction timing: error bounds
+
+Applies to `esp32` and `esp32s3` (emu#056, decision A of
+[2026-12-20-056-instruction-timing](../decisions/closed/2026-12-20-056-instruction-timing.md)).
+The emulator does not fix the timing. It only documents the bounds.
+
+- Model: QEMU runs with `-icount shift=2`. Every instruction of any kind takes
+  4 ns of virtual time. At 240 MHz that is 0.96 cycles per instruction.
+- Test loop: 100000 passes of `addi` and a taken `bnez`, 200000 instructions
+  (`loop_us` of the `compute` command).
+- Emulator, measured 2026-12-25 (release build, 3 runs, same values each
+  time): `esp32` 805 us (193167 cycles), `esp32s3` 800 us (192044 cycles).
+  Section 5 of 2026-12-13 had 808 us on both.
+- Chip: at least 833 us (200000 instructions x 1 cycle / 240 MHz). A real
+  Xtensa LX6/LX7 needs at least 1 cycle per instruction, a taken branch more.
+- So this loop runs at least 28 us (3.4 %, `esp32`) or 33 us (4.0 %,
+  `esp32s3`) faster than on the chip.
+- Not modelled: taken branches, FPU, memory and flash wait states, cache
+  misses.
+- No upper bound of the real time is known. Code with many branches, FPU
+  operations or flash accesses can run much slower on the chip than here.
+  Do not use the emulator for cycle-level timing.
+- Valid: functional results, and relative costs from instruction counts
+  (double/float about 13x).
+- **Gap G8** stays open: `gap_instruction_timing_is_cycle_accurate` stays
+  `#[ignore]`. `-icount shift=2` and the golden times do not change.
 
 Tests: `integer_wrap_float_double_and_instruction_time`,
 `cycle_counter_rate`, `gap_esp32s3_cycle_counter_runs_at_240_mhz` (name kept
@@ -259,7 +281,7 @@ Ignored tests; run with `--ignored`, they fail until fixed.
 | G5 (emu#053, closed) | was: ESP32-S3 CCOUNT at 40 MHz, CPU at 240 MHz | `gap_esp32s3_cycle_counter_runs_at_240_mhz` |
 | G6 (emu#054, closed) | was: panic with reboot: QEMU ended at the reset, the panic text still waiting for the line was lost. Now it goes out first | `panic_text_arrives_before_the_reboot_ends_the_session` (`speed_medium`, ESP32-S3) |
 | G7 (emu#055, closed) | was: `mem` took an ESP32 ELF with an ESP32-S3 module. Now: `EMU011` | `gap_mem_refuses_an_esp32_elf_for_an_esp32s3_module` (`speed_medium`, not ignored) |
-| G8 (emu#056) | not cycle accurate (`-icount shift=2`, 4 ns per instruction) | `gap_instruction_timing_is_cycle_accurate` |
+| G8 (emu#056, bounds documented) | not cycle accurate (`-icount shift=2`, 4 ns per instruction). Not fixed by decision; bounds: [Instruction timing: error bounds](#instruction-timing-error-bounds) | `gap_instruction_timing_is_cycle_accurate` |
 | G9 (emu#025) | `esp_wifi_start` fails (no Wi-Fi model on `dev`) | `gap_wifi_start_returns_ok` |
 
 ## Time classes
