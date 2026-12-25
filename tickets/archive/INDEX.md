@@ -80,3 +80,4 @@
 | 084 | Chip matrix loader: wrong checks for large numbers | done | 2026-12-25 | dev | [084](084-matrix-number-checks/SUMMARY.md) |
 | 080 | Memory limits and NVS retention per matrix (esp32, esp32s3) | done | 2026-12-25 | dev | [080](080-memory-nvs-matrix/SUMMARY.md) |
 | 092 | Test: NVS rewrite test times out under machine load | done | 2026-12-25 | dev | [092](092-nvs-test-wall-timeout/SUMMARY.md) |
+| 056 | Instruction timing: documented error bounds of 4 ns per instruction (esp32, esp32s3) | done | 2026-12-25 | dev | [056](056-instruction-timing/SUMMARY.md) |
