@@ -9,7 +9,6 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 087 | [ESP32, ESP32-S3: an open-drain output high releases the line](087-open-drain-release/rd.md) | in-progress | medium | dennisclaude1 | dev | 079 (done) |
 | 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
 | 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | ready | hard | none | dev | 079 (done) |
@@ -27,7 +26,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 ## Can start now
 
 - Next cleanup: also review 080, 092, 056, 085, 070, 073. They merged while cleanup 093 ran, so their INDEX rows come before 093 (2026-12-25).
-- 087 to 090: gaps found by the matrix run 079 (merged 2026-12-25; 086 done); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
+- 087 to 090: gaps found by the matrix run 079 (merged 2026-12-25; 086, 087 done); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
 - 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
