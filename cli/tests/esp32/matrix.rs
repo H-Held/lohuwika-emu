@@ -75,7 +75,6 @@ pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
         Function::OpenDrain => {
             "emu#087: open-drain output 1 reads its own 1, not the level of the line"
         }
-        Function::I2c => "emu#088: no I2C edges on SCL",
         Function::SpiOut | Function::SpiIn => {
             "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
         }
@@ -100,6 +99,7 @@ pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> 
         Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
             Some("emu#086: an open input with the internal pull-up reads 0")
         }
+        Function::I2c => Some("emu#088: no I2C edges on SCL"),
         _ => None,
     }
 }
@@ -282,6 +282,35 @@ fn the_pull_up_cells_of_086_run() {
     assert_eq!(fixed("esp32", 4, Function::PullDown), None);
     assert_eq!(fixed("esp32", 1, Function::PullUp), None);
     assert!(gap("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
+}
+
+#[test]
+fn the_i2c_cells_of_088_run() {
+    // emu#088 R2: no `i2c` cell is a gap; the cells of its gap test run in
+    // the every-cell tests. Negative: `spi-out` is not among them, ESP32
+    // GPIO1 stays gap emu#090.
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let i2c: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::I2c)
+            .collect();
+        assert!(!i2c.is_empty(), "{chip}");
+        for cell in &i2c {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(
+                fixed(chip, cell.gpio, cell.function).is_some(),
+                !console,
+                "{chip}: GPIO{}",
+                cell.gpio
+            );
+            let ok = cell.status == Status::Run || console;
+            assert!(ok, "{chip}: GPIO{} i2c {:?}", cell.gpio, cell.status);
+        }
+    }
+    assert_eq!(fixed("esp32", 4, Function::SpiOut), None);
+    assert!(gap("esp32", 4, Function::SpiOut).is_some_and(|t| t.starts_with("emu#089")));
+    assert!(gap("esp32", 1, Function::I2c).is_some_and(|t| t.starts_with("emu#090")));
 }
 
 #[test]
@@ -1206,15 +1235,15 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Gap("emu#087"));
     }
 
+    // TC-088-1: emu#088 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#088: no I2C edges on SCL"]
     fn esp32_gap_088() {
         // R5: the cells of emu#088; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#088"));
     }
 
+    // TC-088-1: emu#088 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#088: no I2C edges on SCL"]
     fn esp32s3_gap_088() {
         // R5: the cells of emu#088; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#088"));
@@ -1267,17 +1296,8 @@ mod speed_medium {
             }
         }
 
-        #[test]
-        fn i2c_today() {
-            // emu#088: an address probe gives no edge on SCL.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::Out, false);
-                let reply = bench.command("4 i2c").unwrap();
-                assert!(reply.text.starts_with("ok"), "{}: {}", chip.id, reply.text);
-                assert_eq!(reply.edges(4), [], "{}", chip.id);
-                bench.close();
-            }
-        }
+        // TC-088-1: `i2c_today` (an address probe gave no edge on SCL)
+        // removed with emu#088 (rd.md R2); the gap tests above check it.
 
         #[test]
         fn spi_today() {
