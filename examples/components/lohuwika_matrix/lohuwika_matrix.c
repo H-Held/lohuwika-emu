@@ -297,7 +297,7 @@ static const struct {
 	{ "pull-down", OUTPUT_PAD }, { "output", OUTPUT_PAD }, { "open-drain", OUTPUT_PAD },
 	{ "pwm", OUTPUT_PAD },	   { "uart-tx", OUTPUT_PAD }, { "uart-rx", ANY },
 	{ "i2c", OUTPUT_PAD },	   { "spi-out", OUTPUT_PAD }, { "spi-in", ANY },
-	{ "adc", ADC_PAD },
+	{ "adc", ADC_PAD },	   { "push-pull", OUTPUT_PAD },
 };
 
 static void command(char *line, char *answer)
@@ -343,14 +343,20 @@ static void command(char *line, char *answer)
 		sprintf(answer, "ok %d", level_in(p, 1, 0));
 	} else if (strcmp(name, "pull-down") == 0) {
 		sprintf(answer, "ok %d", level_in(p, 0, 1));
-	} else if (strcmp(name, "output") == 0 || strcmp(name, "open-drain") == 0) {
+	} else if (strcmp(name, "output") == 0 || strcmp(name, "open-drain") == 0 ||
+		   strcmp(name, "push-pull") == 0) {
 		if (a != 0 && a != 1) {
 			strcpy(answer, "err bad-arg");
 			return;
 		}
-		int od = name[0] == 'o' && name[1] == 'p';
-		level_out(p, a, od ? GPIO_MODE_INPUT_OUTPUT_OD : GPIO_MODE_OUTPUT);
-		if (od)
+		// emu#087: open-drain and push-pull read the pad back (input on).
+		int od = strcmp(name, "open-drain") == 0;
+		int pp = strcmp(name, "push-pull") == 0;
+		level_out(p, a,
+			  od ? GPIO_MODE_INPUT_OUTPUT_OD :
+			  pp ? GPIO_MODE_INPUT_OUTPUT :
+				     GPIO_MODE_OUTPUT);
+		if (od || pp)
 			sprintf(answer, "ok %d", gpio_get_level(p));
 	} else if (strcmp(name, "pwm") == 0) {
 		if (a < 100 || a > 100000 || b < 1 || b > 99) {

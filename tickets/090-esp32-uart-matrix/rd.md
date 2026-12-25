@@ -1,10 +1,10 @@
 # 090 - ESP32: UART pins through the GPIO matrix
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (QEMU patch as emu#040 for the ESP32 machine)
 - Task: none
 - Requested by: matrix run emu#079 (gap, rule of emu#045 R5)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/090-esp32-uart-matrix
 - Merge into: dev
