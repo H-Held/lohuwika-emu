@@ -117,6 +117,15 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     have no pull resistor. Pull-down or no pull reads 0. Pull-up and
     pull-down both on read 1 (the chip's level is undefined; assumed).
     Number 0023 belongs to emu#091.
+  - `0025`: an open-drain output 1 releases the line (emu#087): a pad with
+    `GPIO_PINn_PAD_DRIVER` that outputs `GPIO_OUT` 1 reads in `GPIO_IN`,
+    `GPIO_IN1`, interrupts and wake-up the level outside (the engine's
+    level, else the pull-up): wired AND. Output 0 drives 0; push-pull pads
+    read their own output. Peripheral signals through the GPIO matrix are
+    not covered. The endpoint still reports level 1 for a released pad:
+    the protocol has no released level. Numbers 0023 and 0024 belong to
+    emu#091 and emu#086; one line of context, so it applies with and
+    without 0024.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
