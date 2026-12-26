@@ -44,3 +44,8 @@ must not change behaviour, so this is a regression.
 ## Decisions and assumptions
 
 - 2026-12-26: the test is right; the code is fixed (no test change).
+  Replaced 2026-12-26 by the ticket agent: the code was not changed by
+  a65a17a (same text, same cache folder) and is right on every system;
+  the test is wrong on macOS and Windows since emu#043 (branch run
+  51862382646 failed the same way). Fix in the test, TC-105-1. R1 holds
+  without a code change.

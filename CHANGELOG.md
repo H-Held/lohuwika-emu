@@ -219,6 +219,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Cleanup after emu#020 to 061 (emu#065): shared helpers for hex, JSON strings
   and UART frame bits; no behaviour change. Review report
   `docs/reviews/2026-12-19-065-cleanup.md`, bug tickets 066 to 068. (Z)
+- Test `missing_rom_is_emu028` (esp32) sets the cache variable of each
+  system, so it passes on macOS and Windows (emu#105); no product change.
+  (Z)
 - Cleanup after emu#090, 098, 097, 018, 043 (emu#099): shared helpers of the
   package tests, one "no cache folder" text in the ROM lookup, docs of the
   Windows package; no behaviour change. Review report
