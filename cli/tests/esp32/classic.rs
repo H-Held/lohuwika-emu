@@ -7,7 +7,7 @@
 //! Module of `esp32.rs`, so the CI job `emulators` runs its `speed_medium`
 //! tests with the ESP32-S3 ones.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::common::{finish, spawn_in};
@@ -39,16 +39,45 @@ fn image(size: usize, at: usize, magic: u8, chip: u8) -> Vec<u8> {
 
 // ---------------------------------------------------------------- fast
 
+// TC-105-1: the cache folder of the test is set with the variable that
+// `paths::cache_dir` reads on this system (Linux XDG_CACHE_HOME, macOS HOME,
+// Windows LOCALAPPDATA; emu#018 R10). Before, only XDG_CACHE_HOME was set and
+// the expected texts used `/`, so the test failed on macOS and Windows since
+// emu#043. Linux texts unchanged.
+
+/// ROM folder of the cache when the cache variable of this system is
+/// `<dir>/cache` (see `serve_with_roms`).
+fn cache_rom(dir: &Path) -> PathBuf {
+    let base = dir.join("cache");
+    if cfg!(windows) {
+        base.join("lohuwika-emu").join("cache").join("rom")
+    } else if cfg!(target_os = "macos") {
+        base.join("Library")
+            .join("Caches")
+            .join("lohuwika-emu")
+            .join("rom")
+    } else {
+        base.join("lohuwika-emu").join("rom")
+    }
+}
+
 /// Exit code, stdout, stderr of `serve --target esp32 --firmware esp32.bin`
 /// in `dir` with an ESP32 flash image there, the variables `env` and an
-/// empty cache.
+/// empty cache below `<dir>/cache`.
 fn serve_with_roms(dir: &Path, env: &[(&str, &Path)]) -> (Option<i32>, String, String) {
     std::fs::write(dir.join("esp32.bin"), image(4 << 20, 0x1000, 0xE9, 0)).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
+    let cache_var = if cfg!(windows) {
+        "LOCALAPPDATA"
+    } else if cfg!(target_os = "macos") {
+        "HOME"
+    } else {
+        "XDG_CACHE_HOME"
+    };
     command
         .current_dir(dir)
         .args(["serve", "--target", "esp32", "--firmware", "esp32.bin"])
-        .env("XDG_CACHE_HOME", dir.join("cache"))
+        .env(cache_var, dir.join("cache"))
         .env_remove("ESP32_ROM_PATH")
         .env_remove("ESP32_ROM_APP_PATH")
         .stdin(std::process::Stdio::null())
@@ -90,8 +119,8 @@ fn missing_rom_is_emu028() {
     let (code, stdout, stderr) = serve_with_roms(&dir, &[("ESP32_ROM_PATH", &missing)]);
     touch(&dir, &[ROMS[0]]);
     let damaged = serve_with_roms(&dir, &[]);
-    let cache = dir.join("cache");
-    let cache_made = cache.exists();
+    let cache_made = dir.join("cache").exists();
+    let cache = cache_rom(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!((code, stdout.as_str()), (Some(1), ""));
     assert!(
@@ -116,8 +145,10 @@ fn missing_rom_is_emu028() {
                  e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855, expected \
                  9115bbcd03da9f54d3baca5ad94d588a43da54ed332347137ba3dc9010df258b; copy it to \
                  '{}' or set ESP32_ROM_PATH\n",
-                ROMS[0],
-                cache.join("lohuwika-emu/rom").display()
+                Path::new("downloads/esp32/rom")
+                    .join("esp32-v3-rom.bin")
+                    .display(),
+                cache.display()
             )
         )
     );

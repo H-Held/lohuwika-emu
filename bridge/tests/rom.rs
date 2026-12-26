@@ -573,6 +573,8 @@ fn esp32_rom_fails_with_a_download_error() {
 #[test]
 fn esp32_rom_fails_with_a_wrong_image_in_the_fetch_folder() {
     // A damaged fetch is reported, never replaced by a download.
+    // TC-105-2: the expected cache folder is joined per part (`cache`,
+    // `rom`) as `find` does; `"cache/rom"` failed on Windows (`\` there).
     let dir = temp("e32devbad");
     let dev = dir.join("dev");
     fs::create_dir_all(&dev).unwrap();
@@ -595,7 +597,7 @@ fn esp32_rom_fails_with_a_wrong_image_in_the_fetch_folder() {
             dev.join("esp32-v3-rom.bin").display(),
             sha256_hex(b""),
             sha256_hex(PRO),
-            dir.join("cache/rom").display()
+            dir.join("cache").join("rom").display()
         )
     );
     assert!(!dir.join("cache").exists());
