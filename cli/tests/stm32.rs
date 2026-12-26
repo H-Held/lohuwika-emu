@@ -347,6 +347,22 @@ fn list_targets_status_follows_the_fetch() {
 // R10: the portable Renode release and the examples are fetched and built
 // on Linux here; on Windows and macOS the fast tests above check the texts.
 
+/// Copy of the program as `<folder>/lohuwika-emu` (emu#081).
+#[cfg(target_os = "linux")]
+fn program_copy(folder: &Path) -> PathBuf {
+    let program = folder.join("lohuwika-emu");
+    std::fs::copy(env!("CARGO_BIN_EXE_lohuwika-emu"), &program).unwrap();
+    program
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn program_copy_starts_while_other_threads_spawn() {
+    // emu#104: other test threads start programs while `program_copy` runs.
+    // The copy must still start at once, without `Text file busy`.
+    common::copies_start_while_other_threads_spawn(&temp_dir("stm32-copy-busy"), &program_copy);
+}
+
 #[cfg(target_os = "linux")]
 mod speed_medium {
     use std::process::Child;
@@ -676,8 +692,7 @@ mod speed_medium {
         let cwd = base.join("cwd");
         std::fs::create_dir_all(&install).unwrap();
         std::fs::create_dir_all(&cwd).unwrap();
-        let program = install.join("lohuwika-emu");
-        std::fs::copy(env!("CARGO_BIN_EXE_lohuwika-emu"), &program).unwrap();
+        let program = program_copy(&install);
         copy_dir(&root().join("renode"), &install.join("renode"));
         std::os::unix::fs::symlink(
             root().join("downloads").canonicalize().unwrap(),

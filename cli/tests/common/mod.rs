@@ -10,7 +10,7 @@
 #![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -145,4 +145,69 @@ pub fn check_power_trace(actual: &[String], expected: &str) -> Result<(), String
         ));
     }
     Ok(())
+}
+
+/// Copies the program `from` to `to`, so that it can be started at once.
+///
+/// emu#103: on Linux `cp` writes the copy, not this process. A write
+/// descriptor of this process is inherited by every child that another test
+/// thread forks, until that child calls `exec`. Starting the copy in that
+/// window fails with `ETXTBSY` ("Text file busy"). Writing to another name and
+/// renaming does not help: the open descriptor belongs to the same file.
+pub fn copy_program(from: &Path, to: &Path) {
+    #[cfg(target_os = "linux")]
+    {
+        let status = Command::new("cp").arg(from).arg(to).status().unwrap();
+        assert!(
+            status.success(),
+            "cp {} {}: {status}",
+            from.display(),
+            to.display()
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        std::fs::copy(from, to).unwrap();
+    }
+}
+
+/// emu#103, emu#104: makes 50 program copies with `copy` (argument: an empty
+/// folder for the copy; result: the copied program) while 4 threads start
+/// programs, and starts each copy with `--version` at once. Panics with every
+/// start that failed, for example with `Text file busy`.
+#[cfg(target_os = "linux")]
+pub fn copies_start_while_other_threads_spawn(dir: &Path, copy: &dyn Fn(&Path) -> PathBuf) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let _ = std::fs::remove_dir_all(dir);
+    let stop = Arc::new(AtomicBool::new(false));
+    let spawners: Vec<_> = (0..4)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
+                        .arg("--version")
+                        .output()
+                        .unwrap();
+                }
+            })
+        })
+        .collect();
+    let mut failures = Vec::new();
+    for i in 0..50 {
+        let folder = dir.join(i.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        let exe = copy(&folder);
+        match Command::new(&exe).arg("--version").output() {
+            Ok(output) if output.status.success() => {}
+            other => failures.push(format!("copy {i}: {other:?}")),
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    for spawner in spawners {
+        spawner.join().unwrap();
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    assert!(failures.is_empty(), "{failures:#?}");
 }
