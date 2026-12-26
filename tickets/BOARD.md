@@ -6,7 +6,6 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | in-progress | medium | dennisclaude1 | dev | 018 (done) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
@@ -25,7 +24,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 - 097, 098: bugs found by cleanup 096 in the QEMU patches of 088 and 089 (2026-12-25; both done).
 - 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25; all done 2026-12-25); each removed the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
-- 043: 018 merged 2026-12-25 (package on `dev`).
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: LoHuWiKa#097 merged 2026-12-11.
@@ -136,3 +134,5 @@ Closed on 2026-12-09:
 - TC-063-2 (emu#063): first light sleep check moved to a gap test (emu#091, skip removed 2026-12-25).
 - TC-085-1 (emu#085): module pin lists also leave out the `not_led_out` pads of the chip matrix.
 - TC-087-1 (emu#087): open-drain gap tests run without `#[ignore]`; `open_drain_today` removed.
+- TC-043-1 (emu#043): ESP32 ROMs no longer build files; missing ROM is `EMU028`.
+- TC-043-2 (emu#043): package tests list `examples/esp32/blink.bin` and `esp32 available`.
