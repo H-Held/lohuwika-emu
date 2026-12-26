@@ -236,6 +236,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- AVR package tests (emu#103): `cli/tests/avr.rs` no longer fails with
+  `Text file busy` (`ETXTBSY`) when other test threads start programs while
+  the program copy is written. On Linux `cp` writes the copy, so no child
+  of the test process holds it open; new stress test
+  `package_copy_starts_while_other_threads_spawn`. Tests only, no product
+  change. (Z)
 - ESP32, ESP32-S3 (emu#097): I2C master edge cases. After an address NACK
   with ack check off, the rest of the `WRITE` goes out as data bytes that
   no device takes; before, a data byte such as 0x90 addressed the ESP32's

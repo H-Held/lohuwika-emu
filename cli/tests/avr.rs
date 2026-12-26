@@ -232,8 +232,32 @@ fn package_copy(dir: &Path) -> PathBuf {
     let pkg = dir.join("pkg");
     std::fs::create_dir_all(&pkg).unwrap();
     let copy = pkg.join(exe.file_name().unwrap());
-    std::fs::copy(exe, &copy).unwrap();
+    copy_program(exe, &copy);
     copy
+}
+
+/// Copies the program `from` to `to`, so that it can be started at once.
+///
+/// emu#103: on Linux `cp` writes the copy, not this process. A write
+/// descriptor of this process is inherited by every child that another test
+/// thread forks, until that child calls `exec`. Starting the copy in that
+/// window fails with `ETXTBSY` ("Text file busy"). Writing to another name and
+/// renaming does not help: the open descriptor belongs to the same file.
+fn copy_program(from: &Path, to: &Path) {
+    #[cfg(target_os = "linux")]
+    {
+        let status = Command::new("cp").arg(from).arg(to).status().unwrap();
+        assert!(
+            status.success(),
+            "cp {} {}: {status}",
+            from.display(),
+            to.display()
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        std::fs::copy(from, to).unwrap();
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -941,7 +965,10 @@ mod speed_medium {
         let exe = package_copy(&dir);
         let bridge = dir.join("pkg/emulators/simavr/lohuwika-emu-simavr");
         std::fs::create_dir_all(bridge.parent().unwrap()).unwrap();
-        std::fs::copy(root().join("downloads/simavr/lohuwika-emu-simavr"), &bridge).unwrap();
+        copy_program(
+            &root().join("downloads/simavr/lohuwika-emu-simavr"),
+            &bridge,
+        );
         let work = dir.join("work");
         std::fs::create_dir_all(&work).unwrap();
         let blink = root().join(firmware("blink.hex"));
