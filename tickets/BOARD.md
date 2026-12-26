@@ -7,6 +7,7 @@ counts.
 |---|---|---|---|---|---|---|
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 099 | [Cleanup after 090 to 043](099-cleanup/rd.md) | ready | medium | none | dev | none |
+| 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | blocked | easy | none | dev | decision [100](../decisions/open/2026-12-25-100-ci-esp32-package.md) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | blocked | medium | none | dev | decision [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md) |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
@@ -44,7 +45,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
-None.
+- 100: changes `.github/workflows/rust.yml` (protected); waits for decision 100. Until then the CI job `package` fails in `package_runs_esp32_blink_offline` (emu#043).
 
 ## Stale locks
 
@@ -52,6 +53,8 @@ None.
 
 ## Open decisions
 
+- [100](../decisions/open/2026-12-25-100-ci-esp32-package.md): CI package jobs
+  pass the ESP32 ROMs and examples (2026-12-25).
 - [094](../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md): golden boot
   times and the Wi-Fi line order with the ESP32-S3 clock fix (2026-12-25).
 
