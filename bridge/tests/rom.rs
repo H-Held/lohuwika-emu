@@ -2,8 +2,10 @@
 // Copyright 2026 The LoHuWiKa Authors
 
 //! emu#018 R10: ESP32-S3 ROM from `ESP32S3_ROM_PATH`, the QEMU build, the
-//! cache or a download, always checked against the pinned SHA-256. Test
-//! bytes and their hash stand in for the ROM (it is not redistributable).
+//! cache or a download, always checked against the pinned SHA-256; emu#043:
+//! the two ESP32 images the same way (`ESP32_ROM_PATH`,
+//! `ESP32_ROM_APP_PATH`). Test bytes and their hash stand in for the ROMs
+//! (they are not redistributable).
 
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -11,9 +13,12 @@
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use lohuwika_emu_bridge::Error;
-use lohuwika_emu_bridge::rom::{ROM_NAME, ROM_URL, RomSource, rom_dir, sha256_hex};
+use lohuwika_emu_bridge::rom::{
+    ESP32_ROMS, ESP32S3_ROM, Lookup, ROM_NAME, ROM_URL, Rom, RomSource, find, rom_dir, sha256_hex,
+};
 
 const BYTES: &[u8] = b"fake ESP32-S3 ROM for tests\n";
 
@@ -263,5 +268,336 @@ fn parallel_starts_end_with_one_complete_rom() {
     });
     assert_eq!(files(&cache.join("rom")), [ROM_NAME]);
     assert_eq!(fs::read(cache.join("rom").join(ROM_NAME)).unwrap(), BYTES);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+// ------------------------------------------------- ESP32 (emu#043 R1)
+
+const PRO: &[u8] = b"fake ESP32 PRO ROM for tests\n";
+const APP: &[u8] = b"fake ESP32 APP ROM for tests\n";
+
+static PRO_SHA: LazyLock<String> = LazyLock::new(|| sha256_hex(PRO));
+static APP_SHA: LazyLock<String> = LazyLock::new(|| sha256_hex(APP));
+
+/// The two ESP32 images with the hashes of the test bytes.
+fn fakes() -> [Rom<'static>; 2] {
+    [
+        Rom {
+            sha256: PRO_SHA.as_str(),
+            ..ESP32_ROMS[0]
+        },
+        Rom {
+            sha256: APP_SHA.as_str(),
+            ..ESP32_ROMS[1]
+        },
+    ]
+}
+
+fn no_download(_: &Path) -> Result<(), String> {
+    panic!("no download")
+}
+
+#[test]
+fn esp32_roms_pin_the_files_of_the_fetch_script() {
+    // Same URL and SHA-256 as scripts/fetch-esp32-rom.sh, the dev source.
+    let script = include_str!("../../scripts/fetch-esp32-rom.sh");
+    let value = |key: &str| {
+        script
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{key}=")))
+            .unwrap()
+    };
+    let base = value("ROM_BASE");
+    assert_eq!(ESP32_ROMS[0].sha256, value("ROM_SHA"));
+    assert_eq!(ESP32_ROMS[1].sha256, value("ROM_APP_SHA"));
+    for rom in ESP32_ROMS {
+        assert_eq!(rom.url, format!("{base}/{}", rom.name));
+        assert!(
+            script.contains(&format!("\"$d/{}\"", rom.name)),
+            "{}",
+            rom.name
+        );
+        assert_eq!(rom.chip, "ESP32");
+    }
+    assert_eq!(
+        ESP32_ROMS.map(|rom| (rom.name, rom.env)),
+        [
+            ("esp32-v3-rom.bin", "ESP32_ROM_PATH"),
+            ("esp32-v3-rom-app.bin", "ESP32_ROM_APP_PATH"),
+        ]
+    );
+    // The ESP32-S3 entry is the one of emu#018.
+    assert_eq!(
+        (ESP32S3_ROM.name, ESP32S3_ROM.env, ESP32S3_ROM.url),
+        (ROM_NAME, "ESP32S3_ROM_PATH", ROM_URL)
+    );
+}
+
+#[test]
+fn esp32_roms_from_both_variables_go_into_the_cache() {
+    let dir = temp("e32env");
+    let cache = dir.join("cache");
+    let [pro, app] = fakes();
+    fs::write(dir.join("p.bin"), PRO).unwrap();
+    fs::write(dir.join("a.bin"), APP).unwrap();
+    // A wrong image in the development folder is not read: the variable wins.
+    fs::create_dir_all(dir.join("dev")).unwrap();
+    fs::write(dir.join("dev").join(pro.name), b"other").unwrap();
+    for (rom, file) in [(&pro, "p.bin"), (&app, "a.bin")] {
+        let got = find(
+            rom,
+            &Lookup {
+                env: Some(dir.join(file)),
+                build_dir: Some(dir.join("dev")),
+                cache: Some(cache.clone()),
+                download: &no_download,
+            },
+        )
+        .unwrap();
+        assert_eq!(got, cache.join("rom"));
+    }
+    let rom = cache.join("rom");
+    assert_eq!(files(&rom), ["esp32-v3-rom-app.bin", "esp32-v3-rom.bin"]);
+    assert_eq!(fs::read(rom.join("esp32-v3-rom.bin")).unwrap(), PRO);
+    assert_eq!(fs::read(rom.join("esp32-v3-rom-app.bin")).unwrap(), APP);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_roms_from_the_cache_need_no_download() {
+    let dir = temp("e32cache");
+    let cache = dir.join("cache");
+    fs::create_dir_all(cache.join("rom")).unwrap();
+    fs::write(cache.join("rom/esp32-v3-rom.bin"), PRO).unwrap();
+    fs::write(cache.join("rom/esp32-v3-rom-app.bin"), APP).unwrap();
+    for rom in &fakes() {
+        let got = find(
+            rom,
+            &Lookup {
+                env: None,
+                // Package: no development folder with the images.
+                build_dir: Some(dir.join("emulators/esp32/rom")),
+                cache: Some(cache.clone()),
+                download: &no_download,
+            },
+        )
+        .unwrap();
+        assert_eq!(got, cache.join("rom"));
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_roms_from_the_fetch_folder_need_no_cache() {
+    let dir = temp("e32dev");
+    let dev = dir.join("downloads/esp32/rom");
+    fs::create_dir_all(&dev).unwrap();
+    fs::write(dev.join("esp32-v3-rom.bin"), PRO).unwrap();
+    fs::write(dev.join("esp32-v3-rom-app.bin"), APP).unwrap();
+    for rom in &fakes() {
+        let got = find(
+            rom,
+            &Lookup {
+                env: None,
+                build_dir: Some(dev.clone()),
+                cache: Some(dir.join("cache")),
+                download: &no_download,
+            },
+        )
+        .unwrap();
+        assert_eq!(got, dev);
+    }
+    assert!(!dir.join("cache").exists());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_roms_are_downloaded_into_the_cache_once() {
+    let dir = temp("e32dl");
+    let cache = dir.join("cache");
+    let calls = Cell::new(0);
+    for _ in 0..2 {
+        for (rom, bytes) in fakes().iter().zip([PRO, APP]) {
+            let download = |file: &Path| {
+                calls.set(calls.get() + 1);
+                fs::write(file, bytes).map_err(|e| e.to_string())
+            };
+            let got = find(
+                rom,
+                &Lookup {
+                    env: None,
+                    build_dir: None,
+                    cache: Some(cache.clone()),
+                    download: &download,
+                },
+            )
+            .unwrap();
+            assert_eq!(got, cache.join("rom"));
+        }
+    }
+    assert_eq!(calls.get(), 2, "one download per image, then the cache");
+    let rom = cache.join("rom");
+    assert_eq!(files(&rom), ["esp32-v3-rom-app.bin", "esp32-v3-rom.bin"]);
+    assert_eq!(fs::read(rom.join("esp32-v3-rom.bin")).unwrap(), PRO);
+    assert_eq!(fs::read(rom.join("esp32-v3-rom-app.bin")).unwrap(), APP);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_rom_fails_with_a_wrong_hash_by_variable() {
+    let dir = temp("e32envbad");
+    let cache = dir.join("cache");
+    let [_, app] = fakes();
+    // APP image with one byte changed.
+    let mut bytes = APP.to_vec();
+    bytes[0] ^= 1;
+    let file = dir.join("a.bin");
+    fs::write(&file, &bytes).unwrap();
+    let result = find(
+        &app,
+        &Lookup {
+            env: Some(file.clone()),
+            build_dir: None,
+            cache: Some(cache.clone()),
+            download: &no_download,
+        },
+    );
+    assert_eq!(
+        text(result),
+        format!(
+            "ESP32 ROM 'esp32-v3-rom-app.bin' not available: '{}' has SHA-256 {}, expected {}; \
+             copy it to '{}' or set ESP32_ROM_APP_PATH",
+            file.display(),
+            sha256_hex(&bytes),
+            sha256_hex(APP),
+            cache.join("rom").display()
+        )
+    );
+    assert!(!cache.exists());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_rom_fails_with_a_missing_variable_file() {
+    let dir = temp("e32envmissing");
+    let cache = dir.join("cache");
+    let [pro, _] = fakes();
+    let missing = dir.join("nonexistent");
+    let message = text(find(
+        &pro,
+        &Lookup {
+            env: Some(missing.clone()),
+            build_dir: None,
+            cache: Some(cache.clone()),
+            download: &no_download,
+        },
+    ));
+    let head = format!(
+        "ESP32 ROM 'esp32-v3-rom.bin' not available: ESP32_ROM_PATH '{}': ",
+        missing.display()
+    );
+    let tail = format!(
+        "; copy it to '{}' or set ESP32_ROM_PATH",
+        cache.join("rom").display()
+    );
+    assert!(
+        message.starts_with(&head) && message.ends_with(&tail),
+        "{message}"
+    );
+    assert!(!cache.exists());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_rom_fails_with_a_wrong_hash_by_download() {
+    let dir = temp("e32dlbad");
+    let cache = dir.join("cache");
+    let [pro, _] = fakes();
+    let download = |file: &Path| fs::write(file, b"broken").map_err(|e| e.to_string());
+    let result = find(
+        &pro,
+        &Lookup {
+            env: None,
+            build_dir: None,
+            cache: Some(cache.clone()),
+            download: &download,
+        },
+    );
+    assert_eq!(
+        text(result),
+        format!(
+            "ESP32 ROM 'esp32-v3-rom.bin' not available: download from {} has SHA-256 {}, \
+             expected {}; copy it to '{}' or set ESP32_ROM_PATH",
+            ESP32_ROMS[0].url,
+            sha256_hex(b"broken"),
+            sha256_hex(PRO),
+            cache.join("rom").display()
+        )
+    );
+    assert_eq!(files(&cache.join("rom")), Vec::<String>::new());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_rom_fails_with_a_download_error() {
+    let dir = temp("e32net");
+    let cache = dir.join("cache");
+    let [_, app] = fakes();
+    let download = |file: &Path| {
+        fs::write(file, b"par").unwrap();
+        Err("Could not resolve host: raw.githubusercontent.com".to_string())
+    };
+    let result = find(
+        &app,
+        &Lookup {
+            env: None,
+            build_dir: None,
+            cache: Some(cache.clone()),
+            download: &download,
+        },
+    );
+    assert_eq!(
+        text(result),
+        format!(
+            "ESP32 ROM 'esp32-v3-rom-app.bin' not available: download from {} failed: \
+             Could not resolve host: raw.githubusercontent.com; copy it to '{}' or set \
+             ESP32_ROM_APP_PATH",
+            ESP32_ROMS[1].url,
+            cache.join("rom").display()
+        )
+    );
+    assert_eq!(files(&cache.join("rom")), Vec::<String>::new());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn esp32_rom_fails_with_a_wrong_image_in_the_fetch_folder() {
+    // A damaged fetch is reported, never replaced by a download.
+    let dir = temp("e32devbad");
+    let dev = dir.join("dev");
+    fs::create_dir_all(&dev).unwrap();
+    fs::write(dev.join("esp32-v3-rom.bin"), b"").unwrap();
+    let [pro, _] = fakes();
+    let result = find(
+        &pro,
+        &Lookup {
+            env: None,
+            build_dir: Some(dev.clone()),
+            cache: Some(dir.join("cache")),
+            download: &no_download,
+        },
+    );
+    assert_eq!(
+        text(result),
+        format!(
+            "ESP32 ROM 'esp32-v3-rom.bin' not available: '{}' has SHA-256 {}, expected {}; \
+             copy it to '{}' or set ESP32_ROM_PATH",
+            dev.join("esp32-v3-rom.bin").display(),
+            sha256_hex(b""),
+            sha256_hex(PRO),
+            dir.join("cache/rom").display()
+        )
+    );
+    assert!(!dir.join("cache").exists());
     fs::remove_dir_all(&dir).unwrap();
 }

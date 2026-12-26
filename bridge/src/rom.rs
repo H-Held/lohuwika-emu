@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The LoHuWiKa Authors
 
-//! ESP32-S3 ROM image (emu#018 R10). Not shipped in the package until its
-//! redistribution terms are settled (Henry, 2026-12-09). Order:
-//! `ESP32S3_ROM_PATH` (checked, then copied into the cache), the QEMU build
-//! (`downloads/esp32/qemu/share/qemu/` or the package), the cache, a download
-//! into the cache. Every source is checked against the pinned SHA-256.
+//! ESP32 and ESP32-S3 ROM images (emu#018 R10, emu#043). Not shipped in the
+//! package until their redistribution terms are settled (Henry, 2026-12-09).
+//! Order per image: its variable (`ESP32S3_ROM_PATH`, `ESP32_ROM_PATH`,
+//! `ESP32_ROM_APP_PATH`; checked, then copied into the cache), the
+//! development folder (QEMU build `downloads/esp32/qemu/share/qemu/` or the
+//! package; `downloads/esp32/rom/` of `scripts/fetch-esp32-rom.sh`), the
+//! cache, a download into the cache. Every source is checked against the
+//! pinned SHA-256.
 
 use std::fs;
 use std::io::Read;
@@ -24,7 +27,48 @@ pub const ROM_SHA256: &str = "b5c7090cc22efce51c1323cef31ca96fcd673a5b1d1b1017e2
 /// Environment variable with a ROM file for offline use.
 pub const ROM_ENV: &str = "ESP32S3_ROM_PATH";
 
-/// Where the ROM may come from and what it must be.
+/// One ROM image: what QEMU needs and where it comes from.
+#[derive(Clone, Copy, Debug)]
+pub struct Rom<'a> {
+    /// Chip name in messages.
+    pub chip: &'a str,
+    /// File name QEMU looks for in its data folders (`-L`).
+    pub name: &'a str,
+    pub url: &'a str,
+    pub sha256: &'a str,
+    /// Environment variable with a file for offline use.
+    pub env: &'a str,
+}
+
+/// ESP32-S3 ROM (emu#018 R10).
+pub const ESP32S3_ROM: Rom<'static> = Rom {
+    chip: "ESP32-S3",
+    name: ROM_NAME,
+    url: ROM_URL,
+    sha256: ROM_SHA256,
+    env: ROM_ENV,
+};
+
+/// ESP32 ROM images of the PRO and APP core (emu#043), with the URL and
+/// SHA-256 of `scripts/fetch-esp32-rom.sh` (455 722 bytes each).
+pub const ESP32_ROMS: [Rom<'static>; 2] = [
+    Rom {
+        chip: "ESP32",
+        name: "esp32-v3-rom.bin",
+        url: "https://raw.githubusercontent.com/espressif/qemu/esp-develop-9.2.2-20261109/pc-bios/esp32-v3-rom.bin",
+        sha256: "9115bbcd03da9f54d3baca5ad94d588a43da54ed332347137ba3dc9010df258b",
+        env: "ESP32_ROM_PATH",
+    },
+    Rom {
+        chip: "ESP32",
+        name: "esp32-v3-rom-app.bin",
+        url: "https://raw.githubusercontent.com/espressif/qemu/esp-develop-9.2.2-20261109/pc-bios/esp32-v3-rom-app.bin",
+        sha256: "6d3240e7cdb1ec9c1d683515e0a8578e9fb8ece3e7736cb9a996512c656e8442",
+        env: "ESP32_ROM_APP_PATH",
+    },
+];
+
+/// Where the ESP32-S3 ROM may come from and what it must be.
 pub struct RomSource<'a> {
     /// `ESP32S3_ROM_PATH`, if set.
     pub env: Option<PathBuf>,
@@ -37,28 +81,65 @@ pub struct RomSource<'a> {
     pub download: &'a dyn Fn(&Path) -> Result<(), String>,
 }
 
-/// Folder with a checked ROM, for QEMU's `-L`.
+/// Where one ROM image may come from; see [`find`].
+pub struct Lookup<'a> {
+    /// Value of the variable of the image, if set.
+    pub env: Option<PathBuf>,
+    /// Development folder with the image, if any.
+    pub build_dir: Option<PathBuf>,
+    /// Cache folder; images are kept in `<cache>/rom/`.
+    pub cache: Option<PathBuf>,
+    /// Downloads the image into the given file; `Err`: the reason.
+    pub download: &'a dyn Fn(&Path) -> Result<(), String>,
+}
+
+/// Folder with a checked ESP32-S3 ROM, for QEMU's `-L`.
 pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
+    let rom = Rom {
+        sha256: source.sha256,
+        ..ESP32S3_ROM
+    };
+    find(
+        &rom,
+        &Lookup {
+            env: source.env.clone(),
+            build_dir: source.build_dir.clone(),
+            cache: source.cache.clone(),
+            download: source.download,
+        },
+    )
+}
+
+/// Folder with a checked copy of `rom`, for QEMU's `-L`: the variable's file
+/// (copied into the cache), the development folder, the cache, a download
+/// into the cache. Error `EMU028` names the image, the cause and the way out.
+pub fn find(rom: &Rom<'_>, source: &Lookup<'_>) -> Result<PathBuf, Error> {
+    let Rom {
+        chip,
+        name,
+        url,
+        sha256,
+        env,
+    } = *rom;
     let cache_rom = source.cache.as_ref().map(|dir| dir.join("rom"));
     let manual = cache_rom.as_ref().map_or_else(
-        || format!("set {ROM_ENV}"),
-        |dir| format!("copy it to '{}' or set {ROM_ENV}", dir.display()),
+        || format!("set {env}"),
+        |dir| format!("copy it to '{}' or set {env}", dir.display()),
     );
     let fail = |cause: String| Error::RomImage {
-        text: format!("ESP32-S3 ROM '{ROM_NAME}' not available: {cause}; {manual}"),
+        text: format!("{chip} ROM '{name}' not available: {cause}; {manual}"),
     };
     let mismatch = |path: &Path, found: &str| {
         fail(format!(
-            "'{}' has SHA-256 {found}, expected {}",
-            path.display(),
-            source.sha256
+            "'{}' has SHA-256 {found}, expected {sha256}",
+            path.display()
         ))
     };
-    // A failed install is fine when another start has put a checked ROM there
-    // (Windows: rename onto a file that is being read fails).
+    // A failed install is fine when another start has put a checked image
+    // there (Windows: rename onto a file that is being read fails).
     let settled = |dir: &Path, result: Result<(), String>| {
         result.or_else(|error| {
-            if file_sha256(&dir.join(ROM_NAME)).is_ok_and(|found| found == source.sha256) {
+            if file_sha256(&dir.join(name)).is_ok_and(|found| found == sha256) {
                 Ok(())
             } else {
                 Err(error)
@@ -67,13 +148,13 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
     };
     if let Some(file) = &source.env {
         let found = file_sha256(file)
-            .map_err(|error| fail(format!("{ROM_ENV} '{}': {error}", file.display())))?;
-        if found != source.sha256 {
+            .map_err(|error| fail(format!("{env} '{}': {error}", file.display())))?;
+        if found != sha256 {
             return Err(mismatch(file, &found));
         }
         let dir = cache_rom
             .ok_or_else(|| fail("no cache folder (HOME or LOCALAPPDATA unset)".to_string()))?;
-        let result = install(&dir, |part| {
+        let result = install(&dir, name, |part| {
             fs::copy(file, part)
                 .map(|_| ())
                 .map_err(|error| error.to_string())
@@ -82,9 +163,9 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
         return Ok(dir);
     }
     if let Some(dir) = &source.build_dir {
-        let file = dir.join(ROM_NAME);
+        let file = dir.join(name);
         if let Ok(found) = file_sha256(&file) {
-            return if found == source.sha256 {
+            return if found == sha256 {
                 Ok(dir.clone())
             } else {
                 Err(mismatch(&file, &found))
@@ -93,19 +174,17 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
     }
     let dir = cache_rom
         .ok_or_else(|| fail("no cache folder (HOME or LOCALAPPDATA unset)".to_string()))?;
-    if file_sha256(&dir.join(ROM_NAME)).is_ok_and(|found| found == source.sha256) {
+    if file_sha256(&dir.join(name)).is_ok_and(|found| found == sha256) {
         return Ok(dir);
     }
-    let result = install(&dir, |part| {
-        (source.download)(part)
-            .map_err(|error| format!("download from {ROM_URL} failed: {error}"))?;
+    let result = install(&dir, name, |part| {
+        (source.download)(part).map_err(|error| format!("download from {url} failed: {error}"))?;
         let found = file_sha256(part).map_err(|error| error.to_string())?;
-        if found == source.sha256 {
+        if found == sha256 {
             Ok(())
         } else {
             Err(format!(
-                "download from {ROM_URL} has SHA-256 {found}, expected {}",
-                source.sha256
+                "download from {url} has SHA-256 {found}, expected {sha256}"
             ))
         }
     });
@@ -114,17 +193,20 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
 }
 
 /// Fills a temporary file of this call with `fill`, then renames it to
-/// `<dir>/ROM_NAME` (atomic: parallel starts end with one complete ROM). A
+/// `<dir>/<name>` (atomic: parallel starts end with one complete image). A
 /// failure leaves no partial file.
-fn install(dir: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+fn install(
+    dir: &Path,
+    name: &str,
+    fill: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|error| format!("'{}': {error}", dir.display()))?;
     // Unique per process and call: parallel starts never share a part file.
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let part = dir.join(format!(".{ROM_NAME}.{}.{n}.part", std::process::id()));
+    let part = dir.join(format!(".{name}.{}.{n}.part", std::process::id()));
     let result = fill(&part).and_then(|()| {
-        fs::rename(&part, dir.join(ROM_NAME))
-            .map_err(|error| format!("'{}': {error}", dir.display()))
+        fs::rename(&part, dir.join(name)).map_err(|error| format!("'{}': {error}", dir.display()))
     });
     if result.is_err() {
         let _ = fs::remove_file(&part);
@@ -132,8 +214,14 @@ fn install(dir: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -> Result
     result
 }
 
-/// Download with the system `curl` (Linux, macOS, Windows 10 and later).
+/// Download of the ESP32-S3 ROM with the system `curl`.
 pub fn curl_download(file: &Path) -> Result<(), String> {
+    curl_download_from(ROM_URL, file)
+}
+
+/// Download of `url` into `file` with the system `curl` (Linux, macOS,
+/// Windows 10 and later).
+pub fn curl_download_from(url: &str, file: &Path) -> Result<(), String> {
     let output = Command::new("curl")
         .args([
             "--fail",
@@ -143,7 +231,7 @@ pub fn curl_download(file: &Path) -> Result<(), String> {
             "--output",
         ])
         .arg(file)
-        .arg(ROM_URL)
+        .arg(url)
         .output()
         .map_err(|error| format!("curl: {error}"))?;
     if output.status.success() {

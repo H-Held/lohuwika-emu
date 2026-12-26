@@ -13,6 +13,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   emulators, examples, licences, sources and `manifest.json`; programs and
   data found relative to the program; Renode platform files as `renode/`
   next to the program, the demo flash image next to its ELF. (Y)
+- `esp32` in the package (emu#043): its two ROM images come from
+  `ESP32_ROM_PATH`, `ESP32_ROM_APP_PATH`, `downloads/esp32/rom/`, the cache
+  or a checked download at the first start, as the ESP32-S3 ROM (`EMU028`);
+  `list-targets` shows `esp32 available` with QEMU alone; the packages ship
+  `examples/esp32/`. (Z)
 - Matrix run (emu#079): firmware `examples/<chip>/matrix` (`esp32`,
   `esp32s3`) runs every function of the chip matrix on every pin it lists;
   `cli/tests/esp32/matrix.rs` drives and measures the pins and prints

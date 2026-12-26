@@ -21,7 +21,7 @@ use lohuwika_emu_bridge::rom::sha256_hex;
 const NAME: &str = "lohuwika-emu-7.8.9-x86_64-pc-windows-msvc";
 
 /// Placeholder downloads below `downloads/`.
-const DOWNLOADS: [&str; 24] = [
+const DOWNLOADS: [&str; 25] = [
     "esp32/qemu-win/bin/qemu-system-xtensa.exe",
     "esp32/qemu-win/bin/libglib-2.0-0.dll",
     "esp32/qemu-win/bin/libslirp-0.dll",
@@ -39,6 +39,7 @@ const DOWNLOADS: [&str; 24] = [
     "renode/licenses/d-license",
     "renode/.lohuwika-sha256",
     "examples/avr/blink.elf",
+    "examples/esp32/blink.bin",
     "examples/esp32s3/blink.bin",
     "examples/esp32s3/demo.bin",
     "examples/esp32s3/esp32s3-demo.elf",
@@ -49,7 +50,7 @@ const DOWNLOADS: [&str; 24] = [
 ];
 
 /// Every file of the package besides `manifest.json`.
-const SHIPPED: [&str; 29] = [
+const SHIPPED: [&str; 30] = [
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
@@ -61,6 +62,8 @@ const SHIPPED: [&str; 29] = [
     "emulators/renode/Renode.deps.json",
     "emulators/renode/licenses/d-license",
     "emulators/renode/renode.exe",
+    // emu#043 R3.
+    "examples/esp32/blink.bin",
     "examples/esp32s3/blink.bin",
     // emu#062 R3: the demo flash image next to its ELF.
     "examples/esp32s3/demo.bin",

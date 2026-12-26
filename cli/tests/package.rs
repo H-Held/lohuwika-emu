@@ -25,7 +25,7 @@ const SCRIPT: u8 = 1;
 const ELF: u8 = 2;
 
 /// Placeholder downloads: path below `downloads/` and kind.
-const DOWNLOADS: [(&str, u8); 30] = [
+const DOWNLOADS: [(&str, u8); 33] = [
     ("simavr/lohuwika-emu-simavr", ELF),
     ("avr/simavr-1.7.tar.gz", FILE),
     ("avr/simavr-1.7/COPYING", FILE),
@@ -34,6 +34,9 @@ const DOWNLOADS: [(&str, u8); 30] = [
     ("esp32/qemu/share/qemu/esp32s3_rev0_rom.bin", FILE),
     ("esp32/qemu/share/qemu/esp32_rev3_rom.bin", FILE),
     ("esp32/qemu/share/qemu/keymaps/en-us", FILE),
+    // emu#043: fetched ESP32 ROM images, never shipped.
+    ("esp32/rom/esp32-v3-rom.bin", FILE),
+    ("esp32/rom/esp32-v3-rom-app.bin", FILE),
     ("esp32/qemu-src.tar.xz", FILE),
     ("esp32/qemu-src/COPYING", FILE),
     ("esp32/qemu-src/COPYING.LIB", FILE),
@@ -53,6 +56,7 @@ const DOWNLOADS: [(&str, u8); 30] = [
     ("verilator/verilator-5.054.tar.gz", FILE),
     ("verilator/verilator-5.054/LICENSE", FILE),
     ("examples/avr/blink.elf", FILE),
+    ("examples/esp32/blink.bin", FILE),
     ("examples/esp32s3/blink.bin", FILE),
     ("examples/esp32s3/demo.bin", FILE),
     ("examples/esp32s3/esp32s3-demo.elf", FILE),
@@ -63,7 +67,7 @@ const DOWNLOADS: [(&str, u8); 30] = [
 
 /// Files of the package besides `manifest.json`, `licenses/` and the copies
 /// of the repository files.
-const SHIPPED: [&str; 26] = [
+const SHIPPED: [&str; 27] = [
     "lohuwika-emu",
     "emulators/simavr/lohuwika-emu-simavr",
     "emulators/esp32/qemu/bin/qemu-system-xtensa",
@@ -81,6 +85,8 @@ const SHIPPED: [&str; 26] = [
     "emulators/verilator/install/share/verilator/include/verilated.cpp",
     "emulators/verilator/install/.lohuwika-sha256",
     "examples/avr/blink.elf",
+    // emu#043 R3.
+    "examples/esp32/blink.bin",
     "examples/esp32s3/blink.bin",
     // emu#062 R3: the demo flash image next to its ELF.
     "examples/esp32s3/demo.bin",

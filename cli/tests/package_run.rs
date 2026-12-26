@@ -4,8 +4,9 @@
 //! emu#018 R2: the unpacked Linux package runs the blink example of every
 //! target from a folder without the repository, without network and without
 //! a fetch script. Needs `LOHUWIKA_EMU_PACKAGE_DIR=<unpacked package folder>`
-//! (CI package job, fresh Ubuntu 22.04 container), and for `esp32s3`
-//! `ESP32S3_ROM_PATH` (offline, R10). Run with `--ignored`.
+//! (CI package job, fresh Ubuntu 22.04 container), for `esp32s3`
+//! `ESP32S3_ROM_PATH` (offline, R10) and for `esp32` `ESP32_ROM_PATH` and
+//! `ESP32_ROM_APP_PATH` (offline, emu#043). Run with `--ignored`.
 
 #![cfg(target_os = "linux")]
 // clippy.toml covers only test functions, not their helpers.
@@ -118,9 +119,11 @@ fn package_lists_every_target_available() {
         .output()
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
+    // emu#043 R2: esp32 too, its ROMs come at the first start.
     for id in [
         "scripted",
         "atmega328p",
+        "esp32",
         "esp32s3",
         "stm32f4",
         "stm32g0",
@@ -128,7 +131,7 @@ fn package_lists_every_target_available() {
     ] {
         let line = text
             .lines()
-            .find(|l| l.starts_with(id))
+            .find(|l| l.starts_with(&format!("{id} ")))
             .unwrap_or_else(|| panic!("{id}: {text}"));
         assert!(line.ends_with(" available"), "{line}");
     }
@@ -177,6 +180,41 @@ fn package_runs_esp32s3_blink_offline() {
     assert!(found.len() >= 10, "{found:?}");
     let first = found[0].0 / MS * MS;
     assert_period(&found, first, MS, 10_000_000, 10);
+}
+
+#[test]
+#[ignore = "needs LOHUWIKA_EMU_PACKAGE_DIR, ESP32_ROM_PATH and ESP32_ROM_APP_PATH (CI package job)"]
+fn package_runs_esp32_blink_offline() {
+    // emu#043 R3, as classic.rs C3: GPIO2 toggles every millisecond after
+    // the boot, each period within 1 us; run for 60 ms as `blink_edges` there.
+    for name in ["ESP32_ROM_PATH", "ESP32_ROM_APP_PATH"] {
+        assert!(
+            std::env::var_os(name).is_some(),
+            "offline run needs {name} (emu#043)"
+        );
+    }
+    let firmware = package().join("examples/esp32/blink.bin");
+    let (child, mut client, work) = serve(
+        "esp32classic",
+        &[
+            "--target",
+            "esp32",
+            "--firmware",
+            firmware.to_str().unwrap(),
+        ],
+    );
+    client.pinmap_modes("esp32", &[("GPIO2", "out")]);
+    let found = edges(client, child, work, "GPIO2", 60 * MS, 20 * MS);
+    assert!(found.len() >= 10, "{found:?}");
+    assert_eq!(found[0].1, 1, "first edge rising: {found:?}");
+    for (n, pair) in found.windows(2).enumerate() {
+        let period = pair[1].0 - pair[0].0;
+        assert!(
+            period.abs_diff(MS) <= MS / 1000,
+            "edge {n}: {period} ps apart, expected 1 ms: {found:?}"
+        );
+        assert_ne!(pair[0].1, pair[1].1, "levels alternate: {found:?}");
+    }
 }
 
 #[test]

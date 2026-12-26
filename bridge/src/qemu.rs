@@ -34,12 +34,8 @@ pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
 pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa.exe";
 /// Null device for QEMU's log file (`-D`): `/dev/null` does not exist on Windows.
 const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
-/// ESP32 ROM images (PRO and APP core), fetched by
-/// `scripts/fetch-esp32-rom.sh` with pinned SHA-256 (emu#021 R4).
-pub const ESP32_ROMS: [&str; 2] = [
-    "downloads/esp32/rom/esp32-v3-rom.bin",
-    "downloads/esp32/rom/esp32-v3-rom-app.bin",
-];
+/// ESP32 ROM images (PRO and APP core) of `scripts/fetch-esp32-rom.sh`
+/// (emu#021 R4) in the development layout.
 const ESP32_ROM_DIR: &str = "downloads/esp32/rom";
 const BIOS_DIR: &str = "downloads/esp32/qemu/share/qemu";
 /// Virtual ns per instruction: 2^ICOUNT_SHIFT.
@@ -79,11 +75,12 @@ pub struct Chip {
     /// eFuse blocks as QEMU reads them from a file, with this base MAC
     /// address (emu#026).
     efuses: fn([u8; 6]) -> Vec<u8>,
-    /// Files QEMU needs besides [`PROGRAM`].
-    roms: &'static [&'static str],
-    /// ROM found or downloaded at start ([`crate::rom`], emu#018 R10):
-    /// searched before `data_dirs`.
-    rom_download: bool,
+    /// ROM images found or downloaded at start ([`crate::rom`], emu#018
+    /// R10, emu#043): searched before `data_dirs`.
+    roms: &'static [crate::rom::Rom<'static>],
+    /// Development folder of `roms` (`downloads/...`, also looked up in the
+    /// package).
+    rom_dir: &'static str,
     /// QEMU data folders (`-L`), searched in this order.
     data_dirs: &'static [&'static str],
     uart_tx_pin: fn(&str) -> String,
@@ -119,8 +116,8 @@ pub static ESP32S3: Chip = Chip {
     efuse_device: "nvram.esp32s3.efuse",
     efuses: esp32s3_efuses,
     // The ROM is not shipped in the package (emu#018 R10).
-    roms: &[],
-    rom_download: true,
+    roms: &[crate::rom::ESP32S3_ROM],
+    rom_dir: BIOS_DIR,
     data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32s3_uart_tx_pin,
     // SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF at reset of the QEMU
@@ -161,9 +158,10 @@ pub static ESP32: Chip = Chip {
     strapping: &["GPIO0", "GPIO2", "GPIO5", "GPIO12", "GPIO15"],
     efuse_device: "nvram.esp32.efuse",
     efuses: esp32_efuses,
-    roms: &ESP32_ROMS,
-    rom_download: false,
-    data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
+    // Not shipped in the package either (emu#043).
+    roms: &crate::rom::ESP32_ROMS,
+    rom_dir: ESP32_ROM_DIR,
+    data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
     // The ESP32 machine has no clock tree model.
     clock_hz: None,
@@ -619,11 +617,7 @@ impl Wifi {
 }
 
 fn check_files(chip: &Chip, firmware: &Path) -> Result<(), Error> {
-    let files: Vec<&Path> = std::iter::once(PROGRAM)
-        .chain(chip.roms.iter().copied())
-        .map(Path::new)
-        .collect();
-    require_files(chip.id, "esp32", &files)?;
+    require_files(chip.id, "esp32", &[Path::new(PROGRAM)])?;
     check_flash_image(chip, firmware)
 }
 
@@ -640,18 +634,24 @@ fn start_child(
     // QEMU and never change the firmware file (emu#023).
     let drive = format!("file={},if=mtd,format=raw,snapshot=on", flash.display());
     let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
-    // ESP32-S3 ROM: from the QEMU build, ESP32S3_ROM_PATH, the cache or a
-    // download (emu#018 R10); the package does not ship it. Searched first,
-    // then the data folders of the chip, found next to the program (R7).
-    let mut dirs = Vec::new();
-    if chip.rom_download {
-        dirs.push(crate::rom::rom_dir(&crate::rom::RomSource {
-            env: std::env::var_os(crate::rom::ROM_ENV).map(PathBuf::from),
-            build_dir: Some(crate::paths::resolve(BIOS_DIR)),
-            cache: crate::paths::cache_dir(),
-            sha256: crate::rom::ROM_SHA256,
-            download: &crate::rom::curl_download,
-        })?);
+    // ROM images: from their variable, the development folder, the cache or
+    // a download (emu#018 R10, emu#043); the package does not ship them.
+    // Searched first, then the data folders of the chip, found next to the
+    // program (R7).
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for rom in chip.roms {
+        let dir = crate::rom::find(
+            rom,
+            &crate::rom::Lookup {
+                env: std::env::var_os(rom.env).map(PathBuf::from),
+                build_dir: Some(crate::paths::resolve(chip.rom_dir)),
+                cache: crate::paths::cache_dir(),
+                download: &|file| crate::rom::curl_download_from(rom.url, file),
+            },
+        )?;
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
     }
     dirs.extend(chip.data_dirs.iter().map(|dir| crate::paths::resolve(dir)));
     let dirs: Vec<String> = dirs.iter().map(|dir| dir.display().to_string()).collect();

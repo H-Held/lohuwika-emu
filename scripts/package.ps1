@@ -14,10 +14,13 @@
 #   downloads\renode\              scripts\fetch-stm32.ps1 (Windows portable)
 #   downloads\examples\esp32s3\, downloads\examples\stm32\f4\, \g0\
 #                                  scripts/build-examples-esp32.sh, -stm32.sh
+#   downloads\examples\esp32\      scripts/build-examples-esp32.sh; shipped
+#                                  when there (emu#043)
 # Not on Windows (R1 table): simavr (atmega328p) and Verilator (rtl_verilator,
 # emu#019). The source archive is the one of scripts/package.sh (Linux); it
 # also holds the sources of the Windows QEMU DLLs.
-# Never shipped: the ESP32-S3 ROM (R10, downloaded at the first start).
+# Never shipped: the ESP32-S3 ROM (R10) and the ESP32 ROMs (emu#043), all
+# taken from a variable, the cache or a download at the first start.
 # Same commit and inputs give the same bytes (sorted entries, commit time).
 # Needs: git, cargo (MSVC), Python 3 (`python` or `py -3`).
 # $env:LOHUWIKA_EMU_PACKAGE_BINARY = <path>: use this lohuwika-emu.exe instead of
@@ -124,7 +127,7 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $stage 'renode') | Out-Null
     foreach ($file in (git ls-files renode)) { Copy-Item -LiteralPath $file (Join-Path $stage 'renode') }
     # Built example firmware only (no build folders or logs); no AVR on Windows.
-    foreach ($sub in 'esp32s3', 'stm32/f4', 'stm32/g0') {
+    foreach ($sub in 'esp32', 'esp32s3', 'stm32/f4', 'stm32/g0') {
         $from = Join-Path $d "examples/$sub"
         if (-not (Test-Path -LiteralPath $from)) { continue }
         $to = Join-Path $stage "examples/$sub"
