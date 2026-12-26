@@ -11,7 +11,7 @@
 
 /// One symbol on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sym {
+enum Sym {
     Start,
     /// SDA at a rising SCL edge.
     Bit(u8),
@@ -22,12 +22,7 @@ pub enum Sym {
 /// before come from the edges before `from` (0 before the first edge).
 /// Edges of both lines at the same time are refused: their order is not
 /// defined.
-pub fn decode(
-    scl: &[(u64, u8)],
-    sda: &[(u64, u8)],
-    from: u64,
-    to: u64,
-) -> Result<Vec<Sym>, String> {
+fn decode(scl: &[(u64, u8)], sda: &[(u64, u8)], from: u64, to: u64) -> Result<Vec<Sym>, String> {
     let mut events: Vec<(u64, bool, u8)> = scl.iter().map(|&(t, l)| (t, true, l)).collect();
     events.extend(sda.iter().map(|&(t, l)| (t, false, l)));
     events.sort_by_key(|e| e.0);
@@ -71,7 +66,7 @@ pub fn decode(
 }
 
 /// The symbols of a byte, MSB first, and its acknowledge bit.
-pub fn byte(value: u8, ack: u8) -> Vec<Sym> {
+fn byte(value: u8, ack: u8) -> Vec<Sym> {
     let mut syms: Vec<Sym> = (0..8).rev().map(|i| Sym::Bit((value >> i) & 1)).collect();
     syms.push(Sym::Bit(ack));
     syms
@@ -141,7 +136,7 @@ mod speed_medium {
     }
 
     impl Run {
-        /// The symbols of phase `n` (1 to 7).
+        /// The symbols of phase `n` (1 to 6).
         fn phase(&self, n: usize) -> Result<Vec<Sym>, String> {
             decode(&self.scl, &self.sda, self.marks[n - 1], self.marks[n])
         }

@@ -167,7 +167,7 @@ fn package_runs_esp32s3_blink_offline() {
     );
     let firmware = package().join("examples/esp32s3/blink.bin");
     let (child, mut client, work) = serve(
-        "esp32",
+        "esp32s3",
         &[
             "--target",
             "esp32s3",
@@ -195,7 +195,7 @@ fn package_runs_esp32_blink_offline() {
     }
     let firmware = package().join("examples/esp32/blink.bin");
     let (child, mut client, work) = serve(
-        "esp32classic",
+        "esp32",
         &[
             "--target",
             "esp32",

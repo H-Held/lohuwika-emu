@@ -11,12 +11,15 @@
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use lohuwika_emu_bridge::rom::sha256_hex;
+
+#[path = "common/package.rs"]
+mod package_common;
+use package_common::{RENODE, git, listing, manifest, script_dir};
 
 const NAME: &str = "lohuwika-emu-7.8.9-x86_64-pc-windows-msvc";
 
@@ -85,14 +88,6 @@ const SHIPPED: [&str; 30] = [
     "renode/stm32g0.repl",
 ];
 
-/// Files of `renode/` in the repository (platform files and models).
-const RENODE: [&str; 4] = [
-    "lohuwika.resc",
-    "stm32f4.repl",
-    "stm32g0.repl",
-    "Stm32Usart.cs",
-];
-
 /// The PowerShell to run the script with, or `None` (Linux and macOS
 /// without `pwsh`).
 fn powershell() -> Option<&'static str> {
@@ -115,35 +110,6 @@ fn powershell() -> Option<&'static str> {
 
 fn python() -> &'static str {
     if cfg!(windows) { "python" } else { "python3" }
-}
-
-fn script_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts")
-}
-
-fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
-        .current_dir(dir)
-        .args([
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.autocrlf=false",
-        ])
-        .args(args)
-        .env("GIT_COMMITTER_DATE", "2026-01-02T03:04:05Z")
-        .env("GIT_AUTHOR_DATE", "2026-01-02T03:04:05Z")
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
 }
 
 /// Temporary repository with the package scripts and placeholder downloads.
@@ -247,53 +213,6 @@ fn unpack(zip: &Path, tag: &str) -> PathBuf {
         String::from_utf8_lossy(&out.stderr)
     );
     dir
-}
-
-/// Relative paths (with `/`) of every file below `dir`, sorted.
-fn listing(dir: &Path) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(next) = stack.pop() {
-        for entry in fs::read_dir(next).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                let rel = path.strip_prefix(dir).unwrap().to_string_lossy();
-                found.push(rel.replace('\\', "/"));
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
-/// `"path" -> ("sha256", size)` of `manifest.json`, plus name, version and
-/// platform (file written by `package_zip.py`).
-fn manifest(text: &str) -> (Vec<String>, BTreeMap<String, (String, u64)>) {
-    let field = |line: &str| {
-        line.split_once(": ")
-            .map(|(_, value)| value.trim_end_matches(',').trim_matches('"').to_string())
-            .unwrap()
-    };
-    let mut head = Vec::new();
-    let mut files = BTreeMap::new();
-    let lines: Vec<&str> = text.lines().map(str::trim).collect();
-    for (i, line) in lines.iter().enumerate() {
-        if line.starts_with("\"name\"")
-            || line.starts_with("\"version\"")
-            || line.starts_with("\"platform\"")
-        {
-            head.push(field(line));
-        }
-        if line.starts_with("\"path\"") {
-            files.insert(
-                field(line),
-                (field(lines[i + 1]), field(lines[i + 2]).parse().unwrap()),
-            );
-        }
-    }
-    (head, files)
 }
 
 #[test]

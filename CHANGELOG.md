@@ -219,6 +219,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Cleanup after emu#020 to 061 (emu#065): shared helpers for hex, JSON strings
   and UART frame bits; no behaviour change. Review report
   `docs/reviews/2026-12-19-065-cleanup.md`, bug tickets 066 to 068. (Z)
+- Cleanup after emu#090, 098, 097, 018, 043 (emu#099): shared helpers of the
+  package tests, one "no cache folder" text in the ROM lookup, docs of the
+  Windows package; no behaviour change. Review report
+  `docs/reviews/2026-12-26-099-cleanup.md`, bug tickets 101 to 103. (Z)
 - An emulator error after the client connected (example `EMU012`) is sent to
   the engine as `bye` `P0014` `endpoint error: <EMU code>: <message>` before
   the connection closes (before: closed without a reason). Stderr and exit

@@ -899,10 +899,14 @@ pub mod run {
         Ok(())
     }
 
+    /// Bytes as lowercase hex, two digits each.
+    fn hex(data: &[u8]) -> String {
+        data.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     fn uart_tx(bench: &mut Bench, gpio: u32) -> Result<(), String> {
         let data = [0x55, gpio as u8, 0xa5];
-        let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
-        let line = format!("{gpio} uart-tx {hex}");
+        let line = format!("{gpio} uart-tx {}", hex(&data));
         let reply = bench.expect(&line, "ok")?;
         let pin = name(gpio);
         let got: Vec<u8> = reply
@@ -931,10 +935,7 @@ pub mod run {
         bench.expect(&line, "ok")?;
         bench.send_bytes(gpio, &data);
         bench.driven.insert(gpio);
-        let want = format!(
-            "rx {}",
-            data.iter().map(|b| format!("{b:02x}")).collect::<String>()
-        );
+        let want = format!("rx {}", hex(&data));
         let reply = bench.next_line()?;
         if reply.text != want {
             return Err(format!(
