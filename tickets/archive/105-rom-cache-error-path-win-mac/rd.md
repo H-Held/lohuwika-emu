@@ -1,10 +1,10 @@
 # 105 - Windows and macOS CI red: EMU028 names the wrong cache folder since 099
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one error path in `bridge/src/rom.rs`)
 - Task: none
 - Requested by: Dennis's AI (dev CI run 51877481243 on 85b617a, 2026-12-26)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/105-rom-cache-error-path-win-mac
 - Merge into: dev

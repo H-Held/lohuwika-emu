@@ -99,3 +99,4 @@
 | 099 | Cleanup after 090 to 043 (5 tickets since 096) | done | 2026-12-26 | dev | [099](099-cleanup/SUMMARY.md) |
 | 103 | AVR package tests: "Text file busy" when two copies start at once | done | 2026-12-26 | dev | [103](103-avr-package-copy-text-busy/SUMMARY.md) |
 | 104 | STM32 and RTL tests: same ETXTBSY race as 103 when they start a copied program | done | 2026-12-26 | dev | [104](104-stm32-rtl-copy-text-busy/SUMMARY.md) |
+| 105 | Windows and macOS CI red: EMU028 names the wrong cache folder since 099 | done | 2026-12-26 | dev | [105](105-rom-cache-error-path-win-mac/SUMMARY.md) |
