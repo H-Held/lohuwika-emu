@@ -232,8 +232,71 @@ fn package_copy(dir: &Path) -> PathBuf {
     let pkg = dir.join("pkg");
     std::fs::create_dir_all(&pkg).unwrap();
     let copy = pkg.join(exe.file_name().unwrap());
-    std::fs::copy(exe, &copy).unwrap();
+    copy_program(exe, &copy);
     copy
+}
+
+/// Copies the program `from` to `to`, so that it can be started at once.
+///
+/// emu#103: on Linux `cp` writes the copy, not this process. A write
+/// descriptor of this process is inherited by every child that another test
+/// thread forks, until that child calls `exec`. Starting the copy in that
+/// window fails with `ETXTBSY` ("Text file busy"). Writing to another name and
+/// renaming does not help: the open descriptor belongs to the same file.
+fn copy_program(from: &Path, to: &Path) {
+    #[cfg(target_os = "linux")]
+    {
+        let status = Command::new("cp").arg(from).arg(to).status().unwrap();
+        assert!(
+            status.success(),
+            "cp {} {}: {status}",
+            from.display(),
+            to.display()
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        std::fs::copy(from, to).unwrap();
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn package_copy_starts_while_other_threads_spawn() {
+    // emu#103: other test threads start programs while `package_copy` runs.
+    // The copy must still start at once, without `Text file busy`.
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-pkgbusy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let stop = Arc::new(AtomicBool::new(false));
+    let spawners: Vec<_> = (0..4)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
+                        .arg("--version")
+                        .output()
+                        .unwrap();
+                }
+            })
+        })
+        .collect();
+    let mut failures = Vec::new();
+    for i in 0..50 {
+        let exe = package_copy(&dir.join(i.to_string()));
+        match Command::new(&exe).arg("--version").output() {
+            Ok(output) if output.status.success() => {}
+            other => failures.push(format!("copy {i}: {other:?}")),
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    for spawner in spawners {
+        spawner.join().unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]
@@ -902,7 +965,10 @@ mod speed_medium {
         let exe = package_copy(&dir);
         let bridge = dir.join("pkg/emulators/simavr/lohuwika-emu-simavr");
         std::fs::create_dir_all(bridge.parent().unwrap()).unwrap();
-        std::fs::copy(root().join("downloads/simavr/lohuwika-emu-simavr"), &bridge).unwrap();
+        copy_program(
+            &root().join("downloads/simavr/lohuwika-emu-simavr"),
+            &bridge,
+        );
         let work = dir.join("work");
         std::fs::create_dir_all(&work).unwrap();
         let blink = root().join(firmware("blink.hex"));
