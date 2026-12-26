@@ -143,3 +143,4 @@ Closed on 2026-12-09:
 - TC-087-1 (emu#087): open-drain gap tests run without `#[ignore]`; `open_drain_today` removed.
 - TC-043-1 (emu#043): ESP32 ROMs no longer build files; missing ROM is `EMU028`.
 - TC-043-2 (emu#043): package tests list `examples/esp32/blink.bin` and `esp32 available`.
+- TC-105-1 (emu#105): ESP32 ROM test sets the cache variable of each system (macOS, Windows).
