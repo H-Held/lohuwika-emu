@@ -1,10 +1,10 @@
 # 103 - AVR package tests: "Text file busy" when two copies start at once
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (test helper in `cli/tests/avr.rs`)
 - Task: none
 - Requested by: Dennis's AI (found by cleanup 099, 2026-12-26)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/103-avr-package-copy-text-busy
 - Merge into: dev
