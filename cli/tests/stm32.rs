@@ -351,7 +351,7 @@ fn list_targets_status_follows_the_fetch() {
 #[cfg(target_os = "linux")]
 fn program_copy(folder: &Path) -> PathBuf {
     let program = folder.join("lohuwika-emu");
-    std::fs::copy(env!("CARGO_BIN_EXE_lohuwika-emu"), &program).unwrap();
+    common::copy_program(Path::new(env!("CARGO_BIN_EXE_lohuwika-emu")), &program);
     program
 }
 

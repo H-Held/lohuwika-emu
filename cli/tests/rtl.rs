@@ -174,7 +174,7 @@ mod linux {
     /// Copy of the program as `<folder>/lohuwika-emu` (emu#018).
     fn program_copy(folder: &Path) -> PathBuf {
         let exe = folder.join("lohuwika-emu");
-        std::fs::copy(env!("CARGO_BIN_EXE_lohuwika-emu"), &exe).unwrap();
+        common::copy_program(Path::new(env!("CARGO_BIN_EXE_lohuwika-emu")), &exe);
         exe
     }
 

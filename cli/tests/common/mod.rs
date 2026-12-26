@@ -10,7 +10,7 @@
 #![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -176,7 +176,10 @@ pub fn copy_program(from: &Path, to: &Path) {
 /// programs, and starts each copy with `--version` at once. Panics with every
 /// start that failed, for example with `Text file busy`.
 #[cfg(target_os = "linux")]
-pub fn copies_start_while_other_threads_spawn(dir: &Path, copy: &dyn Fn(&Path) -> PathBuf) {
+pub fn copies_start_while_other_threads_spawn(
+    dir: &Path,
+    copy: &dyn Fn(&Path) -> std::path::PathBuf,
+) {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     let _ = std::fs::remove_dir_all(dir);
