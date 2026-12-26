@@ -1,10 +1,10 @@
 # 104 - STM32 and RTL tests: same ETXTBSY race as 103 when they start a copied program
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (test helper; reuse the approach of 103)
 - Task: none
 - Requested by: Dennis's AI (found by ticket 103, 2026-12-26)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/104-stm32-rtl-copy-text-busy
 - Merge into: dev
