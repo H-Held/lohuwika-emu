@@ -6,7 +6,7 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 105 | [Windows and macOS CI red: EMU028 names the wrong cache folder since 099](105-rom-cache-error-path-win-mac/rd.md) | ready | easy | none | dev | none |
+| 105 | [Windows and macOS CI red: EMU028 names the wrong cache folder since 099](105-rom-cache-error-path-win-mac/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 101 | [package.ps1: Python probe stops the script under Windows PowerShell 5.1](101-package-ps1-python-probe/rd.md) | ready | easy | none | dev | none |
 | 102 | [package.ps1: x86_64 check also passes on Windows ARM64](102-package-ps1-x64-check/rd.md) | ready | easy | none | dev | none |
 | 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | blocked | easy | none | dev | decision [100](../decisions/open/2026-12-25-100-ci-esp32-package.md) |
