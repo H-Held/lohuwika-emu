@@ -236,6 +236,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- STM32 and RTL package tests (emu#104): `cli/tests/stm32.rs` and
+  `cli/tests/rtl.rs` write their program copy with `copy_program` of emu#103,
+  now shared in `cli/tests/common/`, so they cannot fail with `Text file busy`
+  (`ETXTBSY`); new stress tests `program_copy_starts_while_other_threads_spawn`
+  in both. Tests only, no product change. (Z)
 - AVR package tests (emu#103): `cli/tests/avr.rs` no longer fails with
   `Text file busy` (`ETXTBSY`) when other test threads start programs while
   the program copy is written. On Linux `cp` writes the copy, so no child

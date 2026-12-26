@@ -98,3 +98,4 @@
 | 043 | ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3 | done | 2026-12-25 | dev | [043](043-esp32-rom-in-package/SUMMARY.md) |
 | 099 | Cleanup after 090 to 043 (5 tickets since 096) | done | 2026-12-26 | dev | [099](099-cleanup/SUMMARY.md) |
 | 103 | AVR package tests: "Text file busy" when two copies start at once | done | 2026-12-26 | dev | [103](103-avr-package-copy-text-busy/SUMMARY.md) |
+| 104 | STM32 and RTL tests: same ETXTBSY race as 103 when they start a copied program | done | 2026-12-26 | dev | [104](104-stm32-rtl-copy-text-busy/SUMMARY.md) |
