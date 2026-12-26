@@ -32,6 +32,7 @@ Push, CI run on Linux, Windows, macOS; full run under the lock; merge.
 ## Test changes
 
 - TC-105-1: see `docs/TEST_CHANGES.md`.
+- TC-105-2: `bridge/tests/rom.rs` expected `cache/rom`; Windows has `cache\rom` (CI run 51926479037). Found after TC-105-1 made the earlier failure go away? No: `bridge` tests run before `cli`, so this one failed on Windows since emu#043 too.
 
 ## Open problems
 
