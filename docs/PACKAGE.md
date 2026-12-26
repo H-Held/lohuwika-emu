@@ -160,8 +160,9 @@ loads `libgcrypt.so.20`, `libgpg-error.so.0` and `libz.so.1` from
 
 ## Windows x86_64 package (R1, R8)
 
-Content per the R1 table: `lohuwika-emu.exe`, QEMU (`esp32s3`), Renode
-portable (`stm32f4`, `stm32g0`) and the example firmware of these targets.
+Content per the R1 table: `lohuwika-emu.exe`, QEMU (`esp32s3`, `esp32`),
+Renode portable (`stm32f4`, `stm32g0`) and the example firmware of these
+targets (`esp32` only when `downloads/examples/esp32/` is there, emu#043).
 Not on Windows: simavr (`atmega328p`) and Verilator (`rtl_verilator`,
 emu#019).
 
@@ -179,7 +180,7 @@ emu#019).
    `upstream/windows/` of the source archive: the Windows package points to
    the same source archive.
 2. Windows: copy `downloads/esp32/qemu-win/` and the built examples
-   (`downloads/examples/esp32s3/`, `stm32/f4/`, `stm32/g0/`) from the Linux
+   (`downloads/examples/esp32s3/`, `esp32/`, `stm32/f4/`, `stm32/g0/`) from the Linux
    build, run `scripts\fetch-stm32.ps1` (Renode for Windows), commit state
    clean, then `scripts\package.ps1`. Output `dist\` :
    `lohuwika-emu-<version>-x86_64-pc-windows-msvc.zip` (same layout as Linux,
@@ -196,4 +197,4 @@ Checked 2026-12-11 under Wine 10 on Linux (no Windows machine at hand):
 package layout shows `esp32s3 available`; the cross-built QEMU with only its
 bundled DLLs boots the `blink` example in the ESP32-S3 machine with the
 bridge object and reports the first ROM UART byte on its line protocol.
-A run on real Windows comes with the CI job (`tickets/018-prebuilt-emulators/package-job.yml`).
+A run on real Windows comes with the CI job (`tickets/archive/018-prebuilt-emulators/package-job.yml`).
