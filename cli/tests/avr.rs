@@ -236,6 +236,45 @@ fn package_copy(dir: &Path) -> PathBuf {
     copy
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn package_copy_starts_while_other_threads_spawn() {
+    // emu#103: other test threads start programs while `package_copy` runs.
+    // The copy must still start at once, without `Text file busy`.
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = std::env::temp_dir().join(format!("lohuwika-emu-pkgbusy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let stop = Arc::new(AtomicBool::new(false));
+    let spawners: Vec<_> = (0..4)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    Command::new(env!("CARGO_BIN_EXE_lohuwika-emu"))
+                        .arg("--version")
+                        .output()
+                        .unwrap();
+                }
+            })
+        })
+        .collect();
+    let mut failures = Vec::new();
+    for i in 0..50 {
+        let exe = package_copy(&dir.join(i.to_string()));
+        match Command::new(&exe).arg("--version").output() {
+            Ok(output) if output.status.success() => {}
+            other => failures.push(format!("copy {i}: {other:?}")),
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    for spawner in spawners {
+        spawner.join().unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 #[test]
 fn package_layout_is_found_from_any_directory() {
     // emu#018 R7: `<exe dir>/emulators/...` is found whatever the working
