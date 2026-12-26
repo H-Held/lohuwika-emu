@@ -129,6 +129,7 @@ pub fn find(rom: &Rom<'_>, source: &Lookup<'_>) -> Result<PathBuf, Error> {
     let fail = |cause: String| Error::RomImage {
         text: format!("{chip} ROM '{name}' not available: {cause}; {manual}"),
     };
+    let no_cache = || fail("no cache folder (HOME or LOCALAPPDATA unset)".to_string());
     let mismatch = |path: &Path, found: &str| {
         fail(format!(
             "'{}' has SHA-256 {found}, expected {sha256}",
@@ -152,8 +153,7 @@ pub fn find(rom: &Rom<'_>, source: &Lookup<'_>) -> Result<PathBuf, Error> {
         if found != sha256 {
             return Err(mismatch(file, &found));
         }
-        let dir = cache_rom
-            .ok_or_else(|| fail("no cache folder (HOME or LOCALAPPDATA unset)".to_string()))?;
+        let dir = cache_rom.ok_or_else(no_cache)?;
         let result = install(&dir, name, |part| {
             fs::copy(file, part)
                 .map(|_| ())
@@ -172,8 +172,7 @@ pub fn find(rom: &Rom<'_>, source: &Lookup<'_>) -> Result<PathBuf, Error> {
             };
         }
     }
-    let dir = cache_rom
-        .ok_or_else(|| fail("no cache folder (HOME or LOCALAPPDATA unset)".to_string()))?;
+    let dir = cache_rom.ok_or_else(no_cache)?;
     if file_sha256(&dir.join(name)).is_ok_and(|found| found == sha256) {
         return Ok(dir);
     }
