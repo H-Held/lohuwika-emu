@@ -144,3 +144,4 @@ Closed on 2026-12-09:
 - TC-043-1 (emu#043): ESP32 ROMs no longer build files; missing ROM is `EMU028`.
 - TC-043-2 (emu#043): package tests list `examples/esp32/blink.bin` and `esp32 available`.
 - TC-105-1 (emu#105): ESP32 ROM test sets the cache variable of each system (macOS, Windows).
+- TC-105-2 (emu#105): ROM lookup test joins the cache folder per part (Windows).
