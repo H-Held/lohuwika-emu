@@ -70,3 +70,11 @@ None.
 ## Last complete PROGRESS.md
 
 Commit 15a6a32.
+
+## Coordinator note (2026-12-26)
+
+The pre-merge full run had 5 failures that passed alone. The coordinator ran
+the full suite again on dev 85b617a (`cargo test --workspace --release
+--locked --no-fail-fast`): 816 passed, 1 failed. The failure was
+`avr::package_layout_is_found_from_any_directory` with `ExecutableFileBusy`,
+the race of ticket 103. The espnow and hygiene failures did not repeat.
