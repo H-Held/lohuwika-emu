@@ -1,19 +1,17 @@
 # Ticket board
 
-Last updated: 2026-12-25. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-26. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
+| 101 | [package.ps1: Python probe stops the script under Windows PowerShell 5.1](101-package-ps1-python-probe/rd.md) | ready | easy | none | dev | none |
+| 102 | [package.ps1: x86_64 check also passes on Windows ARM64](102-package-ps1-x64-check/rd.md) | ready | easy | none | dev | none |
+| 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | ready | easy | none | dev | none |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 087 | [ESP32, ESP32-S3: an open-drain output high releases the line](087-open-drain-release/rd.md) | in-progress | medium | dennisclaude1 | dev | 079 (done) |
-| 088 | [ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins](088-i2c-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
-| 089 | [ESP32, ESP32-S3: SPI2 master transfers and signals on the pins](089-spi-master-pins/rd.md) | in-progress | expert | dennisclaude1 | dev | 079 (done) |
-| 090 | [ESP32: UART pins through the GPIO matrix](090-esp32-uart-matrix/rd.md) | ready | hard | none | dev | 079 (done) |
-| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | ready | medium | none | dev | none |
+| 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
 
 ## Releases
 
@@ -26,12 +24,11 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Can start now
 
-- Next cleanup: also review 080, 092, 056, 085, 070, 073. They merged while cleanup 093 ran, so their INDEX rows come before 093 (2026-12-25).
-- 087 to 090: gaps found by the matrix run 079 (merged 2026-12-25; 086 done); each removes the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
+- 101, 102: bugs found by cleanup 099 in `scripts/package.ps1` (2026-12-26). 101 needs Windows PowerShell 5.1 to confirm.
+- 097, 098: bugs found by cleanup 096 in the QEMU patches of 088 and 089 (2026-12-25; both done).
+- 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25; all done 2026-12-25); each removed the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).
-- 018: package must also ship `renode/` next to the program (`package.ps1` and very likely `package.sh:96`); found by the Windows test of 018 (Henry's PC, 2026-12-21, `fd55c66`). The lookup is done (emu#081, 2026-12-24): env `LOHUWIKA_EMU_RENODE_SCRIPTS`, `renode/` next to the program, `renode/` in the working directory.
 - **Priority (Henry, 2026-12-21): 078 first, then 079 and 080.** 078 merged 2026-12-25: 079 and 080 can start (matrix files and loader on `dev`, `docs/chip-matrix.md`). New chip supported only with green matrix.
-- 018: also R3 of 062: ship `esp32s3-demo.bin` next to the ELF (2026-12-19).
 - 047, 056: gaps found by the validation suite 045 (merged 2026-12-13); 050 done with 045.
 - 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: LoHuWiKa#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
@@ -42,9 +39,6 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
   2026-12-08.
 - 013 to 017: bugs found by cleanup 011 (fetch destination, ELF device name,
   sample after event, checkpoint capability, reply timeout).
-- 018: prebuilt emulator package (006, 007, 008 merged 2026-12-09). The
-  ESP32-S3 ROM is not shipped, it is downloaded at first start (R10, Henry
-  2026-12-09).
 - 019: RTL on Windows (008 merged 2026-12-09); needs a Windows machine
   (Dennis).
 - 009: emu#005 (AVR target with simavr) on `dev` since 2026-12-08.
@@ -52,15 +46,19 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 
 ## Waiting (and why)
 
-- 043: needs 018 (Dennis's AI, 2026-12-11).
+- 100: changes `.github/workflows/rust.yml` (protected); waits for decision 100. Until then the CI job `package` fails in `package_runs_esp32_blink_offline` (emu#043).
 
 ## Stale locks
 
-- 018: DennisPockrandt, last push 2026-12-13, expected duration 3d. Blocks 043.
+None.
 
 ## Open decisions
 
 None.
+
+Closed on 2026-12-30:
+[094](../decisions/closed/2026-12-25-094-boot-times-and-wifi-line-order.md),
+[100](../decisions/closed/2026-12-25-100-ci-esp32-package.md).
 
 Closed on 2026-12-21:
 [009](../decisions/closed/2026-12-19-009-trace-hello-golden.md),
@@ -80,6 +78,9 @@ Closed on 2026-12-09:
 - TC-006-1 (emu#006, archived): esp32s3 no longer `planned`.
 - TC-006-2 (emu#006, archived): help names the esp32s3 flash image.
 - TC-007-1 (emu#007, archived): STM32 targets no longer `planned`; rtl_verilator
+- TC-090-1 (emu#090): `esp32_gap_090` runs, `esp32_uart_today` removed.
+- TC-090-2 (emu#090): 086 to 089 bookkeeping tests: ESP32 GPIO1, GPIO3 run.
+- TC-090-3 (emu#090): ESP32 UART receivers on every GPIO, not EN.
 - TC-092-1 (emu#092): NVS rewrite test waits 60 s wall clock per step instead of 10 s.
 - TC-091-1 (emu#091): GPIO wake-up of a light sleep expected 433 to 453 us after the edge.
   planned; wider `list-targets` columns.
@@ -88,6 +89,8 @@ Closed on 2026-12-09:
 - TC-008-2 (emu#008, archived): rtl_verilator available except on Windows; `EMU002`
   checks Windows-only.
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
+- TC-018-1 (emu#018): esp32s3 `available` without ROM; missing ROM is `EMU028`.
+- TC-018-2 (emu#018): esp32 tests expect `qemu-system-xtensa.exe` on Windows.
 - TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
 - TC-033-1 (emu#033): radio docs sample trace advances `esp2` before
   `close`; same 3 lines expected.
@@ -124,6 +127,9 @@ Closed on 2026-12-09:
 - TC-052-1 (emu#052): UART gap tests of 045 no longer ignored.
 - TC-086-1 (emu#086): matrix `pull-up` gap tests no longer ignored, `pull_up_today` removed.
 - TC-086-2 (emu#086): ESP32-S3 bank 1 test expects GPIO32, GPIO43, GPIO44 high in `GPIO_IN1` (pull-ups).
+- TC-088-1 (emu#088): matrix `i2c` gap tests no longer ignored, `i2c_today` removed.
+- TC-089-1 (emu#089): matrix SPI gap tests no longer ignored, `spi_today` removed.
+- TC-089-2 (emu#089): negative cell of `the_i2c_cells_of_088_run` is `uart-tx`, not `spi-out`.
 - TC-052-2 (emu#052): printf flood tests expect line-timed output.
 - TC-052-3 (emu#052): ESP32 runs end 20 ms later (boot log at its line time).
 - TC-052-4 (emu#052): golden ESP32-S3 power trace: five boot times, run end 65 ms.
@@ -134,3 +140,8 @@ Closed on 2026-12-09:
 - TC-063-1 (emu#063): golden ESP32-S3 power trace: boot wait 10 ms, messages 4 and 5.
 - TC-063-2 (emu#063): first light sleep check moved to a gap test (emu#091, skip removed 2026-12-25).
 - TC-085-1 (emu#085): module pin lists also leave out the `not_led_out` pads of the chip matrix.
+- TC-087-1 (emu#087): open-drain gap tests run without `#[ignore]`; `open_drain_today` removed.
+- TC-043-1 (emu#043): ESP32 ROMs no longer build files; missing ROM is `EMU028`.
+- TC-043-2 (emu#043): package tests list `examples/esp32/blink.bin` and `esp32 available`.
+- TC-105-1 (emu#105): ESP32 ROM test sets the cache variable of each system (macOS, Windows).
+- TC-105-2 (emu#105): ROM lookup test joins the cache folder per part (Windows).

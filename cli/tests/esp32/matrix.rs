@@ -64,29 +64,10 @@ pub const ESP32S3: Chip = Chip {
 };
 
 /// Gap of the emulator for a cell (rule of emu#045 R5): ticket and reason.
-/// The cell runs in an ignored test until the ticket is done.
-pub fn gap(chip: &str, gpio: u32, function: Function) -> Option<&'static str> {
-    let esp32 = chip == "esp32";
-    Some(match function {
-        _ if esp32 && (gpio == 1 || gpio == 3) => {
-            "emu#090: UART0 cannot move off GPIO1 and GPIO3 (no UART routes in the ESP32 \
-             GPIO matrix), so the console pins cannot be tested"
-        }
-        Function::OpenDrain => {
-            "emu#087: open-drain output 1 reads its own 1, not the level of the line"
-        }
-        Function::I2c => "emu#088: no I2C edges on SCL",
-        Function::SpiOut | Function::SpiIn => {
-            "emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"
-        }
-        Function::UartTx if esp32 && gpio != 10 => {
-            "emu#090: UART1 TX stays on GPIO10 (IO_MUX), not on the routed pad"
-        }
-        Function::UartRx if esp32 && gpio != 9 => {
-            "emu#090: uart input on a routed pad is refused (P0010 ... has no UART receiver)"
-        }
-        _ => return None,
-    })
+/// The cell runs in an ignored test until the ticket is done. No gap is open
+/// since emu#090 (2026-12-25); the next one adds its cells here.
+pub fn gap(_chip: &str, _gpio: u32, _function: Function) -> Option<&'static str> {
+    None
 }
 
 /// Closed gap of a cell: the ticket that fixed it. Its gap test still runs
@@ -96,9 +77,25 @@ pub fn fixed(chip: &str, gpio: u32, function: Function) -> Option<&'static str> 
     // ESP32 pads whose pull resistors the RTC IO block sets.
     const RTC_PULLS: [u32; 12] = [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33];
     match function {
-        _ if esp32 && (gpio == 1 || gpio == 3) => None,
+        _ if esp32 && (gpio == 1 || gpio == 3) => Some(
+            "emu#090: UART0 cannot move off GPIO1 and GPIO3 (no UART routes in the ESP32 \
+             GPIO matrix), so the console pins cannot be tested",
+        ),
+        Function::UartTx if esp32 && gpio != 10 => {
+            Some("emu#090: UART1 TX stays on GPIO10 (IO_MUX), not on the routed pad")
+        }
+        Function::UartRx if esp32 && gpio != 9 => {
+            Some("emu#090: uart input on a routed pad is refused (P0010 ... has no UART receiver)")
+        }
         Function::PullUp if !esp32 || RTC_PULLS.contains(&gpio) => {
             Some("emu#086: an open input with the internal pull-up reads 0")
+        }
+        Function::OpenDrain => {
+            Some("emu#087: open-drain output 1 reads its own 1, not the level of the line")
+        }
+        Function::I2c => Some("emu#088: no I2C edges on SCL"),
+        Function::SpiOut | Function::SpiIn => {
+            Some("emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read")
         }
         _ => None,
     }
@@ -202,7 +199,8 @@ fn every_cell_is_counted() {
 fn the_pull_up_cells_of_086_run() {
     // emu#086 C3 (R3): no `pull-up` cell is a gap; the cells of its gap test
     // run in the every-cell tests. Negative: a cell outside emu#086 (ESP32
-    // GPIO5, a digital pad) is not among them, GPIO1 stays gap emu#090.
+    // GPIO5, a digital pad) is not among them; GPIO1 belongs to emu#090.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090).
     for (chip, want) in [("esp32", 12), ("esp32s3", 45)] {
         let cells = plan(&builtin(chip));
         let pulls: Vec<&Cell> = cells
@@ -211,18 +209,219 @@ fn the_pull_up_cells_of_086_run() {
             .collect();
         let of_086: Vec<&&Cell> = pulls
             .iter()
-            .filter(|c| fixed(chip, c.gpio, c.function).is_some())
+            .filter(|c| fixed(chip, c.gpio, c.function).is_some_and(|t| t.starts_with("emu#086")))
             .collect();
         assert_eq!(of_086.len(), want, "{chip}");
         for cell in &pulls {
-            let ok = cell.status == Status::Run || (chip == "esp32" && [1, 3].contains(&cell.gpio));
-            assert!(ok, "{chip}: GPIO{} pull-up {:?}", cell.gpio, cell.status);
+            assert_eq!(
+                cell.status,
+                Status::Run,
+                "{chip}: GPIO{} pull-up",
+                cell.gpio
+            );
         }
     }
     assert_eq!(fixed("esp32", 5, Function::PullUp), None);
     assert_eq!(fixed("esp32", 4, Function::PullDown), None);
-    assert_eq!(fixed("esp32", 1, Function::PullUp), None);
-    assert!(gap("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
+    assert!(fixed("esp32", 1, Function::PullUp).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::PullUp), None);
+}
+
+#[test]
+fn the_open_drain_cells_of_087_run() {
+    // emu#087 R4: no `open-drain` cell is a gap; the cells of its gap test
+    // run in the every-cell tests. Negative: `output` is not among them,
+    // ESP32 GPIO1 belongs to emu#090.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090).
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let drains: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::OpenDrain)
+            .collect();
+        assert!(!drains.is_empty(), "{chip}");
+        for cell in &drains {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(
+                fixed(chip, cell.gpio, cell.function).is_some_and(|t| t.starts_with("emu#087")),
+                !console,
+                "{chip}: GPIO{}",
+                cell.gpio
+            );
+            assert_eq!(
+                cell.status,
+                Status::Run,
+                "{chip}: GPIO{} open-drain",
+                cell.gpio
+            );
+        }
+    }
+    assert_eq!(fixed("esp32", 4, Function::Output), None);
+    assert!(fixed("esp32", 1, Function::OpenDrain).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::OpenDrain), None);
+}
+
+/// emu#088: SDA at each rising SCL edge between the start and the stop
+/// condition (the rise of the stop itself left out), and the times of the rising SCL edges. Levels start at
+/// 0 (fresh session).
+pub fn i2c_wire(scl: &[(u64, u8)], sda: &[(u64, u8)]) -> Result<(Vec<u8>, Vec<u64>), String> {
+    let mut events: Vec<(u64, bool, u8)> = scl.iter().map(|&(t, l)| (t, true, l)).collect();
+    events.extend(sda.iter().map(|&(t, l)| (t, false, l)));
+    events.sort_by_key(|e| e.0);
+    let (mut c, mut d) = (0u8, 0u8);
+    let (mut started, mut stopped) = (false, false);
+    let (mut bits, mut rises) = (Vec::new(), Vec::new());
+    for (t, is_scl, level) in events {
+        if is_scl {
+            if started && c == 0 && level == 1 {
+                bits.push(d);
+                rises.push(t);
+            }
+            c = level;
+        } else {
+            if c == 1 && d == 1 && level == 0 && !started {
+                started = true;
+            } else if c == 1 && d == 0 && level == 1 && started {
+                // The SCL rise of the stop condition carries no bit.
+                bits.pop();
+                rises.pop();
+                stopped = true;
+                break;
+            }
+            d = level;
+        }
+    }
+    if !started {
+        return Err("no start condition (SDA falls while SCL is high)".to_string());
+    }
+    if !stopped {
+        return Err(format!("no stop condition after the bits {bits:?}"));
+    }
+    Ok((bits, rises))
+}
+
+#[test]
+fn an_i2c_wire_without_start_or_stop_is_refused() {
+    // emu#088, the decoder of the I2C tests (negative): SCL clocks without a
+    // start, and a start without a stop, are found.
+    let scl = [(0, 1), (10, 0), (20, 1), (30, 0)];
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1)]),
+        Err("no start condition (SDA falls while SCL is high)".to_string())
+    );
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1), (5, 0)]),
+        Err("no stop condition after the bits [0]".to_string())
+    );
+    let scl = [(0, 1), (10, 0), (20, 1), (30, 0), (40, 1)];
+    assert_eq!(
+        i2c_wire(&scl, &[(0, 1), (5, 0), (15, 1), (35, 0), (45, 1)]),
+        Ok((vec![1], vec![20]))
+    );
+}
+
+#[test]
+fn the_i2c_cells_of_088_run() {
+    // emu#088 R2: no `i2c` cell is a gap; the cells of its gap test run in
+    // the every-cell tests. Negative: `output` is not among them, ESP32
+    // GPIO1 belongs to emu#090.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090); the
+    // negative cell `uart-tx` of TC-089-2 is closed by emu#090, so `output`
+    // (never a gap) takes its place.
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let i2c: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.function == Function::I2c)
+            .collect();
+        assert!(!i2c.is_empty(), "{chip}");
+        for cell in &i2c {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(
+                fixed(chip, cell.gpio, cell.function).is_some_and(|t| t.starts_with("emu#088")),
+                !console,
+                "{chip}: GPIO{}",
+                cell.gpio
+            );
+            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{} i2c", cell.gpio);
+        }
+    }
+    assert_eq!(fixed("esp32", 4, Function::Output), None);
+    assert_eq!(gap("esp32", 4, Function::Output), None);
+    assert!(fixed("esp32", 1, Function::I2c).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::I2c), None);
+}
+
+#[test]
+fn the_spi_cells_of_089_run() {
+    // emu#089 R3: no `spi-out` or `spi-in` cell is a gap; the cells of its
+    // gap test run in the every-cell tests. Negative: ESP32 GPIO1 belongs to
+    // emu#090, `output` is not among the cells of emu#089.
+    // TC-090-2: GPIO1 and GPIO3 run since emu#090 (were gap emu#090).
+    for chip in ["esp32", "esp32s3"] {
+        let cells = plan(&builtin(chip));
+        let spi: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| matches!(c.function, Function::SpiOut | Function::SpiIn))
+            .collect();
+        assert!(!spi.is_empty(), "{chip}");
+        for cell in &spi {
+            let console = chip == "esp32" && [1, 3].contains(&cell.gpio);
+            assert_eq!(cell.status, Status::Run, "{chip}: GPIO{}", cell.gpio);
+            let of_089 =
+                fixed(chip, cell.gpio, cell.function).is_some_and(|t| t.starts_with("emu#089"));
+            assert_eq!(of_089, !console, "{chip}: GPIO{}", cell.gpio);
+        }
+    }
+    assert_eq!(fixed("esp32s3", 4, Function::Output), None);
+    assert!(fixed("esp32", 1, Function::SpiOut).is_some_and(|t| t.starts_with("emu#090")));
+    assert_eq!(gap("esp32", 1, Function::SpiOut), None);
+}
+
+/// emu#089: MOSI at each rising SCLK edge (mode 0) and the times of the
+/// rising edges. Levels start at 0 (fresh session); SCLK must end low.
+pub fn spi_wire(sclk: &[(u64, u8)], mosi: &[(u64, u8)]) -> Result<(Vec<u8>, Vec<u64>), String> {
+    let level_at = |t: u64| {
+        mosi.iter()
+            .take_while(|&&(at, _)| at <= t)
+            .last()
+            .map_or(0, |&(_, level)| level)
+    };
+    let mut c = 0u8;
+    let (mut bits, mut rises) = (Vec::new(), Vec::new());
+    for &(t, level) in sclk {
+        if c == 0 && level == 1 {
+            bits.push(level_at(t));
+            rises.push(t);
+        }
+        c = level;
+    }
+    if rises.is_empty() {
+        return Err("no rising SCLK edge".to_string());
+    }
+    if c != 0 {
+        return Err(format!("SCLK ends high after {} rising edges", rises.len()));
+    }
+    Ok((bits, rises))
+}
+
+#[test]
+fn an_spi_wire_that_ends_high_is_refused() {
+    // emu#089, the decoder of the SPI tests (negative): no clock, and a clock
+    // that stays high, are found; MOSI is read at the rising edge.
+    assert_eq!(
+        spi_wire(&[], &[(0, 1)]),
+        Err("no rising SCLK edge".to_string())
+    );
+    assert_eq!(
+        spi_wire(&[(10, 1), (20, 0), (30, 1)], &[]),
+        Err("SCLK ends high after 2 rising edges".to_string())
+    );
+    let mosi = [(5, 1), (25, 0)];
+    assert_eq!(
+        spi_wire(&[(10, 1), (20, 0), (30, 1), (40, 0)], &mosi),
+        Ok((vec![1, 0], vec![10, 30]))
+    );
 }
 
 #[test]
@@ -700,10 +899,14 @@ pub mod run {
         Ok(())
     }
 
+    /// Bytes as lowercase hex, two digits each.
+    fn hex(data: &[u8]) -> String {
+        data.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     fn uart_tx(bench: &mut Bench, gpio: u32) -> Result<(), String> {
         let data = [0x55, gpio as u8, 0xa5];
-        let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
-        let line = format!("{gpio} uart-tx {hex}");
+        let line = format!("{gpio} uart-tx {}", hex(&data));
         let reply = bench.expect(&line, "ok")?;
         let pin = name(gpio);
         let got: Vec<u8> = reply
@@ -732,10 +935,7 @@ pub mod run {
         bench.expect(&line, "ok")?;
         bench.send_bytes(gpio, &data);
         bench.driven.insert(gpio);
-        let want = format!(
-            "rx {}",
-            data.iter().map(|b| format!("{b:02x}")).collect::<String>()
-        );
+        let want = format!("rx {}", hex(&data));
         let reply = bench.next_line()?;
         if reply.text != want {
             return Err(format!(
@@ -1133,133 +1333,256 @@ mod speed_medium {
         run_chip(&ESP32S3, Mode::Gap("emu#086"));
     }
 
+    // TC-087-1: emu#087 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
     fn esp32_gap_087() {
         // R5: the cells of emu#087; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#087"));
     }
 
+    // TC-087-1: emu#087 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#087: open-drain output 1 reads its own 1, not the level of the line"]
     fn esp32s3_gap_087() {
         // R5: the cells of emu#087; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#087"));
     }
 
+    // TC-088-1: emu#088 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#088: no I2C edges on SCL"]
     fn esp32_gap_088() {
         // R5: the cells of emu#088; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#088"));
     }
 
+    // TC-088-1: emu#088 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#088: no I2C edges on SCL"]
     fn esp32s3_gap_088() {
         // R5: the cells of emu#088; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#088"));
     }
 
+    // TC-089-1: emu#089 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"]
     fn esp32_gap_089() {
         // R5: the cells of emu#089; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#089"));
     }
 
+    // TC-089-1: emu#089 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#089: SPI2 master transfers never end, no SCLK edges, MISO not read"]
     fn esp32s3_gap_089() {
         // R5: the cells of emu#089; fail until it is done.
         run_chip(&ESP32S3, Mode::Gap("emu#089"));
     }
 
+    // TC-090-1: emu#090 done, `#[ignore]` removed, body unchanged.
     #[test]
-    #[ignore = "gap emu#090: UART pins do not go through the ESP32 GPIO matrix; console pins untestable"]
     fn esp32_gap_090() {
         // R5: the cells of emu#090; fail until it is done.
         run_chip(&ESP32, Mode::Gap("emu#090"));
     }
 
-    /// R5: today's behaviour of each gap (fails once the gap is fixed; then the
-    /// ignored gap test loses its `#[ignore]` and this test goes).
-    mod today {
+    /// emu#087: push-pull keeps its own output, open-drain 0 drives 0,
+    /// whatever the host drives (C2, R2).
+    mod drive {
+        use super::super::run::{Bench, Kind};
+        use super::super::{ESP32, ESP32S3, builtin};
+
+        #[test]
+        fn push_pull_and_open_drain_low_keep_their_own_level() {
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = Bench::open(chip, &builtin(chip.id), Kind::In, false);
+                bench.start_cell();
+                for (host, line, want) in [
+                    (0, "4 push-pull 1", "ok 1"),
+                    (1, "4 push-pull 0", "ok 0"),
+                    (1, "4 open-drain 0", "ok 0"),
+                ] {
+                    bench.drive(4, host);
+                    if let Err(e) = bench.expect(line, want) {
+                        panic!("{}: host drives {host}: {e}", chip.id);
+                    }
+                }
+                bench.close();
+            }
+        }
+    }
+
+    /// emu#090: ESP32 UART pins through the GPIO matrix, negative checks
+    /// (C2). The positive cells run in `esp32_gap_090` and the every-cell
+    /// test.
+    mod uart {
         use super::super::run::{Bench, Kind, name};
-        use super::super::{Chip, ESP32, ESP32S3, builtin};
+        use super::super::{ESP32, builtin};
+        use lohuwika_emu_bridge::protocol::Message;
 
-        fn open<'a>(chip: &'a Chip, kind: Kind, console: bool) -> Bench<'a> {
-            let mut bench = Bench::open(chip, &builtin(chip.id), kind, console);
+        #[test]
+        fn esp32_uart_tx_leaves_the_io_mux_pin() {
+            // UART1 TX routed to GPIO4: bytes on GPIO4 only, none on the
+            // IO_MUX pin GPIO10.
+            let mut bench = Bench::open(&ESP32, &builtin("esp32"), Kind::Out, false);
             bench.start_cell();
-            bench
-        }
-
-        // TC-086-1: `pull_up_today` (GPIO4 open with the pull-up read 0)
-        // removed with emu#086 (rd.md R3); the gap tests above check it.
-
-        #[test]
-        fn open_drain_today() {
-            // emu#087: host drives 0, open-drain 1 still reads 1.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::In, false);
-                bench.drive(4, 0);
-                bench.expect("4 open-drain 1", "ok 1").unwrap();
-                bench.close();
-            }
-        }
-
-        #[test]
-        fn i2c_today() {
-            // emu#088: an address probe gives no edge on SCL.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::Out, false);
-                let reply = bench.command("4 i2c").unwrap();
-                assert!(reply.text.starts_with("ok"), "{}: {}", chip.id, reply.text);
-                assert_eq!(reply.edges(4), [], "{}", chip.id);
-                bench.close();
-            }
-        }
-
-        #[test]
-        fn spi_today() {
-            // emu#089: the transfer times out (ESP_ERR_TIMEOUT 263), no edge.
-            for chip in [&ESP32, &ESP32S3] {
-                let mut bench = open(chip, Kind::Out, false);
-                let reply = bench.expect("4 spi-out", "err timeout 263").unwrap();
-                assert_eq!(reply.edges(4), [], "{}", chip.id);
-                bench.close();
-            }
-        }
-
-        #[test]
-        fn esp32_uart_today() {
-            // emu#090: UART1 TX routed to GPIO4 comes out on GPIO10.
-            let mut bench = open(&ESP32, Kind::Out, false);
             let reply = bench.expect("4 uart-tx 55", "ok").unwrap();
             let pins: Vec<String> = reply
                 .events
                 .iter()
                 .filter_map(|m| match m {
-                    lohuwika_emu_bridge::protocol::Message::Uart(u) => Some(u.pin.clone()),
+                    Message::Uart(u) => Some(u.pin.clone()),
                     _ => None,
                 })
                 .collect();
-            assert_eq!(pins, [name(10)]);
+            assert_eq!(pins, [name(4)]);
             bench.close();
-            // Input on a routed pad ends the session with P0010.
-            let mut bench = open(&ESP32, Kind::In, false);
-            bench.expect("4 uart-rx 1", "ok").unwrap();
-            bench.send_bytes(4, b"x");
-            assert!(bench.next_line().is_err());
+        }
+
+        #[test]
+        fn esp32_uart_rx_on_a_pad_without_route_is_dropped() {
+            // UART1 RX routed to GPIO4: bytes on GPIO5 reach no UART, the
+            // firmware reads nothing, EMU013 once for GPIO5, the session
+            // goes on.
+            let mut bench = Bench::open(&ESP32, &builtin("esp32"), Kind::In, false);
+            for _ in 0..2 {
+                bench.start_cell();
+                bench.expect("4 uart-rx 1", "ok").unwrap();
+                bench.send_bytes(5, b"x");
+                let reply = bench.next_line().unwrap();
+                assert_eq!(reply.text, "rx ");
+            }
+            bench.start_cell();
+            bench.expect("4 reset", "ok").unwrap();
             let stderr = bench.close();
-            assert_eq!(
-                stderr,
-                "error P0010: invalid value for 'pin' in 'uart': pin 'GPIO4' has no UART receiver\n"
+            let warning =
+                "warning EMU013: UART RX bytes on GPIO5 dropped, no UART listens on this pin\n";
+            assert_eq!(stderr.matches(warning).count(), 1, "{stderr}");
+        }
+    }
+
+    /// R5: today's behaviour of each gap (fails once the gap is fixed; then the
+    /// ignored gap test loses its `#[ignore]` and this test goes). No gap is
+    /// open since emu#090; the next one adds its test here.
+    mod today {
+        // TC-086-1: `pull_up_today` (GPIO4 open with the pull-up read 0)
+        // removed with emu#086 (rd.md R3); the gap tests above check it.
+
+        // TC-087-1: `open_drain_today` (host at 0, open-drain 1 read its own
+        // 1) removed with emu#087 (rd.md R4); the gap tests above check it.
+
+        // TC-088-1: `i2c_today` (an address probe gave no edge on SCL)
+        // removed with emu#088 (rd.md R2); the gap tests above check it.
+
+        // TC-089-1: `spi_today` (the transfer timed out, no edge) removed
+        // with emu#089 (rd.md R3); the gap tests above check it.
+
+        // TC-090-1: `esp32_uart_today` (UART1 TX routed to GPIO4 came out on
+        // GPIO10, input on GPIO4 was P0010, UART0 did not move) removed with
+        // emu#090 (rd.md R3); `esp32_gap_090` and `uart` above check it.
+    }
+
+    /// emu#088 R1: the wire of an address probe of 0x3c (no device) with SCL
+    /// on GPIO4 and SDA on the partner pin, both chips.
+    mod i2c {
+        use super::super::run::{Bench, Kind};
+        use super::super::{Chip, ESP32, ESP32S3, builtin, i2c_wire};
+
+        fn probe(chip: &Chip) {
+            let mut bench = Bench::open(chip, &builtin(chip.id), Kind::Out, false);
+            bench.start_cell();
+            // Negative (no device answers): NACK, ESP_ERR_NOT_FOUND (261),
+            // no hang (cell limit).
+            let reply = match bench.expect("4 i2c", "ok 261") {
+                Ok(reply) => reply,
+                Err(e) => panic!("{}: {e}", chip.id),
+            };
+            let sda = chip.partners.0;
+            let (bits, rises) = match i2c_wire(&reply.edges(4), &reply.edges(sda)) {
+                Ok(wire) => wire,
+                Err(e) => panic!("{}: SCL GPIO4, SDA GPIO{sda}: {e}", chip.id),
+            };
+            // Address 0x3c and write bit (0x78), then the released ACK bit
+            // (NACK): 9 clocks.
+            assert_eq!(bits, [0, 1, 1, 1, 1, 0, 0, 0, 1], "{}", chip.id);
+            // 100 kHz within 1 %: 8 periods between the first and the ninth
+            // rising edge.
+            let period = (rises[8] - rises[0]) / 8;
+            assert!(
+                (9_900_000..=10_100_000).contains(&period),
+                "{}: SCL period {period} ps, expected 10 us",
+                chip.id
             );
-            // UART0 does not move: no ready line on GPIO22.
-            let bench = open(&ESP32, Kind::Out, true);
-            assert!(bench.ready.starts_with("no ready line"), "{}", bench.ready);
+            // Negative: a pin without the I2C signals shows no edge.
+            assert_eq!(reply.edges(5), [], "{}", chip.id);
             bench.close();
+        }
+
+        #[test]
+        fn esp32_address_probe_on_the_pins() {
+            probe(&ESP32);
+        }
+
+        #[test]
+        fn esp32s3_address_probe_on_the_pins() {
+            probe(&ESP32S3);
+        }
+    }
+
+    /// emu#089 R1: one byte 0xa5 at 1 MHz, mode 0, SCLK on GPIO4, MOSI on
+    /// the partner pin, both chips.
+    mod spi {
+        use super::super::run::{Bench, Kind};
+        use super::super::{Chip, ESP32, ESP32S3, builtin, spi_wire};
+
+        /// 1 ms in ps.
+        const MS: u64 = 1_000_000_000;
+
+        fn byte_out(chip: &Chip) {
+            let mut bench = Bench::open(chip, &builtin(chip.id), Kind::Out, false);
+            bench.start_cell();
+            let reply = match bench.expect("4 spi-out", "ok") {
+                Ok(reply) => reply,
+                Err(e) => panic!("{}: {e}", chip.id),
+            };
+            let mosi = chip.partners.0;
+            let sclk = reply.edges(4);
+            let (bits, rises) = match spi_wire(&sclk, &reply.edges(mosi)) {
+                Ok(wire) => wire,
+                Err(e) => panic!("{}: SCLK GPIO4, MOSI GPIO{mosi}: {e}", chip.id),
+            };
+            // 8 clock pulses, 0xa5 MSB first.
+            assert_eq!(sclk.len(), 16, "{}: SCLK edges {sclk:?}", chip.id);
+            assert_eq!(bits, [1, 0, 1, 0, 0, 1, 0, 1], "{}", chip.id);
+            // 1 MHz within 1 %: 7 periods between the first and the eighth
+            // rising edge.
+            let period = (rises[7] - rises[0]) / 7;
+            assert!(
+                (990_000..=1_010_000).contains(&period),
+                "{}: SCLK period {period} ps, expected 1 us",
+                chip.id
+            );
+            // The transfer ends within 1 ms, and the firmware has its end
+            // (the answer) within 1 ms after the last edge. The bus and device
+            // setup before the first edge is not part of the transfer.
+            let (first, last) = (sclk[0].0, sclk[sclk.len() - 1].0);
+            assert!(
+                last - first < MS && reply.answered - last < MS,
+                "{}: SCLK from {} ps to {} ps, answer at {} ps after the command",
+                chip.id,
+                first - reply.sent,
+                last - reply.sent,
+                reply.answered - reply.sent
+            );
+            // Negative: a pin without the SPI signals shows no edge.
+            assert_eq!(reply.edges(5), [], "{}", chip.id);
+            bench.close();
+        }
+
+        #[test]
+        fn esp32_byte_on_the_pins() {
+            byte_out(&ESP32);
+        }
+
+        #[test]
+        fn esp32s3_byte_on_the_pins() {
+            byte_out(&ESP32S3);
         }
     }
 }

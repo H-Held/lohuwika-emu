@@ -27,15 +27,15 @@ use crate::wifi::World;
 use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
+#[cfg(not(windows))]
 pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
-/// ESP32-S3 ROM image, part of the QEMU source (`pc-bios/`).
-pub const ROM: &str = "downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin";
-/// ESP32 ROM images (PRO and APP core), fetched by
-/// `scripts/fetch-esp32-rom.sh` with pinned SHA-256 (emu#021 R4).
-pub const ESP32_ROMS: [&str; 2] = [
-    "downloads/esp32/rom/esp32-v3-rom.bin",
-    "downloads/esp32/rom/esp32-v3-rom-app.bin",
-];
+/// QEMU of the Windows package (`scripts/build-qemu-windows.sh`, emu#018 R1).
+#[cfg(windows)]
+pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa.exe";
+/// Null device for QEMU's log file (`-D`): `/dev/null` does not exist on Windows.
+const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+/// ESP32 ROM images (PRO and APP core) of `scripts/fetch-esp32-rom.sh`
+/// (emu#021 R4) in the development layout.
 const ESP32_ROM_DIR: &str = "downloads/esp32/rom";
 const BIOS_DIR: &str = "downloads/esp32/qemu/share/qemu";
 /// Virtual ns per instruction: 2^ICOUNT_SHIFT.
@@ -75,8 +75,12 @@ pub struct Chip {
     /// eFuse blocks as QEMU reads them from a file, with this base MAC
     /// address (emu#026).
     efuses: fn([u8; 6]) -> Vec<u8>,
-    /// Files QEMU needs besides [`PROGRAM`].
-    roms: &'static [&'static str],
+    /// ROM images found or downloaded at start ([`crate::rom`], emu#018
+    /// R10, emu#043): searched before `data_dirs`.
+    roms: &'static [crate::rom::Rom<'static>],
+    /// Development folder of `roms` (`downloads/...`, also looked up in the
+    /// package).
+    rom_dir: &'static str,
     /// QEMU data folders (`-L`), searched in this order.
     data_dirs: &'static [&'static str],
     uart_tx_pin: fn(&str) -> String,
@@ -111,7 +115,9 @@ pub static ESP32S3: Chip = Chip {
     strapping: &["GPIO0", "GPIO3", "GPIO45", "GPIO46"],
     efuse_device: "nvram.esp32s3.efuse",
     efuses: esp32s3_efuses,
-    roms: &[ROM],
+    // The ROM is not shipped in the package (emu#018 R10).
+    roms: &[crate::rom::ESP32S3_ROM],
+    rom_dir: BIOS_DIR,
     data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32s3_uart_tx_pin,
     // SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF at reset of the QEMU
@@ -140,7 +146,8 @@ pub static ESP32: Chip = Chip {
         ("GPIO10", "GPIO9"),
         ("GPIO17", "GPIO16"),
     ],
-    uart_routing: false,
+    // emu#090: UART0 to UART2 through the GPIO matrix, as emu#040.
+    uart_routing: true,
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
     adc: &[
         36, 37, 38, 39, 32, 33, 34, 35, // ADC1
@@ -151,8 +158,10 @@ pub static ESP32: Chip = Chip {
     strapping: &["GPIO0", "GPIO2", "GPIO5", "GPIO12", "GPIO15"],
     efuse_device: "nvram.esp32.efuse",
     efuses: esp32_efuses,
-    roms: &ESP32_ROMS,
-    data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
+    // Not shipped in the package either (emu#043).
+    roms: &crate::rom::ESP32_ROMS,
+    rom_dir: ESP32_ROM_DIR,
+    data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
     // The ESP32 machine has no clock tree model.
     clock_hz: None,
@@ -608,11 +617,7 @@ impl Wifi {
 }
 
 fn check_files(chip: &Chip, firmware: &Path) -> Result<(), Error> {
-    let files: Vec<&Path> = std::iter::once(PROGRAM)
-        .chain(chip.roms.iter().copied())
-        .map(Path::new)
-        .collect();
-    require_files(chip.id, "esp32", &files)?;
+    require_files(chip.id, "esp32", &[Path::new(PROGRAM)])?;
     check_flash_image(chip, firmware)
 }
 
@@ -629,6 +634,27 @@ fn start_child(
     // QEMU and never change the firmware file (emu#023).
     let drive = format!("file={},if=mtd,format=raw,snapshot=on", flash.display());
     let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
+    // ROM images: from their variable, the development folder, the cache or
+    // a download (emu#018 R10, emu#043); the package does not ship them.
+    // Searched first, then the data folders of the chip, found next to the
+    // program (R7).
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for rom in chip.roms {
+        let dir = crate::rom::find(
+            rom,
+            &crate::rom::Lookup {
+                env: std::env::var_os(rom.env).map(PathBuf::from),
+                build_dir: Some(crate::paths::resolve(chip.rom_dir)),
+                cache: crate::paths::cache_dir(),
+                download: &|file| crate::rom::curl_download_from(rom.url, file),
+            },
+        )?;
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs.extend(chip.data_dirs.iter().map(|dir| crate::paths::resolve(dir)));
+    let dirs: Vec<String> = dirs.iter().map(|dir| dir.display().to_string()).collect();
     let mut args = vec![
         "-M",
         chip.id,
@@ -645,10 +671,10 @@ fn start_child(
         "-no-reboot",
         // qemu_log ("Adding SPI flash device") off stderr.
         "-D",
-        "/dev/null",
+        NULL_DEVICE,
     ];
-    for dir in chip.data_dirs {
-        args.extend(["-L", dir]);
+    for dir in &dirs {
+        args.extend(["-L", dir.as_str()]);
     }
     let object = if radio {
         "lohuwika-emu,id=lohuwika,wifi=on"
@@ -1058,6 +1084,26 @@ mod tests {
         assert_eq!(frame_bits("7O1"), 10);
     }
 
+    /// emu#018 R1: the log goes to a null device that exists on this system
+    /// (`/dev/null` is no file on Windows: QEMU stopped with "could not open").
+    #[test]
+    fn log_goes_to_the_null_device_of_this_system() {
+        let device = std::fs::OpenOptions::new().write(true).open(NULL_DEVICE);
+        assert!(device.is_ok(), "{NULL_DEVICE}: {device:?}");
+        assert_eq!(NULL_DEVICE == "NUL", cfg!(windows));
+    }
+
+    /// emu#018 R1: the program name has the suffix of this system, so the
+    /// availability check (`Path::exists`) finds `qemu-system-xtensa.exe`.
+    #[test]
+    fn program_has_the_executable_suffix_of_this_system() {
+        let suffix = std::env::consts::EXE_SUFFIX;
+        assert!(
+            PROGRAM.ends_with(&format!("qemu-system-xtensa{suffix}")),
+            "{PROGRAM}"
+        );
+    }
+
     #[test]
     fn esp32_pins_and_uart_names() {
         // emu#021 R1: the datasheet GPIOs, UART0 to UART2 default pins.
@@ -1080,16 +1126,19 @@ mod tests {
 
     #[test]
     fn uart_receivers_follow_the_routing() {
-        // emu#040: ESP32-S3 routes UART RX through the GPIO matrix, any
-        // GPIO may receive; the ESP32 keeps its default RX pins.
+        // emu#040, emu#090: both chips route UART RX through the GPIO
+        // matrix, any GPIO may receive; EN never does.
         for pin in ["GPIO44", "GPIO18", "GPIO46", "GPIO3", "GPIO2"] {
             assert!(uart_receiver(&ESP32S3, pin), "{pin}");
         }
-        for pin in ["EN", "GPIO", "GPIOx", "U2RXD"] {
-            assert!(!uart_receiver(&ESP32S3, pin), "{pin}");
+        for pin in ["GPIO3", "GPIO9", "GPIO16", "GPIO4", "GPIO23", "GPIO39"] {
+            assert!(uart_receiver(&ESP32, pin), "{pin}");
         }
-        assert!(uart_receiver(&ESP32, "GPIO3"));
-        assert!(!uart_receiver(&ESP32, "GPIO46"));
+        for chip in [&ESP32S3, &ESP32] {
+            for pin in ["EN", "GPIO", "GPIOx", "U2RXD"] {
+                assert!(!uart_receiver(chip, pin), "{} {pin}", chip.id);
+            }
+        }
         assert_eq!(gpio_number("GPIO46"), Some(46));
         assert_eq!(gpio_number("EN"), None);
     }

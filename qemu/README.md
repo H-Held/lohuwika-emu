@@ -117,8 +117,61 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     have no pull resistor. Pull-down or no pull reads 0. Pull-up and
     pull-down both on read 1 (the chip's level is undefined; assumed).
     Number 0023 belongs to emu#091.
+  - `0025`: an open-drain output 1 releases the line (emu#087): a pad with
+    `GPIO_PINn_PAD_DRIVER` that outputs `GPIO_OUT` 1 reads in `GPIO_IN`,
+    `GPIO_IN1`, interrupts and wake-up the level outside (the engine's
+    level, else the pull-up): wired AND. Output 0 drives 0; push-pull pads
+    read their own output. Peripheral signals through the GPIO matrix are
+    not covered. The endpoint still reports level 1 for a released pad:
+    the protocol has no released level. Numbers 0023 and 0024 belong to
+    emu#091 and emu#086; one line of context, so it applies with and
+    without 0024.
+  - `0027`: I2C master signals on the GPIO matrix pins (emu#088), both
+    chips. The ESP32 I2C model (`hw/i2c/esp32_i2c.c`) plays each
+    transaction as steps of SCL and SDA (start, 8 bits and the acknowledge
+    clock per byte, stop) at the times of its timing registers (ESP32: APB
+    80 MHz; ESP32-S3: `I2C_SCLK` and its divider); interrupts, RX bytes,
+    done bits and `BUS_BUSY` follow the wire. The pins of
+    `I2CEXTn_SCL_OUT` and `I2CEXTn_SDA_OUT` report the master's own drive
+    (released: 1). A NACK where an ACK is expected ends with a stop. The
+    ESP32-S3 machine gets two instances with its registers (opcodes, 8
+    commands, FSM reset, bus clear) and no device on the bus; the ESP32 bus
+    keeps its `tmp105` at 0x48. Devices on the host side cannot answer
+    (no ACK, no data from the pins). Numbers 0023 to 0026 belong to
+    emu#091, emu#086, emu#087 and emu#094 (its branch). emu#097: after an
+    address NACK with ack check off, the rest of the `WRITE` goes out as
+    data bytes that no device takes (before: the next byte started a new
+    transfer as an address); a command that adds no line change (after
+    `END`) keeps the levels of SCL and SDA; the ESP32 stop hold time has
+    14 bits (the other ESP32 fields 10 bits, the ESP32-S3 fields 9 bits).
+  - `0028`: GPSPI2 master of both chips (emu#089), new model
+    `hw/misc/lohuwika_esp32_gpspi.c` above the machine's SPI2 region
+    (ESP32 HSPI, ESP32-S3 FSPI). A user transaction (`SPI_CMD.USR`) plays
+    SCLK, MOSI and CS0 to CS2 (ESP32-S3: CS5) as GPIO matrix signals at
+    the rate of `SPI_CLOCK` (80 MHz APB; ESP32-S3 also XTAL 40 MHz) and
+    samples MISO from the pad of SPIQ (matrix pin, constant, or the IO_MUX
+    pin); then the done bit (ESP32 `SPI_SLAVE.TRANS_DONE`, ESP32-S3
+    `SPI_DMA_INT_RAW.TRANS_DONE`) and its interrupt. Phases command,
+    address, dummy, data out, data in; full duplex; bit order; W0 to W15
+    (W8 with the high part bits). Not modelled: slave mode, DMA, dual,
+    quad and octal lines, the direct IO_MUX outputs, CS setup and hold
+    times, MISO delay. ESP32: `GPIO_FUNCn_IN_SEL_CFG` is kept (offset
+    0x130). GPIO model: a pad that the matrix gives the signal of a
+    peripheral without a model, with the peripheral's output enable
+    (`OEN_SEL` 0), is not driven; the boot leaves the SPI0 flash signals
+    on ESP32 GPIO7 to GPIO11 with `GPIO_ENABLE` set, which drove those pads
+    low. Numbers 0025 to 0027 belong to emu#087, emu#094 and emu#088.
+    8 and 16 bit reads and writes take their bytes of the register; a
+    write keeps the other bytes (emu#098).
+  - `0029`: UART pins of the ESP32 GPIO matrix (emu#090), as `0008`: the
+    ESP32 GPIO model reports the TX and RX pins of UART0, UART1 and UART2
+    (signals 14, 17, 198; IO_MUX pins GPIO1/GPIO3, GPIO10/GPIO9,
+    GPIO17/GPIO16) to the bridge, from `GPIO_FUNCn_OUT_SEL_CFG` and
+    `GPIO_FUNCn_IN_SEL_CFG` (kept since `0028`). Numbers 0026 to 0028
+    belong to emu#094, emu#088 and emu#089.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
+  The package finds them at start (emu#043, `docs/PACKAGE.md`).
 - The hook ABI for device models: `bridge/include/lohuwika_emu.h`
   (`LOHUWIKA_EMU_ABI` 1).
 

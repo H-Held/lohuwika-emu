@@ -153,9 +153,11 @@ fn default_uart_pins_are_the_datasheet_ones() {
             assert_eq!((r.chip.uart_tx_pin)(&n.to_string()), name(*tx));
         }
     }
-    // Negative: ESP32 UART RX only on the default pins (no matrix model).
-    assert!(!uart_receiver(&ESP32, "GPIO4"));
+    // TC-090-3: since emu#090 the ESP32 routes UART RX through the GPIO
+    // matrix (was: only the default pins). Negative: EN never receives.
+    assert!(uart_receiver(&ESP32, "GPIO4"));
     assert!(uart_receiver(&ESP32, "GPIO16"));
+    assert!(!uart_receiver(&ESP32, "EN"));
 }
 
 #[test]

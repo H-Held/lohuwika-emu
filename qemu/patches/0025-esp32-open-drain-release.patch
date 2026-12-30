@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#087): an open-drain output 1 releases the line. A pad with
+# GPIO_PINn_PAD_DRIVER that outputs GPIO_OUT 1 reads in GPIO_IN / GPIO_IN1
+# (and for interrupts and wake-up) the level outside: the engine's level,
+# else the pull-up (wired AND). Output 0 drives 0 as before. Push-pull pads
+# keep their own output. Peripheral signals through the GPIO matrix are not
+# covered. Both chips. Applies after 0022, with or without 0024 (emu#086);
+# number 0023 belongs to emu#091, 0024 to emu#086. One line of context, so
+# that the hunks do not depend on the lines 0024 changes.
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -131,2 +131,23 @@
+ 
++/* lohuwika-emu (emu#087): GPIO_PINn_PAD_DRIVER: open-drain pad */
++#define PIN_PAD_DRIVER      (1u << 2)
++
++/* lohuwika-emu (emu#087): open-drain pads with GPIO_OUT 1 release the line.
++ * GPIO_IN then shows the level outside (the engine's level, else the
++ * pull-up), as for an input pad: wired AND. Output 0 still drives 0. Only
++ * pads that output GPIO_OUT; peripheral signals are not covered. */
++static uint64_t esp32_gpio_released(Esp32GpioState *s)
++{
++    uint64_t out = s->gpio_out | (uint64_t)s->gpio_out1 << 32;
++    uint64_t od = 0;
++
++    for (unsigned pin = 0; pin < s->num_gpios && pin < ESP_GPIO_MAX_PINS; pin++) {
++        uint32_t cfg = s->func_out_off ? s->func_out_sel[pin] : SIG_GPIO_OUT;
++        if ((s->pin_regs[pin] & PIN_PAD_DRIVER) && FUNC_OUT_SEL(cfg) == SIG_GPIO_OUT) {
++            od |= 1ull << pin;
++        }
++    }
++    return od & out;
++}
++
+ /* lohuwika-emu (emu#046): level of every pad as GPIO_IN / GPIO_IN1 show it.
+@@ -136,3 +157,4 @@
+ {
+-    uint64_t enable = s->gpio_enable | (uint64_t)s->gpio_enable1 << 32;
++    uint64_t enable = (s->gpio_enable | (uint64_t)s->gpio_enable1 << 32) &
++                      ~esp32_gpio_released(s);   /* lohuwika-emu (emu#087) */
+     uint64_t out = s->gpio_out | (uint64_t)s->gpio_out1 << 32;

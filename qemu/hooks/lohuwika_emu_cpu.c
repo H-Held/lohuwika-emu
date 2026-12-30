@@ -7,8 +7,8 @@
  * emu#063: the sleep states of the chip, until their end nothing else.
  * emu#073: every sleep change also as a `sleep` line, also without `power 1`.
  * The time is the virtual clock at the instruction (WAITI ends its
- * translation block, -icount counts it exactly). The core reports only
- * after `power 1` from lohuwika-emu.
+ * translation block, -icount counts it exactly). The core reports the
+ * `power` lines only after `power 1` from lohuwika-emu.
  */
 
 #include <stddef.h>

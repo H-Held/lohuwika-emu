@@ -512,7 +512,8 @@ mod speed_medium {
             let names: Vec<&str> = channels.iter().map(|c| c.pin).collect();
             same_waveform(&with, &without, &names, end);
             for channel in channels {
-                let (period, high, active_high) = mode.expected(channel);
+                let expected = mode.expected(channel);
+                let (period, high, active_high) = expected;
                 let polarity = if active_high {
                     Polarity::High
                 } else {
@@ -525,9 +526,7 @@ mod speed_medium {
                 if shape != [(period * CYCLE, high * CYCLE, polarity)] {
                     failed.push(format!("{label}: pwm {shape:?}"));
                 }
-                if let Err(text) =
-                    check_edges(&pin_edges(&without, channel.pin), mode.expected(channel))
-                {
+                if let Err(text) = check_edges(&pin_edges(&without, channel.pin), expected) {
                     failed.push(format!("{label}: {text}"));
                 }
             }

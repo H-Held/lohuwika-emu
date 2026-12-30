@@ -87,3 +87,16 @@
 | 093 | Cleanup after 009 to 084 (5 tickets since 083) | done | 2026-12-25 | dev | [093](093-cleanup/SUMMARY.md) |
 | 091 | ESP32-S3: the first light sleep with timer wake-up is 1 % short | done | 2026-12-25 | dev | [091](091-first-light-sleep-short/SUMMARY.md) |
 | 086 | ESP32, ESP32-S3: internal pull-up of the pads | done | 2026-12-25 | dev | [086](086-esp32-pad-pulls/SUMMARY.md) |
+| 087 | ESP32, ESP32-S3: an open-drain output high releases the line | done | 2026-12-25 | dev | [087](087-open-drain-release/SUMMARY.md) |
+| 088 | ESP32, ESP32-S3: I2C master signals on the GPIO matrix pins | done | 2026-12-25 | dev | [088](088-i2c-pins/SUMMARY.md) |
+| 089 | ESP32, ESP32-S3: SPI2 master transfers and signals on the pins | done | 2026-12-25 | dev | [089](089-spi-master-pins/SUMMARY.md) |
+| 096 | Cleanup after 091 to 089 (5 tickets since 093) | done | 2026-12-25 | dev | [096](096-cleanup/SUMMARY.md) |
+| 090 | ESP32: UART pins through the GPIO matrix | done | 2026-12-25 | dev | [090](090-esp32-uart-matrix/SUMMARY.md) |
+| 098 | ESP32, ESP32-S3: 8 and 16 bit access to the SPI2 registers | done | 2026-12-25 | dev | [098](098-esp32-gpspi-sub-word-access/SUMMARY.md) |
+| 097 | ESP32, ESP32-S3: I2C write after an address NACK without ack check | done | 2026-12-25 | dev | [097](097-esp32-i2c-nack-without-ack-check/SUMMARY.md) |
+| 018 | Prebuilt emulator package for the installer | done | 2026-12-25 | dev | [018](018-prebuilt-emulators/SUMMARY.md) |
+| 043 | ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3 | done | 2026-12-25 | dev | [043](043-esp32-rom-in-package/SUMMARY.md) |
+| 099 | Cleanup after 090 to 043 (5 tickets since 096) | done | 2026-12-26 | dev | [099](099-cleanup/SUMMARY.md) |
+| 103 | AVR package tests: "Text file busy" when two copies start at once | done | 2026-12-26 | dev | [103](103-avr-package-copy-text-busy/SUMMARY.md) |
+| 104 | STM32 and RTL tests: same ETXTBSY race as 103 when they start a copied program | done | 2026-12-26 | dev | [104](104-stm32-rtl-copy-text-busy/SUMMARY.md) |
+| 105 | Windows and macOS CI red: EMU028 names the wrong cache folder since 099 | done | 2026-12-26 | dev | [105](105-rom-cache-error-path-win-mac/SUMMARY.md) |

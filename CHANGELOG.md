@@ -7,6 +7,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Prebuilt package (emu#018): `scripts/package.sh` (Linux x86_64, Ubuntu
+  22.04, bundled libraries) and `scripts/package.ps1` (Windows x86_64, QEMU
+  cross-built with MinGW-w64 by `scripts/build-qemu-windows.sh`), each with
+  emulators, examples, licences, sources and `manifest.json`; programs and
+  data found relative to the program; Renode platform files as `renode/`
+  next to the program, the demo flash image next to its ELF. (Y)
+- `esp32` in the package (emu#043): its two ROM images come from
+  `ESP32_ROM_PATH`, `ESP32_ROM_APP_PATH`, `downloads/esp32/rom/`, the cache
+  or a checked download at the first start, as the ESP32-S3 ROM (`EMU028`);
+  `list-targets` shows `esp32 available` with QEMU alone; the packages ship
+  `examples/esp32/`. (Z)
 - Matrix run (emu#079): firmware `examples/<chip>/matrix` (`esp32`,
   `esp32s3`) runs every function of the chip matrix on every pin it lists;
   `cli/tests/esp32/matrix.rs` drives and measures the pins and prints
@@ -208,6 +219,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Cleanup after emu#020 to 061 (emu#065): shared helpers for hex, JSON strings
   and UART frame bits; no behaviour change. Review report
   `docs/reviews/2026-12-19-065-cleanup.md`, bug tickets 066 to 068. (Z)
+- Test `missing_rom_is_emu028` (esp32) sets the cache variable of each
+  system, so it passes on macOS and Windows (emu#105); no product change.
+  (Z)
+- Cleanup after emu#090, 098, 097, 018, 043 (emu#099): shared helpers of the
+  package tests, one "no cache folder" text in the ROM lookup, docs of the
+  Windows package; no behaviour change. Review report
+  `docs/reviews/2026-12-26-099-cleanup.md`, bug tickets 101 to 103. (Z)
 - An emulator error after the client connected (example `EMU012`) is sent to
   the engine as `bye` `P0014` `endpoint error: <EMU code>: <message>` before
   the connection closes (before: closed without a reason). Stderr and exit
@@ -227,6 +245,52 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   wrote. The boot is about 56 us longer: ESP-IDF now calibrates the BBPLL
   when it leaves the crystal. Needs a new QEMU build
   (`sh scripts/build-qemu.sh`). (Z)
+- STM32 and RTL package tests (emu#104): `cli/tests/stm32.rs` and
+  `cli/tests/rtl.rs` write their program copy with `copy_program` of emu#103,
+  now shared in `cli/tests/common/`, so they cannot fail with `Text file busy`
+  (`ETXTBSY`); new stress tests `program_copy_starts_while_other_threads_spawn`
+  in both. Tests only, no product change. (Z)
+- AVR package tests (emu#103): `cli/tests/avr.rs` no longer fails with
+  `Text file busy` (`ETXTBSY`) when other test threads start programs while
+  the program copy is written. On Linux `cp` writes the copy, so no child
+  of the test process holds it open; new stress test
+  `package_copy_starts_while_other_threads_spawn`. Tests only, no product
+  change. (Z)
+- ESP32, ESP32-S3 (emu#097): I2C master edge cases. After an address NACK
+  with ack check off, the rest of the `WRITE` goes out as data bytes that
+  no device takes; before, a data byte such as 0x90 addressed the ESP32's
+  `tmp105`. A command that adds no line change after `END` keeps SCL and
+  SDA at their levels. The ESP32 stop hold time uses all 14 bits. QEMU
+  patch `0027`; run `sh scripts/build-qemu.sh` again. Test firmware
+  `examples/esp32/i2c_wire`, tests `cli/tests/esp32/i2c_wire.rs`. (Z)
+- ESP32, ESP32-S3 (emu#098): 8 and 16 bit writes to the SPI2 registers
+  change only their bytes; reads of that size give their bytes. Before, a
+  byte write to `W0 + 1` overwrote the whole word. QEMU patch `0028`; run
+  `sh scripts/build-qemu.sh` again. Test firmware `examples/esp32-spi-bytes`
+  (image `spi_bytes`). (Z)
+- ESP32 (emu#090): UART0, UART1 and UART2 pins follow the GPIO matrix, as
+  emu#040 for the ESP32-S3. `uart` outputs carry the routed TX pins (the
+  IO_MUX pin when not routed); a `uart` input on any GPIO reaches the UART
+  whose RX takes from it, else `EMU013` once per pin, instead of `P0010`.
+  UART0 can move off GPIO1 and GPIO3. QEMU patch `0029`. The `uart-tx`,
+  `uart-rx` cells and all cells of GPIO1 and GPIO3 of the matrix run pass. (Z)
+- ESP32, ESP32-S3 (emu#089): SPI2 master transfers end. SCLK, MOSI and CS
+  come out on the pads of the GPIO matrix at the rate of `SPI_CLOCK`, MISO
+  is read from its pad; then the done bit and its interrupt. A pad that the
+  GPIO matrix gives the signal of a peripheral without a model is no longer
+  driven by its `GPIO_ENABLE` bit. QEMU patch `0028`; run
+  `sh scripts/build-qemu.sh` again. The `spi-out` and `spi-in` cells of the
+  matrix run pass. (Z)
+- ESP32, ESP32-S3 (emu#087): an open-drain output 1 releases the line;
+  `GPIO_IN` reads the engine's level (wired AND), not the pad's own 1. QEMU
+  patch `0025`. The `open-drain` cells of the matrix run pass. Matrix
+  firmware command `push-pull <0|1>` reads a push-pull output back. (Z)
+- ESP32, ESP32-S3 (emu#088): an I2C master drives SCL and SDA on its GPIO
+  matrix pins: start, bits, acknowledge clocks and stop at the timing of
+  its registers (100 kHz probe: 10 us per clock). The ESP32-S3 machine has
+  I2C0 and I2C1 now (no device on the bus). Interrupts and `BUS_BUSY`
+  follow the wire. QEMU patch `0027`. The `i2c` cells of the matrix run
+  pass. (Z)
 - ESP32, ESP32-S3 (emu#086): an input pad that the engine has not driven
   reads 1 with the internal pull-up on, on every pad with a pull resistor.
   QEMU patch `0024`: ESP32-S3 IO_MUX in the GPIO model, ESP32 RTC IO pull
