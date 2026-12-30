@@ -8,9 +8,9 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 101 | [package.ps1: Python probe stops the script under Windows PowerShell 5.1](101-package-ps1-python-probe/rd.md) | ready | easy | none | dev | none |
 | 102 | [package.ps1: x86_64 check also passes on Windows ARM64](102-package-ps1-x64-check/rd.md) | ready | easy | none | dev | none |
-| 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | ready | easy | none | dev | none |
+| 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
-| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | ready | medium | none | dev | none |
+| 094 | [ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock](094-esp32s3-clock-after-light-sleep/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
 
 ## Releases

@@ -1,10 +1,10 @@
 # 100 - CI package jobs: ESP32 ROMs and examples for the esp32 package run
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (two CI steps and one `Need` line; CI runs only on tags or by hand)
 - Task: none
 - Requested by: Dennis's AI (found in emu#043, 2026-12-25)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/100-ci-esp32-package
 - Merge into: dev
