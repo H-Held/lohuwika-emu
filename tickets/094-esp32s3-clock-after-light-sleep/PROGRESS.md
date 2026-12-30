@@ -1,32 +1,16 @@
 # 094 - Progress
 
-Updated: 2026-12-25 10:05 UTC
+Updated: 2026-12-30 19:10 UTC
 
 ## State
 
-Blocked on Henry's decision
-`decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md`.
-The fix works: QEMU patch `qemu/patches/0026-esp32s3-clock-read-back.patch`
-and test `sleep::speed_medium::light_sleep_keeps_the_cpu_clock` are on this
-branch. Two existing tests fail with the fix; both need the decision (below).
-`dev` (with 0024) is merged into this branch.
+Done. Henry decided A on 2026-12-30
+([decision](../../decisions/closed/2026-12-25-094-boot-times-and-wifi-line-order.md)). `dev` is merged, QEMU built again with 0024
+to 0029, the four times measured again: exactly the decided values.
 
 ## Next step
 
-After answer A:
-
-1. `cli/tests/traces/esp32s3_power.power`: messages 2 to 5 get the times of
-   "Golden times" below, with comment `Test-Change TC-094-1` and the
-   decision file. Record TC-094-1 in the five places.
-2. `cli/tests/esp32/wifi.rs`, `SLEEP_RUN`: accept "woke 4" and
-   "wifi: disconnected 200" after the 7 s sleep in either order (they come
-   from two tasks), every other line unchanged and in order. Record it as
-   TC-094-2 in the five places.
-3. Full run, SUMMARY, archive, merge into `dev`. The coordinator then swaps
-   the shared QEMU (patch 0026).
-
-After answer B: close the ticket as `failed`, the firmware keeps 80 MHz
-after a light sleep.
+Full run, CI, merge.
 
 ## Decisions and assumptions
 
@@ -86,13 +70,11 @@ Messages 0, 1 unchanged; 6 to 9 are `*` and pass their UART checks (S
 | `cargo test --release --locked -p lohuwika-emu --test esp32 --no-fail-fast -- --test-threads=3` (before the dev merge) | 198 passed; 3 failed; 11 ignored. Failed: C5 and the two `wifi::speed_medium::sleep_turns_the_radio_off_*` |
 | sleep example on 0026 | first sleep 49664 us, second 50024 us (all `sleep::` tests pass) |
 | `cargo test --release --locked -p lohuwika-emu-bridge` (abi, matrix, protocol, target, wifi) | all pass |
-
-No full run yet: no merge before the decision.
+| 2026-12-30, after the merge of `dev`: `--test esp32 -- sleep power_states_of_waiti_and_clock only_the_two` | 14 passed; 0 failed |
 
 ## Test changes
 
-None yet. Planned: TC-094-1 (golden times), TC-094-2 (Wi-Fi line order),
-only with Henry's answer.
+TC-094-1 (boot times), TC-094-2 (order of two Wi-Fi lines), see [TEST_CHANGES.md](../../docs/TEST_CHANGES.md).
 
 ## Open problems
 
