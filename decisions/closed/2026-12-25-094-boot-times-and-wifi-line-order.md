@@ -2,7 +2,7 @@
 
 - Ticket: 094
 - Asked: 2026-12-25, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -42,4 +42,4 @@ Everything else. The fix and its test are on the ticket branch.
 
 ## Answer
 
-Only Henry's explicit answer, with date. Filled in by Henry's AI.
+Henry, 2026-12-30 (chat with his AI): A. Check the four times again after `dev` is merged into the ticket branch.

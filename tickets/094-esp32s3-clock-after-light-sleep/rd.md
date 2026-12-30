@@ -1,6 +1,6 @@
 # 094 - ESP32-S3: after a light sleep the CPU runs at 80 MHz instead of its clock
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (clock register model of QEMU; may move golden times)
 - Task: none
 - Requested by: emu#091 (found while measuring, 2026-12-25)
@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 091, 063, 053, 028
-- Decision: [094](../../decisions/open/2026-12-25-094-boot-times-and-wifi-line-order.md)
+- Decision: [094](../../decisions/closed/2026-12-25-094-boot-times-and-wifi-line-order.md)
 - Version impact: Z
 
 ## Goal
@@ -53,3 +53,4 @@ keep reading their reset values (`CPUPERIOD_SEL` 0: 80 MHz), see
 
 - 2026-12-25: found in emu#091 with a probe firmware; `esp_rom_delay_us(1000)`
   after the sleep takes 1000 us, so CCOUNT and ESP-IDF agree on 80 MHz.
+- 2026-12-30: decision A (Henry).

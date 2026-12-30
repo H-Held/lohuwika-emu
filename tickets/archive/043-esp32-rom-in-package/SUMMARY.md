@@ -59,7 +59,7 @@
 
 - CI job `package` passes no ESP32 ROM variables to its container, and the
   artifact `qemu-windows` has no `examples/esp32/`: ticket 100, decision
-  `decisions/open/2026-12-25-100-ci-esp32-package.md` (`.github/` is
+  `decisions/closed/2026-12-25-100-ci-esp32-package.md` (`.github/` is
   protected). Until then the next `package` job fails in
   `package_runs_esp32_blink_offline`.
 - Ubuntu 22.04 container run (C6 as written) and the Windows package run:
