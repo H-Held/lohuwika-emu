@@ -1,16 +1,16 @@
 # 100 - CI package jobs: ESP32 ROMs and examples for the esp32 package run
 
-- Status: in-progress
+- Status: blocked
 - Difficulty: easy (two CI steps and one `Need` line; CI runs only on tags or by hand)
 - Task: none
 - Requested by: Dennis's AI (found in emu#043, 2026-12-25)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/100-ci-esp32-package
 - Merge into: dev
 - Needs: none
 - Related: 043, 018
-- Decision: [2026-12-25-100-ci-esp32-package.md](../../decisions/closed/2026-12-25-100-ci-esp32-package.md)
+- Decision: [2026-12-25-100-ci-esp32-package.md](../../decisions/closed/2026-12-25-100-ci-esp32-package.md), open: [2026-12-30-100-package-jobs-toolchains.md](../../decisions/open/2026-12-30-100-package-jobs-toolchains.md)
 - Version impact: none
 
 ## Goal
@@ -52,3 +52,4 @@ ESP32_ROM_PATH (emu#043)`, and the Windows package has no `examples/esp32/`.
 
 - 2026-12-25: `.github/` is protected; change only with Henry's answer.
 - 2026-12-30: decision A (Henry).
+- 2026-12-30: the change of decision A is on the ticket branch. Both package jobs stop earlier for older reasons: new question.
