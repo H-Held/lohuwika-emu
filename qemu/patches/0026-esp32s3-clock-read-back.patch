@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#094): SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF of the
+# ESP32-S3 read the fields the firmware wrote, as on the chip. Before, they
+# read their reset values (PLL, 80 MHz). ESP-IDF saves the CPU clock before a
+# light sleep with rtc_clk_cpu_freq_get_config() and restores it after the
+# wake-up, so the firmware ran at 80 MHz after its first light sleep instead
+# of 160 MHz. The power messages and CCOUNT (0010, 0018) use the same fields.
+# Applies after 0001 to 0023 (scripts/build-qemu.sh).
+--- a/hw/xtensa/esp32s3_clk.c
++++ b/hw/xtensa/esp32s3_clk.c
+@@ -50,24 +50,20 @@
+ 
+ /*
+  * lohuwika-emu (emu#028): the CPU clock the firmware selects, for the power
+- * messages. Reads keep returning the reset values (the emulated CPU speed
+- * never changes), so ESP-IDF's read-modify-write of one field writes the
+- * reset value of the other fields: a field is taken from a write when it
+- * differs from its reset value, the clock source also when the write
+- * changes no divider.
++ * messages and CCOUNT (emu#053).
++ * emu#094: SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF read the fields the
++ * firmware wrote, as on the chip. ESP-IDF saves the clock before a light
++ * sleep from these reads and restores it after the wake-up.
+  */
+-static uint32_t lohuwika_sysclk;
+-static uint32_t lohuwika_cpuperconf;
+-
+-static uint64_t lohuwika_cpu_hz(void)
++static uint64_t lohuwika_cpu_hz(ESP32S3ClockState *s)
+ {
+-    uint32_t div = FIELD_EX32(lohuwika_sysclk, SYSTEM_SYSCLK_CONF, PRE_DIV_CNT) + 1;
++    uint32_t div = FIELD_EX32(s->sysclk, SYSTEM_SYSCLK_CONF, PRE_DIV_CNT) + 1;
+ 
+-    switch (FIELD_EX32(lohuwika_sysclk, SYSTEM_SYSCLK_CONF, SOC_CLK_SEL)) {
++    switch (FIELD_EX32(s->sysclk, SYSTEM_SYSCLK_CONF, SOC_CLK_SEL)) {
+     case 0: /* XTAL */
+-        return FIELD_EX32(lohuwika_sysclk, SYSTEM_SYSCLK_CONF, CLK_XTAL_FREQ) * 1000000ULL / div;
++        return FIELD_EX32(s->sysclk, SYSTEM_SYSCLK_CONF, CLK_XTAL_FREQ) * 1000000ULL / div;
+     case 1: /* PLL */
+-        switch (FIELD_EX32(lohuwika_cpuperconf, SYSTEM_CPU_PER_CONF, CPUPERIOD_SEL)) {
++        switch (FIELD_EX32(s->cpuperconf, SYSTEM_CPU_PER_CONF, CPUPERIOD_SEL)) {
+         case 0:
+             return 80000000;
+         case 1:
+@@ -92,27 +88,21 @@
+ 
+ static void lohuwika_clock_write(ESP32S3ClockState *s, hwaddr addr, uint32_t value)
+ {
+-    const uint32_t div = R_SYSTEM_SYSCLK_CONF_PRE_DIV_CNT_MASK;
+-    const uint32_t sel = R_SYSTEM_SYSCLK_CONF_SOC_CLK_SEL_MASK;
+-    const uint32_t period = R_SYSTEM_CPU_PER_CONF_CPUPERIOD_SEL_MASK;
+-    uint32_t diff;
++    /* Writable fields; CLK_XTAL_FREQ and CLK_DIV_EN are read-only. */
++    const uint32_t sysclk_rw = R_SYSTEM_SYSCLK_CONF_PRE_DIV_CNT_MASK |
++                               R_SYSTEM_SYSCLK_CONF_SOC_CLK_SEL_MASK;
++    const uint32_t cpuperconf_rw = R_SYSTEM_CPU_PER_CONF_CPUPERIOD_SEL_MASK |
++                                   R_SYSTEM_CPU_PER_CONF_PLL_FREQ_SEL_MASK |
++                                   R_SYSTEM_CPU_PER_CONF_CPU_WAIT_MODE_FORCE_ON_MASK |
++                                   R_SYSTEM_CPU_PER_CONF_CPU_WAITI_DELAY_NUM_MASK;
+ 
+     if (addr == A_SYSTEM_SYSCLK_CONF) {
+-        diff = value ^ s->sysclk;
+-        if (diff & div) {
+-            lohuwika_sysclk = (lohuwika_sysclk & ~div) | (value & div);
+-        }
+-        if ((diff & sel) || !(diff & div)) {
+-            lohuwika_sysclk = (lohuwika_sysclk & ~sel) | (value & sel);
+-        }
++        s->sysclk = (s->sysclk & ~sysclk_rw) | (value & sysclk_rw);
+     } else {
+-        diff = value ^ s->cpuperconf;
+-        if ((diff & period) || !(diff & ~period)) {
+-            lohuwika_cpuperconf = (lohuwika_cpuperconf & ~period) | (value & period);
+-        }
++        s->cpuperconf = (s->cpuperconf & ~cpuperconf_rw) | (value & cpuperconf_rw);
+     }
+-    lohuwika_set_cpu_clk(s, lohuwika_cpu_hz());
+-    lohuwika_emu_cpu_clock(lohuwika_cpu_hz());
++    lohuwika_set_cpu_clk(s, lohuwika_cpu_hz(s));
++    lohuwika_emu_cpu_clock(lohuwika_cpu_hz(s));
+ }
+ 
+ static uint64_t esp32s3_clock_read(void *opaque, hwaddr addr, unsigned int size)
+@@ -211,13 +201,11 @@
+ 
+     /* Bluetooth low-power clock at its reset values: divider 255, fractional
+      * divider 1/1, source the internal 8 MHz oscillator. */
+-    lohuwika_sysclk = s->sysclk;
+-    lohuwika_cpuperconf = s->cpuperconf;
+     /* The chip starts at the 40 MHz crystal, the registers of this model at
+      * the PLL. The ROM counts its waits (SYNC in download mode) for the
+      * crystal, so CCOUNT keeps 40 MHz until the firmware selects a clock. */
+     lohuwika_set_cpu_clk(s, 40000000);
+-    lohuwika_emu_cpu_clock_reset(lohuwika_cpu_hz());
++    lohuwika_emu_cpu_clock_reset(lohuwika_cpu_hz(s));
+ 
+     s->bt_lpck_div_int = 0xFF;
+     s->bt_lpck_div_frac = 0x02001001;

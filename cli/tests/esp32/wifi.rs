@@ -346,6 +346,45 @@ mod speed_medium {
         "done",
     ];
 
+    /// `lines` with "woke 4" before "wifi: disconnected 200" after the 7 s
+    /// sleep. Test-Change TC-094-2: two tasks print these two lines without
+    /// synchronisation, about 0.1 ms apart, so either order is right
+    /// (decisions/closed/2026-12-25-094-boot-times-and-wifi-line-order.md).
+    /// Every other line keeps its place.
+    fn in_run_order(mut lines: Vec<&str>) -> Vec<&str> {
+        if lines.get(5..8) == Some(&["light 7000", "wifi: disconnected 200", "woke 4"]) {
+            lines.swap(6, 7);
+        }
+        lines
+    }
+
+    #[test]
+    fn only_the_two_lines_after_the_long_sleep_may_swap() {
+        let swapped = |a: usize, b: usize| {
+            let mut lines = SLEEP_RUN.to_vec();
+            lines.swap(a, b);
+            in_run_order(lines)
+        };
+        assert_eq!(in_run_order(SLEEP_RUN.to_vec()), SLEEP_RUN);
+        assert_eq!(swapped(6, 7), SLEEP_RUN);
+        // Negative: any other pair of different lines, a missing or a double line.
+        for (a, first) in SLEEP_RUN.iter().enumerate() {
+            for (b, second) in SLEEP_RUN.iter().enumerate().skip(a + 1) {
+                if (a, b) != (6, 7) && first != second {
+                    assert_ne!(swapped(a, b), SLEEP_RUN, "{a} {b}");
+                }
+            }
+        }
+        for (n, line) in SLEEP_RUN.iter().enumerate() {
+            let mut lines = SLEEP_RUN.to_vec();
+            lines.remove(n);
+            assert_ne!(in_run_order(lines), SLEEP_RUN, "without {n}");
+            let mut lines = SLEEP_RUN.to_vec();
+            lines.insert(n, line);
+            assert_ne!(in_run_order(lines), SLEEP_RUN, "double {n}");
+        }
+    }
+
     /// The example with `capabilities` until "done" or 40 s.
     fn sleep_run(name: &str, capabilities: &[&str]) -> (Vec<Power>, String) {
         let radio = cosim(name, "emulated-psk", 5.0);
@@ -374,7 +413,7 @@ mod speed_medium {
         // C4: each light sleep is `off` without any other radio state, `rx`
         // at the wake-up. The 7 s sleep ends the link (R2, reason 200).
         let (powers, text) = sleep_run("wifi-sleep", &["power", "uart"]);
-        assert_eq!(sleep_lines(&text), SLEEP_RUN, "{text:?}");
+        assert_eq!(in_run_order(sleep_lines(&text)), SLEEP_RUN, "{text:?}");
         let cpu: Vec<_> = powers.iter().filter(|p| p.domain == "cpu").collect();
         let ends = |state: &str| -> Vec<(u64, u64)> {
             cpu.iter()
@@ -409,7 +448,7 @@ mod speed_medium {
         // the fix the link stayed and "wifi: disconnected 200" was missing.
         let (powers, text) = sleep_run("wifi-sleep-plain", &["uart"]);
         assert_eq!(powers, []);
-        assert_eq!(sleep_lines(&text), SLEEP_RUN, "{text:?}");
+        assert_eq!(in_run_order(sleep_lines(&text)), SLEEP_RUN, "{text:?}");
     }
 
     #[test]
