@@ -300,6 +300,22 @@ fn windows_package_missing_download_names_file_and_script() {
     assert!(!r.dist(&format!("{NAME}.zip")).exists());
 }
 
+/// emu#100: the example of the `esp32` target is needed too.
+#[test]
+fn windows_package_without_the_esp32_example_stops() {
+    let Some(r) = Repo::new("no-esp32") else {
+        return;
+    };
+    fs::remove_file(r.dir.join("downloads/examples/esp32/blink.bin")).unwrap();
+    let out = r.package();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        "package: missing downloads/examples/esp32/blink.bin; run scripts/build-examples-esp32.sh"
+    );
+    assert!(!r.dist(&format!("{NAME}.zip")).exists());
+}
+
 #[test]
 fn windows_package_dirty_tree_and_wrong_tag_stop() {
     let Some(r) = Repo::new("stop") else { return };

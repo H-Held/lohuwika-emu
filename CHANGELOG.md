@@ -239,6 +239,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- CI package jobs (emu#100): the job `package` gives the ESP32 ROM images to its offline run, the artifact `qemu-windows` carries
+  the ESP32 examples, and `scripts/package.ps1` stops without `examples/esp32/blink.bin`. (Z)
 - STM32 and RTL package tests (emu#104): `cli/tests/stm32.rs` and
   `cli/tests/rtl.rs` write their program copy with `copy_program` of emu#103,
   now shared in `cli/tests/common/`, so they cannot fail with `Text file busy`

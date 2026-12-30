@@ -71,6 +71,7 @@ Need 'esp32/qemu-win/licenses/QEMU-COPYING.LIB.txt' 'build-qemu-windows.sh'
 Need 'renode/renode.exe' 'fetch-stm32.ps1'
 Need 'renode/Renode.deps.json' 'fetch-stm32.ps1'
 Need 'examples/esp32s3/blink.bin' 'build-examples-esp32.sh'
+Need 'examples/esp32/blink.bin' 'build-examples-esp32.sh'
 Need 'examples/stm32/f4/blink.elf' 'build-examples-stm32.sh'
 Need 'examples/stm32/g0/blink.elf' 'build-examples-stm32.sh'
 # Platform files of the repository: renode\ next to the program (emu#081).
