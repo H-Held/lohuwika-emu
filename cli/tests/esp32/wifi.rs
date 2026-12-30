@@ -368,19 +368,19 @@ mod speed_medium {
         assert_eq!(in_run_order(SLEEP_RUN.to_vec()), SLEEP_RUN);
         assert_eq!(swapped(6, 7), SLEEP_RUN);
         // Negative: any other pair of different lines, a missing or a double line.
-        for a in 0..SLEEP_RUN.len() {
-            for b in a + 1..SLEEP_RUN.len() {
-                if (a, b) != (6, 7) && SLEEP_RUN[a] != SLEEP_RUN[b] {
+        for (a, first) in SLEEP_RUN.iter().enumerate() {
+            for (b, second) in SLEEP_RUN.iter().enumerate().skip(a + 1) {
+                if (a, b) != (6, 7) && first != second {
                     assert_ne!(swapped(a, b), SLEEP_RUN, "{a} {b}");
                 }
             }
         }
-        for n in 0..SLEEP_RUN.len() {
+        for (n, line) in SLEEP_RUN.iter().enumerate() {
             let mut lines = SLEEP_RUN.to_vec();
             lines.remove(n);
             assert_ne!(in_run_order(lines), SLEEP_RUN, "without {n}");
             let mut lines = SLEEP_RUN.to_vec();
-            lines.insert(n, SLEEP_RUN[n]);
+            lines.insert(n, line);
             assert_ne!(in_run_order(lines), SLEEP_RUN, "double {n}");
         }
     }
