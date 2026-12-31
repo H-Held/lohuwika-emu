@@ -21,6 +21,7 @@
  *                                          power state (emu#028), hz 0: none
  *   sample <ps> <gpio>                     ADC conversion (emu#047), waits for
  *                                          `value`, the run goes on after it
+ *   dac <ps> <gpio> <0|1> <uV>             DAC output on or off (emu#074)
  *   stopped <ps> <event|horizon>
  *   log <code> <text>                      one line for stderr
  *   error <code> <text>                    fatal, the emulator exits 1
@@ -33,6 +34,7 @@
  *   input <ps> <gpio|EN> <0|1>             input level from <ps> (pending, emu#023)
  *   wifi <ps> <hex>                        Wi-Fi message for the firmware at <ps>
  *                                          (pending, emu#025)
+ *   touch <ps> <gpio> <0|1>                touch pad touched from <ps> (pending, emu#074)
  *   adc <gpio>...                          pins with a mapped node (emu#047)
  *   value <uV>                             answer to the open sample
  *   discard <ps>                           drop pending inputs after <ps>

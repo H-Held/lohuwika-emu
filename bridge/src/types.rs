@@ -84,6 +84,15 @@ pub struct SampleRequest {
     pub pin: String,
 }
 
+/// The firmware set, changed or switched off an analog output (DAC, emu#074).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DacEvent {
+    pub time: SimTime,
+    pub pin: String,
+    /// Output voltage without load in uV; `None`: off, high impedance.
+    pub microvolts: Option<i64>,
+}
+
 /// The firmware changed the power state of one part of the
 /// microcontroller (protocol message `power`, emu#028).
 #[derive(Clone, Debug, PartialEq, Eq)]

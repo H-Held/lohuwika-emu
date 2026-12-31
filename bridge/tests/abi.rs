@@ -500,6 +500,59 @@ fn model_sees_which_pins_are_adc_pins() {
 }
 
 #[test]
+fn dac_on_and_off_stop_the_run_at_their_time() {
+    // emu#074. Negative: off has no voltage (0), and nothing comes after it.
+    let host = host_with(1, "dac", &["FIXTURE_DAC"]);
+    let (lines, code) = run(&host, "run 5000\nrun 5000\nrun 5000\nquit\n");
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "dac 1000 25 1 1650000",
+            "stopped 1000 event",
+            "dac 2000 25 0 0",
+            "stopped 2000 event",
+            "stopped 5000 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn touched_pads_follow_their_lines() {
+    // emu#074: pending until its time, `discard` drops it, an `input` line
+    // of the same pin is no touch.
+    let host = host_with(1, "touch", &["FIXTURE_TOUCH"]);
+    let (lines, code) = run(
+        &host,
+        "touch 1500 4 1\ntouch 2500 33 1\ntouch 2600 4 0\ntouch 3500 5 1\ndiscard 3000\n\
+         input 0 7 1\nrun 4500\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "touched 1000 0",
+            "touched 2000 10",
+            "touched 3000 200000000",
+            "touched 4000 200000000",
+            "stopped 4500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_touch_line_is_emu015() {
+    for line in ["touch 0 64 1", "touch 0 4 2", "touch 0 EN 1", "touch 4 1"] {
+        let host = host_with(1, "touchbad", &["FIXTURE_TOUCH"]);
+        let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
+        assert_eq!(lines[1], format!("error EMU015 unknown command '{line}'"));
+        assert_eq!(code, Some(1));
+    }
+}
+
+#[test]
 fn sample_without_node_or_value_is_an_error() {
     // Negative: no `adc` line, GPIO4 not in it, another line than `value`.
     let host = || host_with(1, "adcbad", &["FIXTURE_ADC"]);

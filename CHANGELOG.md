@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- DAC and touch pins (emu#074): the static DAC output of the ESP32 (GPIO25,
+  GPIO26) reaches the engine as `analog` (capability and pin mode `dac`);
+  `edge` on a pin with mode `touch` sets the touch count that the firmware of
+  `esp32` and `esp32s3` reads. The cosine generator and DMA output are
+  `EMU017`. See `docs/dac-touch.md`. (Y)
 - Prebuilt package (emu#018): `scripts/package.sh` (Linux x86_64, Ubuntu
   22.04, bundled libraries) and `scripts/package.ps1` (Windows x86_64, QEMU
   cross-built with MinGW-w64 by `scripts/build-qemu-windows.sh`), each with

@@ -452,6 +452,12 @@ fn target_differences(chip: &Chip, matrix: &crate::matrix::Matrix) -> Vec<String
             ("output", caps.output, g.has(Function::Output)),
             ("input", caps.input, g.has(Function::Input)),
             ("adc", caps.adc, g.has(Function::Adc)),
+            ("dac", chip.dac.contains(&g.gpio), g.has(Function::Dac)),
+            (
+                "touch",
+                chip.touch.contains(&g.gpio),
+                g.has(Function::Touch),
+            ),
             (
                 "input-only",
                 chip.input_only.contains(&pin.as_str()),

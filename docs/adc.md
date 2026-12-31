@@ -44,4 +44,4 @@ Arduino `analogRead`) and every conversion with DMA (emu#075: ESP-IDF
 - DMA: no IIR filter, no threshold monitor, no arbiter. Conversions without DMA
   (random numbers of the bootloader) ask the engine nothing.
 - Over-voltage (clamp current, damage) is not modelled here.
-- DAC and touch: not modelled (emu#074).
+- DAC and touch: [dac-touch.md](dac-touch.md).

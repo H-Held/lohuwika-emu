@@ -16,14 +16,22 @@
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "driver/uart.h"
+#include "driver/touch_sens.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_rom_gpio.h"
 #include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "hal/touch_sensor_ll.h"
+#include "hal/touch_sensor_periph.h"
 #include "lohuwika_matrix.h"
 #include "sdkconfig.h"
 #include "soc/gpio_sig_map.h"
 #include "soc/soc_caps.h"
+#if SOC_DAC_SUPPORTED
+#include "driver/dac_cosine.h"
+#include "driver/dac_oneshot.h"
+#endif
 
 // Pads of the chip matrix (bridge/data/matrix/<chip>.toml). ESP-IDF's mask
 // of the ESP32 still has GPIO20, a pad of the ESP32-PICO-V3 only (emu#078).
@@ -287,7 +295,141 @@ static void adc(int pin, char *answer)
 	}
 }
 
-enum need { ANY, OUTPUT_PAD, ADC_PAD };
+// emu#074: DAC channel or touch channel of `pin`, -1: none.
+static int dac_channel(int pin)
+{
+#if SOC_DAC_SUPPORTED
+	return pin == 25 ? DAC_CHAN_0 : pin == 26 ? DAC_CHAN_1 : -1;
+#else
+	return -1;
+#endif
+}
+
+static int touch_channel(int pin)
+{
+	for (int i = TOUCH_MIN_CHAN_ID; i <= TOUCH_MAX_CHAN_ID; i++)
+		if (touch_sensor_channel_io_map[i] == pin)
+			return i;
+	return -1;
+}
+
+// Static DAC output with code 0 to 255; -1: off.
+static void dac(int pin, int code, char *answer)
+{
+#if SOC_DAC_SUPPORTED
+	static dac_oneshot_handle_t handles[2];
+	const dac_oneshot_config_t config = { .chan_id = (dac_channel_t)dac_channel(pin) };
+	dac_oneshot_handle_t *handle = &handles[config.chan_id];
+	esp_err_t err = ESP_OK;
+	if (code < 0) {
+		if (*handle)
+			err = dac_oneshot_del_channel(*handle);
+		*handle = NULL;
+	} else {
+		if (!*handle)
+			err = dac_oneshot_new_channel(&config, handle);
+		if (err == ESP_OK)
+			err = dac_oneshot_output_voltage(*handle, (uint8_t)code);
+	}
+	if (err != ESP_OK)
+		sprintf(answer, "err failed %d", err);
+#endif
+}
+
+// Cosine generator, 1 kHz for 1 ms (not modelled by lohuwika-emu: EMU017).
+static void dac_tone(int pin, char *answer)
+{
+#if SOC_DAC_SUPPORTED
+	const dac_cosine_config_t config = {
+		.chan_id = (dac_channel_t)dac_channel(pin),
+		.freq_hz = 1000,
+		.clk_src = DAC_COSINE_CLK_SRC_DEFAULT,
+		.atten = DAC_COSINE_ATTEN_DEFAULT,
+		.phase = DAC_COSINE_PHASE_0,
+	};
+	dac_cosine_handle_t handle;
+	esp_err_t err = dac_cosine_new_channel(&config, &handle);
+	if (err == ESP_OK) {
+		err = dac_cosine_start(handle);
+		esp_rom_delay_us(1000);
+		dac_cosine_stop(handle);
+		dac_cosine_del_channel(handle);
+	}
+	if (err != ESP_OK)
+		sprintf(answer, "err failed %d", err);
+#endif
+}
+
+// Touch channel on `pin`: raw count of one scan started by software, of the
+// scan timer (read after 5 ms), the benchmark (ESP32-S3, else 0), and 1 when
+// the count is past the threshold.
+static esp_err_t touch_counts(int channel, uint32_t counts[4])
+{
+#if CONFIG_IDF_TARGET_ESP32
+	touch_sensor_sample_config_t sample =
+		TOUCH_SENSOR_V1_DEFAULT_SAMPLE_CONFIG(1.0, TOUCH_VOLT_LIM_L_0V5, TOUCH_VOLT_LIM_H_1V7);
+	const touch_channel_config_t config = {
+		.abs_active_thresh = { 700 },
+		.charge_speed = TOUCH_CHARGE_SPEED_7,
+		.init_charge_volt = TOUCH_INIT_CHARGE_VOLT_DEFAULT,
+		.group = TOUCH_CHAN_TRIG_GROUP_BOTH,
+	};
+#else
+	touch_sensor_sample_config_t sample =
+		TOUCH_SENSOR_V2_DEFAULT_SAMPLE_CONFIG(500, TOUCH_VOLT_LIM_L_0V5, TOUCH_VOLT_LIM_H_2V2);
+	const touch_channel_config_t config = {
+		.active_thresh = { 2000 },
+		.charge_speed = TOUCH_CHARGE_SPEED_7,
+		.init_charge_volt = TOUCH_INIT_CHARGE_VOLT_DEFAULT,
+	};
+#endif
+	const touch_sensor_config_t controller = TOUCH_SENSOR_DEFAULT_BASIC_CONFIG(1, &sample);
+	touch_sensor_handle_t sensor;
+	touch_channel_handle_t handle = NULL;
+	esp_err_t err = touch_sensor_new_controller(&controller, &sensor);
+	if (err != ESP_OK)
+		return err;
+	err = touch_sensor_new_channel(sensor, channel, &config, &handle);
+	if (err == ESP_OK)
+		err = touch_sensor_enable(sensor);
+	if (err == ESP_OK) {
+		err = touch_sensor_trigger_oneshot_scanning(sensor, 100);
+		if (err == ESP_OK)
+			err = touch_channel_read_data(handle, TOUCH_CHAN_DATA_TYPE_RAW, &counts[0]);
+		if (err == ESP_OK)
+			err = touch_sensor_start_continuous_scanning(sensor);
+		if (err == ESP_OK) {
+			esp_rom_delay_us(5000);
+			err = touch_channel_read_data(handle, TOUCH_CHAN_DATA_TYPE_RAW, &counts[1]);
+#if !CONFIG_IDF_TARGET_ESP32
+			if (err == ESP_OK)
+				err = touch_channel_read_data(handle, TOUCH_CHAN_DATA_TYPE_BENCHMARK,
+							      &counts[2]);
+#endif
+			touch_ll_get_active_channel_mask(&counts[3]);
+			counts[3] = (counts[3] >> channel) & 1;
+			touch_sensor_stop_continuous_scanning(sensor);
+		}
+		touch_sensor_disable(sensor);
+	}
+	if (handle)
+		touch_sensor_del_channel(handle);
+	touch_sensor_del_controller(sensor);
+	return err;
+}
+
+static void touch(int pin, char *answer)
+{
+	uint32_t counts[4] = { 0 };
+	esp_err_t err = touch_counts(touch_channel(pin), counts);
+	if (err != ESP_OK)
+		sprintf(answer, "err failed %d", err);
+	else
+		sprintf(answer, "ok %lu %lu %lu %lu", (unsigned long)counts[0],
+			(unsigned long)counts[1], (unsigned long)counts[2], (unsigned long)counts[3]);
+}
+
+enum need { ANY, OUTPUT_PAD, ADC_PAD, DAC_PAD, TOUCH_PAD };
 
 static const struct {
 	const char *name;
@@ -298,6 +440,7 @@ static const struct {
 	{ "pwm", OUTPUT_PAD },	   { "uart-tx", OUTPUT_PAD }, { "uart-rx", ANY },
 	{ "i2c", OUTPUT_PAD },	   { "spi-out", OUTPUT_PAD }, { "spi-in", ANY },
 	{ "adc", ADC_PAD },	   { "push-pull", OUTPUT_PAD },
+	{ "dac", DAC_PAD },	   { "touch", TOUCH_PAD },
 };
 
 static void command(char *line, char *answer)
@@ -328,6 +471,8 @@ static void command(char *line, char *answer)
 	adc_unit_t unit;
 	adc_channel_t channel;
 	if ((functions[f].need == OUTPUT_PAD && !(OUTPUT_PADS & BIT64(pin))) ||
+	    (functions[f].need == DAC_PAD && dac_channel(pin) < 0) ||
+	    (functions[f].need == TOUCH_PAD && touch_channel(pin) < 0) ||
 	    (functions[f].need == ADC_PAD && adc_oneshot_io_to_channel(pin, &unit, &channel) != ESP_OK)) {
 		strcpy(answer, "err not-allowed");
 		return;
@@ -374,6 +519,19 @@ static void command(char *line, char *answer)
 		spi(p, 0, answer);
 	} else if (strcmp(name, "spi-in") == 0) {
 		spi(p, 1, answer);
+	} else if (strcmp(name, "dac") == 0) {
+		int off = n >= 3 && strcmp(words[2], "off") == 0;
+		if (n >= 3 && strcmp(words[2], "tone") == 0) {
+			dac_tone(p, answer);
+			return;
+		}
+		if (!off && (a < 0 || a > 255)) {
+			strcpy(answer, "err bad-arg");
+			return;
+		}
+		dac(p, off ? -1 : a, answer);
+	} else if (strcmp(name, "touch") == 0) {
+		touch(p, answer);
 	} else {
 		adc(p, answer);
 	}

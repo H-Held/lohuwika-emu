@@ -1,0 +1,599 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The LoHuWiKa Authors
+#
+# lohuwika-emu (emu#074): DAC of the ESP32, touch sensor of the ESP32 and
+# ESP32-S3.
+# DAC: static output of RTC_IO_PAD_DAC1 (GPIO25) and RTC_IO_PAD_DAC2 (GPIO26)
+# reported to the bridge (lohuwika_emu_dac), off at a reset. The cosine generator
+# and DMA output (SENS_SAR_DAC_CTRL1) are EMU017.
+# Touch: registers in SENS and RTC_CNTL; lohuwika_emu_touched says which pads are
+# touched, a pad has one fixed count untouched and one touched. No interrupts.
+# Applies after 0001 to 0029 (scripts/build-qemu.sh).
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -376,6 +376,22 @@
+     esp32_gpio_update_irq(s);
+ }
+ 
++/* lohuwika-emu (emu#074): RTC_IO_PAD_DACn */
++#define DAC_XPD_FORCE       (1u << 10)
++#define DAC_XPD             (1u << 18)
++#define DAC_CODE(reg)       (((reg) >> 19) & 0xff)
++#define DAC_FULL_UV         3300000     /* VDD3P3_RTC, output at code 255 */
++
++static void esp32_gpio_dac(Esp32GpioState *s, int n, int code)
++{
++    if (code == s->dac_reported[n]) {
++        return;
++    }
++    s->dac_reported[n] = code;
++    lohuwika_emu_dac(&gpio_model, 25 + n, code >= 0,
++                   code >= 0 ? ((int64_t)DAC_FULL_UV * code + 127) / 255 : 0);
++}
++
+ /* lohuwika-emu (emu#023): the chip is off (EN low); every driven pin is
+  * reported low once. The GPIO reset later starts from the same state. */
+ void esp32_gpio_release(Esp32GpioState *s)
+@@ -388,6 +404,9 @@
+         s->reported[pin] = idle;
+         lohuwika_emu_pin(&gpio_model, pin, 0);
+     }
++    for (int n = 0; s->has_dac && n < 2; n++) {
++        esp32_gpio_dac(s, n, -1);
++    }
+ }
+ 
+ static const MemoryRegionOps gpio_ops = {
+@@ -467,6 +486,10 @@
+             s->rtc_pullup &= ~(1ull << p->pin);
+         }
+     }
++    if (s->has_dac && (addr == 0x84 || addr == 0x88)) {
++        bool on = (value & DAC_XPD_FORCE) && (value & DAC_XPD);
++        esp32_gpio_dac(s, addr == 0x88, on ? DAC_CODE(value) : -1);
++    }
+     esp32_gpio_update_irq(s);
+ }
+ 
+@@ -498,6 +521,13 @@
+     /* lohuwika-emu (emu#086): RTC IO pulls off, as at power-on */
+     s->rtc_pullup = 0;
+     memset(s->rtcio_regs, 0, sizeof(s->rtcio_regs));
++    /* lohuwika-emu (emu#074): DACs off */
++    for (int n = 0; n < 2; n++) {
++        if (s->has_dac) {
++            esp32_gpio_dac(s, n, -1);
++        }
++        s->dac_reported[n] = -1;
++    }
+     /* lohuwika-emu (emu#040): every UART input from its IO_MUX pin */
+     memset(s->func_in_sel, 0, sizeof(s->func_in_sel));
+     esp32_gpio_uart_routes(s, true);
+--- a/hw/misc/esp32_rtc_cntl.c
++++ b/hw/misc/esp32_rtc_cntl.c
+@@ -20,6 +20,7 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/misc/esp32_reg.h"
+ #include "hw/misc/esp32_rtc_cntl.h"
++#include "hw/misc/lohuwika_esp32_sens.h"
+ 
+ static void esp32_rtc_update_cpu_stall(Esp32RtcCntlState* s);
+ static void esp32_rtc_update_clk(Esp32RtcCntlState* s);
+@@ -72,6 +73,11 @@
+     case A_RTC_CNTL_STORE7:
+         r = s->scratch_reg[(addr - A_RTC_CNTL_STORE4) / 4 + 4];
+         break;
++
++    case 0x18: /* RTC_CNTL_STATE0 */
++        /* lohuwika-emu (emu#074): TOUCH_SLP_TIMER_EN */
++        r = lohuwika_esp32_touch_rtc_read(addr);
++        break;
+     }
+     return r;
+ }
+@@ -142,6 +148,10 @@
+     case A_RTC_CNTL_STORE7:
+         s->scratch_reg[(addr - A_RTC_CNTL_STORE4) / 4 + 4] = value;
+         break;
++
++    case 0x18: /* RTC_CNTL_STATE0 */
++        lohuwika_esp32_touch_rtc_write(addr, value);
++        break;
+     }
+ }
+ 
+--- a/hw/misc/esp32s3_rtc_cntl.c
++++ b/hw/misc/esp32s3_rtc_cntl.c
+@@ -20,6 +20,7 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/misc/esp32s3_reg.h"
+ #include "hw/misc/esp32s3_rtc_cntl.h"
++#include "hw/misc/lohuwika_esp32_sens.h"
+ 
+ static void esp32s3_rtc_update_cpu_stall(Esp32s3RtcCntlState* s);
+ static void esp32s3_rtc_update_clk(Esp32s3RtcCntlState* s);
+@@ -279,6 +280,11 @@
+     case A_RTC_CNTL_STORE7:
+         r = s->scratch_reg[(addr - A_RTC_CNTL_STORE4) / 4 + 4];
+         break;
++
++    /* lohuwika-emu (emu#074): RTC_CNTL_TOUCH_CTRL1 to _FILTER_CTRL */
++    case 0x108 ... 0x11c:
++        r = lohuwika_esp32_touch_rtc_read(addr);
++        break;
+     }
+     return r;
+ }
+@@ -393,6 +399,10 @@
+     case A_RTC_CNTL_STORE7:
+         s->scratch_reg[(addr - A_RTC_CNTL_STORE4) / 4 + 4] = value;
+         break;
++
++    case 0x108 ... 0x11c:
++        lohuwika_esp32_touch_rtc_write(addr, value);
++        break;
+     }
+ }
+ 
+--- a/hw/misc/lohuwika_esp32_sens.c
++++ b/hw/misc/lohuwika_esp32_sens.c
+@@ -7,7 +7,18 @@
+  * lohuwika-emu for the voltage of the pin at that moment; the result is ready
+  * after the conversion time. Other SENS registers read 0 and ignore writes,
+  * as before. DMA conversions: lohuwika_esp32_adc_dma.c. Not modelled: ULP
+- * conversions, Hall sensor, touch, DAC, noise.
++ * conversions, Hall sensor, noise.
++ *
++ * Touch sensor (emu#074): lohuwika-emu says which pads are touched; a pad has
++ * one fixed count untouched and one touched (chosen values, not measured).
++ * Software start: the count is taken at the start and ready after the
++ * measuring time. Timer: after the first scan the counts follow the pads.
++ * Not modelled: touch interrupts and wake-up, denoise, proximity,
++ * waterproof, timeout, filter.
++ *
++ * DAC: static output in the RTC IO registers (hw/gpio/esp32_gpio.c). The
++ * cosine generator and DMA output (SENS_SAR_DAC_CTRL1) are not modelled:
++ * EMU017.
+  */
+ 
+ #include "qemu/osdep.h"
+@@ -168,11 +179,95 @@
+     .conversion_ns = 10000,
+ };
+ 
++#define TOUCH_CHANNELS 15
++
++/* Same SENS and RTC_CNTL offsets as in the technical reference manuals. */
++struct touch_chip {
++    hwaddr first, last;       /* SENS registers of the touch sensor */
++    int channels;             /* channel numbers 0 to channels - 1 */
++    int8_t gpio[TOUCH_CHANNELS];
++    uint32_t untouched, touched;
++};
++
++static const struct touch_chip esp32_touch = {
++    .first = 0x58,
++    .last = 0x8c,
++    .channels = 10,
++    /* Channels 8 and 9 are swapped in the registers: index = register bit */
++    .gpio = { 4, 0, 2, 15, 13, 12, 14, 27, 32, 33 },
++    .untouched = 1000,
++    .touched = 400,
++};
++
++static const struct touch_chip esp32s3_touch = {
++    .first = 0x5c,
++    .last = 0xd8,
++    .channels = 15,
++    .gpio = { -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 },
++    .untouched = 30000,
++    .touched = 45000,
++};
++
++/* ESP32, SENS */
++#define T1_CTRL1 0x58             /* MEAS_DELAY [15:0], OUT_SEL bit 24 */
++#define T1_THRES 0x5c             /* five, even channel in [31:16] */
++#define T1_OUT 0x70               /* five, same halves */
++#define T1_CTRL2 0x84
++#define T1_ENABLE 0x8c            /* WORKEN [9:0] */
++#define T1_OUT_SEL (1u << 24)
++#define T1_DONE (1u << 10)
++#define T1_START_EN (1u << 12)
++#define T1_START_FORCE (1u << 13)
++#define T1_CLR (1u << 30)
++#define T1_CTRL2_RO 0x7ffu        /* MEAS_EN, MEAS_DONE */
++#define T1_CLOCK_KHZ 8000
++/* ESP32, RTC_CNTL_STATE0 */
++#define T1_SLP_TIMER_EN (1u << 23)
++
++/* ESP32-S3, SENS */
++#define T2_CONF 0x5c              /* OUTEN [14:0], DATA_SEL [17:16] */
++#define T2_THRES 0x64             /* channels 1 to 14 */
++#define T2_CHN_ST 0x9c            /* PAD_ACTIVE [14:0], CLR [29:15] */
++#define T2_STATUS0 0xa0           /* SCAN_CURR [25:22] */
++#define T2_STATUS 0xa4            /* channels 1 to 14 */
++#define T2_DONE (1u << 31)
++#define T2_STATUS_CLR (1u << 15)
++#define T2_BENCHMARK 2            /* DATA_SEL */
++/* ESP32-S3, RTC_CNTL */
++#define T2_RTC 0x108
++#define T2_RTC_REGS 6
++#define T2_RTC_CTRL2 0x10c
++#define T2_RTC_SCAN 0x110         /* SCAN_PAD_MAP [24:10] */
++#define T2_TIMER_EN (1u << 13)
++#define T2_START_EN (1u << 15)
++#define T2_START_FORCE (1u << 16)
++#define T2_RESET (1u << 29)
++#define T2_CLOCK_KHZ 17500        /* RTC_FAST_CLK */
++
++struct touch_state {
++    const struct touch_chip *chip;
++    uint32_t reg[(0xd8 - 0x58) / 4 + 1];
++    uint32_t rtc[T2_RTC_REGS];    /* ESP32: STATE0 in [0] */
++    uint32_t count[TOUCH_CHANNELS];
++    uint32_t measured;            /* channels with a count */
++    uint32_t cleared;             /* status bits cleared since the count */
++    /* Software start: counts that get valid at shot_at */
++    uint32_t shot;
++    uint32_t shot_count[TOUCH_CHANNELS];
++    int64_t shot_at;
++    int current;                  /* ESP32-S3: channel measured last */
++    bool done;
++    bool timer;
++    int64_t timer_at;             /* end of the first scan */
++};
++
+ struct sens_state {
++    struct touch_state touch;
+     MemoryRegion mr;
+     MemoryRegion alias;
+     const struct sens_chip *chip;
+     uint32_t reg[2][R_COUNT];
++    hwaddr base;
+     uint32_t width;
+     uint32_t code[2];
+     int64_t done_at[2];       /* 0: no conversion since the last start bit 0 */
+@@ -180,6 +275,242 @@
+ 
+ static const struct lohuwika_emu_model sens_model = { LOHUWIKA_EMU_ABI, "esp32.sens" };
+ 
++/* The one SENS block of the machine, for the registers in RTC_CNTL */
++static struct sens_state *sens;
++
++static uint32_t *touch_reg(struct touch_state *t, hwaddr addr)
++{
++    return &t->reg[(addr - 0x58) / 4];
++}
++
++static uint32_t touch_enabled(struct touch_state *t)
++{
++    if (t->chip == &esp32_touch) {
++        return *touch_reg(t, T1_ENABLE) & 0x3ff;
++    }
++    return *touch_reg(t, T2_CONF) & (t->rtc[(T2_RTC_SCAN - T2_RTC) / 4] >> 10) & 0x7ffe;
++}
++
++static uint32_t touch_count(struct touch_state *t, int channel)
++{
++    bool touched = (lohuwika_emu_touched(&sens_model) >> t->chip->gpio[channel]) & 1;
++    return touched ? t->chip->touched : t->chip->untouched;
++}
++
++/* Time to measure <channels>. ESP32: all at once, for MEAS_DELAY. */
++static int64_t touch_time_ns(struct touch_state *t, uint32_t channels)
++{
++    int64_t cycles = 0, khz = T2_CLOCK_KHZ;
++
++    if (t->chip == &esp32_touch) {
++        cycles = *touch_reg(t, T1_CTRL1) & 0xffff;
++        khz = T1_CLOCK_KHZ;
++    } else {
++        for (int c = 0; c < t->chip->channels; c++) {
++            cycles += (channels >> c) & 1 ? touch_count(t, c) : 0;
++        }
++    }
++    return cycles * 1000000 / khz + 1000;
++}
++
++/* Brings the counts up to now. */
++static void touch_update(struct touch_state *t)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (t->shot_at && now >= t->shot_at) {
++        for (int c = 0; c < t->chip->channels; c++) {
++            if ((t->shot >> c) & 1) {
++                t->count[c] = t->shot_count[c];
++            }
++        }
++        t->measured |= t->shot;
++        t->cleared &= ~t->shot;
++        t->shot_at = 0;
++        t->done = true;
++    }
++    if (t->timer && now >= t->timer_at) {
++        uint32_t enabled = touch_enabled(t);
++        for (int c = 0; c < t->chip->channels; c++) {
++            if ((enabled >> c) & 1) {
++                t->count[c] = touch_count(t, c);
++            }
++        }
++        t->measured |= enabled;
++        t->cleared &= ~enabled;
++        t->done = true;
++    }
++}
++
++static void touch_start(struct touch_state *t)
++{
++    uint32_t channels = touch_enabled(t);
++
++    touch_update(t);
++    if (t->chip != &esp32_touch && channels) {
++        /* One channel per start, round robin */
++        do {
++            t->current = (t->current + 1) % t->chip->channels;
++        } while (!((channels >> t->current) & 1));
++        channels = 1u << t->current;
++    }
++    for (int c = 0; c < t->chip->channels; c++) {
++        if ((channels >> c) & 1) {
++            t->shot_count[c] = touch_count(t, c);
++        }
++    }
++    t->shot = channels;
++    t->shot_at = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + touch_time_ns(t, channels);
++    t->done = false;
++}
++
++static void touch_timer(struct touch_state *t, bool on)
++{
++    if (on == t->timer) {
++        return;
++    }
++    touch_update(t);              /* off: the last counts stay */
++    t->timer = on;
++    if (on) {
++        t->timer_at = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++                      touch_time_ns(t, touch_enabled(t));
++        t->done = false;
++    }
++}
++
++/* Touched channels by the thresholds of the firmware */
++static uint32_t touch_active(struct touch_state *t)
++{
++    uint32_t active = 0;
++
++    for (int c = 0; c < t->chip->channels; c++) {
++        if (!((touch_enabled(t) & t->measured & ~t->cleared) >> c & 1)) {
++            continue;
++        }
++        if (t->chip == &esp32_touch) {
++            uint32_t limit = *touch_reg(t, T1_THRES + c / 2 * 4) >> (c % 2 ? 0 : 16) & 0xffff;
++            bool above = *touch_reg(t, T1_CTRL1) & T1_OUT_SEL;
++            active |= (above ? t->count[c] > limit : t->count[c] < limit) << c;
++        } else {
++            uint32_t limit = *touch_reg(t, T2_THRES + (c - 1) * 4) & 0x3fffff;
++            active |= (t->count[c] > t->chip->untouched + limit) << c;
++        }
++    }
++    return active;
++}
++
++static uint32_t touch_read(struct touch_state *t, hwaddr addr)
++{
++    uint32_t value = *touch_reg(t, addr);
++
++    touch_update(t);
++    if (t->chip == &esp32_touch) {
++        if (addr >= T1_OUT && addr < T1_OUT + 20) {
++            int c = (addr - T1_OUT) / 4 * 2;
++            return t->count[c] << 16 | t->count[c + 1];
++        }
++        return addr == T1_CTRL2 ? value | touch_active(t) | (t->done ? T1_DONE : 0) : value;
++    }
++    if (addr == T2_CHN_ST) {
++        return touch_active(t) | (t->done ? T2_DONE : 0);
++    }
++    if (addr == T2_STATUS0) {
++        return (uint32_t)t->current << 22;
++    }
++    if (addr >= T2_STATUS) {
++        int c = (addr - T2_STATUS) / 4 + 1;
++        bool benchmark = (*touch_reg(t, T2_CONF) >> 16 & 3) == T2_BENCHMARK;
++        return benchmark && ((t->measured >> c) & 1) ? t->chip->untouched : t->count[c];
++    }
++    return value;
++}
++
++static void touch_write(struct touch_state *t, hwaddr addr, uint32_t value)
++{
++    uint32_t before = *touch_reg(t, addr);
++
++    touch_update(t);
++    if (t->chip == &esp32_touch) {
++        if (addr == T1_CTRL2) {
++            if (value & T1_CLR) {
++                t->cleared = 0x3ff;
++            }
++            value &= ~(T1_CLR | T1_CTRL2_RO);
++            *touch_reg(t, addr) = value;
++            touch_timer(t, (t->rtc[0] & T1_SLP_TIMER_EN) && !(value & T1_START_FORCE));
++            if (!(before & T1_START_EN) && (value & T1_START_EN) && (value & T1_START_FORCE)) {
++                touch_start(t);
++            }
++            return;
++        }
++    } else if (addr == T2_CONF) {
++        if (value & T2_STATUS_CLR) {
++            t->cleared = 0x7fff;
++        }
++        value &= ~T2_STATUS_CLR;
++    } else if (addr >= T2_CHN_ST) {
++        return;                   /* read only; the benchmark is fixed */
++    }
++    *touch_reg(t, addr) = value;
++}
++
++static void touch_reset(struct touch_state *t)
++{
++    const struct touch_chip *chip = t->chip;
++
++    memset(t, 0, sizeof(*t));
++    t->chip = chip;
++    if (chip == &esp32_touch) {
++        *touch_reg(t, T1_CTRL1) = 0x02041000;
++        *touch_reg(t, T1_CTRL2) = 0x00400800;
++        *touch_reg(t, T1_ENABLE) = 0x3fffffff;
++    } else {
++        *touch_reg(t, T2_CONF) = 0xfff07fff;
++        t->rtc[0] = 0x10000100;
++        t->rtc[1] = 0x000840c0;
++    }
++}
++
++uint32_t lohuwika_esp32_touch_rtc_read(hwaddr addr)
++{
++    if (!sens) {
++        return 0;
++    }
++    return sens->touch.rtc[sens->touch.chip == &esp32_touch ? 0 : (addr - T2_RTC) / 4];
++}
++
++void lohuwika_esp32_touch_rtc_write(hwaddr addr, uint32_t value)
++{
++    struct touch_state *t;
++
++    if (!sens) {
++        return;
++    }
++    t = &sens->touch;
++    touch_update(t);
++    if (t->chip == &esp32_touch) {
++        t->rtc[0] = value & T1_SLP_TIMER_EN;
++        touch_timer(t, t->rtc[0] && !(*touch_reg(t, T1_CTRL2) & T1_START_FORCE));
++        return;
++    }
++    uint32_t before = t->rtc[(addr - T2_RTC) / 4];
++    t->rtc[(addr - T2_RTC) / 4] = value;
++    if (addr != T2_RTC_CTRL2) {
++        return;
++    }
++    if (value & T2_RESET) {
++        t->shot_at = 0;
++        t->measured = 0;
++        t->current = 0;
++        t->done = false;
++        memset(t->count, 0, sizeof(t->count));
++    }
++    touch_timer(t, (value & T2_TIMER_EN) && !(value & T2_START_FORCE));
++    if (!(before & T2_START_EN) && (value & T2_START_EN) && (value & T2_START_FORCE)) {
++        touch_start(t);
++    }
++}
++
+ static uint32_t to_code(const struct sens_unit *unit, unsigned atten, int64_t uv)
+ {
+     if (unit->curve) {
+@@ -263,9 +594,16 @@
+             return value;
+         }
+     }
++    if (addr >= s->touch.chip->first && addr <= s->touch.chip->last) {
++        return touch_read(&s->touch, addr);
++    }
+     return s->chip->width_offset && addr == s->chip->width_offset ? s->width : 0;
+ }
+ 
++/* SENS_SAR_DAC_CTRL1 of the ESP32: DAC_DIG_FORCE (DMA), SW_TONE_EN (cosine) */
++#define DAC_CTRL1 0x98
++#define DAC_GENERATOR (1u << 22 | 1u << 16)
++
+ static void sens_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
+ {
+     struct sens_state *s = opaque;
+@@ -289,8 +627,12 @@
+             return;
+         }
+     }
+-    if (s->chip->width_offset && addr == s->chip->width_offset) {
++    if (addr >= s->touch.chip->first && addr <= s->touch.chip->last) {
++        touch_write(&s->touch, addr, value);
++    } else if (s->chip->width_offset && addr == s->chip->width_offset) {
+         s->width = value;
++    } else if (s->chip == &esp32_chip && addr == DAC_CTRL1 && (value & DAC_GENERATOR)) {
++        lohuwika_emu_unmodelled_write(&sens_model, s->base + addr);
+     }
+ }
+ 
+@@ -311,6 +653,7 @@
+     memset(s->reg, 0, sizeof(s->reg));
+     memset(s->done_at, 0, sizeof(s->done_at));
+     s->width = 0xf;
++    touch_reset(&s->touch);
+ }
+ 
+ void lohuwika_esp32_sens_create(MemoryRegion *sys_mem, bool esp32s3, hwaddr base, hwaddr apb_base)
+@@ -318,6 +661,9 @@
+     struct sens_state *s = g_new0(struct sens_state, 1);
+ 
+     s->chip = esp32s3 ? &esp32s3_chip : &esp32_chip;
++    s->touch.chip = esp32s3 ? &esp32s3_touch : &esp32_touch;
++    s->base = base;
++    sens = s;
+     lohuwika_emu_register(&sens_model);
+     memory_region_init_io(&s->mr, NULL, &sens_ops, s, "lohuwika.sens", SENS_SIZE);
+     /* Above the RTC_CNTL block and the catch-all region of the machine. */
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -924,6 +924,9 @@
+         gpio->rtc_pads = (1ull << 0) | (1ull << 2) | (1ull << 4) | (0xfull << 12) |
+                          (0x7ull << 25) | (0xffull << 32);
+         gpio->rtc_pulls = rtc_pulls;
++        /* lohuwika-emu (emu#074) */
++        gpio->has_dac = true;
++        gpio->dac_reported[0] = gpio->dac_reported[1] = -1;
+         gpio->rtc_pull_count = ARRAY_SIZE(rtc_pulls);
+         /* lohuwika-emu (emu#090): UART pins through the GPIO matrix, as
+          * emu#040 for the ESP32-S3 (GPIO_FUNCn_IN_SEL_CFG: emu#089); signals
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -142,6 +142,11 @@
+     const struct esp32_gpio_rtc_pull *rtc_pulls;
+     unsigned rtc_pull_count;
+     uint32_t rtcio_regs[ESP_GPIO_RTCIO_REGS];
++
++    /* lohuwika-emu (emu#074): DAC1 on GPIO25, DAC2 on GPIO26 (ESP32); output as
++     * reported to the bridge, -1: off, else the code */
++    bool has_dac;
++    int dac_reported[2];
+ } Esp32GpioState;
+ 
+ typedef struct Esp32GpioClass {
+--- a/include/hw/misc/lohuwika_esp32_sens.h
++++ b/include/hw/misc/lohuwika_esp32_sens.h
+@@ -1,7 +1,7 @@
+ /* SPDX-License-Identifier: GPL-2.0-or-later */
+ /* Copyright 2026 The LoHuWiKa Authors */
+ 
+-/* SAR ADC in SENS of the ESP32 and ESP32-S3 (emu#047). */
++/* SAR ADC (emu#047) and touch sensor (emu#074) in SENS of the ESP32 and ESP32-S3. */
+ 
+ #ifndef LOHUWIKA_ESP32_SENS_H
+ #define LOHUWIKA_ESP32_SENS_H
+@@ -17,6 +17,14 @@
+  */
+ uint32_t lohuwika_esp32_adc_code(bool esp32s3, int n, unsigned channel, unsigned atten);
+ 
++/*
++ * Touch sensor (emu#074): its registers in RTC_CNTL, <addr> from the start of
++ * that block. ESP32: only TOUCH_SLP_TIMER_EN of STATE0; ESP32-S3: 0x108 to
++ * 0x11c.
++ */
++uint32_t lohuwika_esp32_touch_rtc_read(hwaddr addr);
++void lohuwika_esp32_touch_rtc_write(hwaddr addr, uint32_t value);
++
+ struct ESPGdmaState;
+ 
+ /*

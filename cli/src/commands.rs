@@ -782,6 +782,12 @@ fn demo(id: &str, out: &mut impl Write) -> Result<(), CliError> {
                     ),
                 }));
             }
+            Stop::Dac(dac) => {
+                let state = dac
+                    .microvolts
+                    .map_or("off".to_string(), |uv| format!("{uv} uV"));
+                writeln!(out, "{}  {:<width$}  dac {state}", dac.time, dac.pin)?;
+            }
             // The demo lists pin activity only; `serve` reports power states.
             Stop::Power(_) => {}
             Stop::Reached(time) => return Ok(writeln!(out, "{time}  end")?),

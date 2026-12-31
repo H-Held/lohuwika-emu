@@ -33,10 +33,13 @@ UART0, 115200 baud 8N1, one line per command, one answer line.
 | `<pin> spi-out` | SPI2 master 1 MHz mode 0, SCLK on the pin, MOSI on the partner, byte 0xa5 | `ok` |
 | `<pin> spi-in` | same, MISO on the pin, SCLK on the partner | `ok <byte read>` |
 | `<pin> adc` | one-shot, 12 bit: attenuation 0 to 3 twice each, then 0 dB once | `ok <9 raw codes>` |
+| `<pin> dac <code\|off>` | static DAC output 0 to 255, or off | `ok` |
+| `<pin> dac tone` | cosine generator, 1 kHz for 1 ms (not modelled: `EMU017`) | `ok` |
+| `<pin> touch` | touch channel of the pin: one scan, then the scan timer for 5 ms | `ok <one scan> <timer> <benchmark, ESP32 0> <1: past the threshold>` |
 
 Errors: `err no-pin` (pad the chip lacks; ESP32 GPIO20 too), `err not-allowed`
 (function the pad cannot have: an output function on ESP32 GPIO34 to GPIO39,
-`adc` outside the ADC channels), `err bad-command`, `err bad-arg`,
+`adc`, `dac` and `touch` outside their channels), `err bad-command`, `err bad-arg`,
 `err failed <esp_err_t>`, `err timeout <esp_err_t>` (SPI transfer not done
 in 20 ms). The firmware judges nothing; only read values of inputs come from
 it.
@@ -55,8 +58,8 @@ real board tie the select pin low.
 
 ## Checks per function
 
-A pin has one mode per session, so each chip runs an `out`, an `in` and an
-`adc` session, and for the console pins an `out` and an `in` session with
+A pin has one mode per session, so each chip runs an `out`, an `in`, an
+`adc`, a `dac` (`esp32`) and a `touch` session, and for the console pins an `out` and an `in` session with
 UART0 moved. After each cell: `reset`. Time limit: 2 s wall time per cell;
 a failure names chip, pin and function.
 
@@ -74,13 +77,15 @@ a failure names chip, pin and function.
 | `spi-out` | out | at least 16 edges on SCLK (8 clocks) |
 | `spi-in` | in | host drives 1: `ff`; 0: `00` |
 | `adc` | adc | per attenuation: voltages at 1/4 and 3/4 of the matrix range give rising codes inside (0, 4095); 3 V at 0 dB gives 4095 |
+| `dac` | dac | `analog` between the command's end and the answer: code 128 gives 3.3 V * 128 / 255, 255 gives 3.3 V, `off` gives `on` `false` |
+| `touch` | touch | no value yet: untouched counts; host gives 1: touched counts, past the threshold; 0: untouched again ([dac-touch.md](dac-touch.md)) |
 | `input-only` | out | `output 1` and `pwm` give `err not-allowed` |
 
 Edge cases in the `out` session: `adc` on an output pad without ADC gives
 `err not-allowed` and leaves level 1; missing pads (`esp32` 20, 24, 28, 40;
 `esp32s3` 22, 25, 49) give `err no-pin`.
 
-Not run: `dac`, `touch` (emu#074), `strapping` (emu#048, latched at reset),
+Not run: `strapping` (emu#048, latched at reset),
 and the memory bus attributes `spi-mem`, `psram`, `octal-psram` (facts about
 the pad, nothing firmware runs; the pad's other functions run).
 
@@ -123,3 +128,8 @@ Closed: emu#090 (ESP32 UART pins through the GPIO matrix, 2026-12-25).
 Its cells (`uart-tx` except GPIO10, `uart-rx` except GPIO9, every cell of
 GPIO1 and GPIO3) run in the every-cell tests; `esp32_gap_090` still runs
 them alone (`fixed` in `matrix.rs`).
+
+Closed: emu#074 (`dac`, `touch`, 2026-12-31). They were "not run" until then;
+`dac_touch` in `matrix.rs` checks what the cells do not: only changes are
+sent, `EN` switches the DAC off, the ESP32-S3 has none, other pads stay
+untouched.
