@@ -25,7 +25,8 @@
 # Needs: git, cargo (MSVC), Python 3 (`python` or `py -3`).
 # $env:LOHUWIKA_EMU_PACKAGE_BINARY = <path>: use this lohuwika-emu.exe instead of
 # building it (tests). $env:LOHUWIKA_EMU_PACKAGE_ANY_OS = 1: run on another OS
-# (tests of the script logic only).
+# (tests of the script logic only). $env:LOHUWIKA_EMU_PACKAGE_ARCH = <name>: this
+# architecture instead of the one of the machine (tests).
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -41,7 +42,11 @@ Set-Location $root
 if ((Test-Path variable:IsWindows) -and -not $IsWindows -and -not $env:LOHUWIKA_EMU_PACKAGE_ANY_OS) {
     Fail 'only Windows x86_64 is supported'
 }
-if ([Environment]::Is64BitOperatingSystem -eq $false) { Fail 'only x86_64 is supported' }
+# The architecture of the machine, not of this PowerShell: an x64 program on Windows ARM64 sees x64 (emu#102).
+$arch = $env:LOHUWIKA_EMU_PACKAGE_ARCH
+if (-not $arch) { $arch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine') }
+if (-not $arch) { $arch = [string][Runtime.InteropServices.RuntimeInformation]::OSArchitecture }
+if ($arch -notin 'AMD64', 'X64') { Fail 'only x86_64 is supported' }
 if (git status --porcelain) { Fail 'working tree not clean' }
 
 $version = $null

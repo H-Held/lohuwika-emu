@@ -178,7 +178,12 @@ impl Repo {
 
     /// The script in `shell` with more environment variables.
     fn package_in(&self, shell: &str, more: &[(&str, &OsStr)]) -> Output {
-        Command::new(shell)
+        let mut command = Command::new(shell);
+        if cfg!(not(windows)) {
+            // The CI runner with macOS is ARM64 (emu#102).
+            command.env("LOHUWIKA_EMU_PACKAGE_ARCH", "AMD64");
+        }
+        command
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(self.dir.join("scripts/package.ps1"))
             .current_dir(&self.dir)
@@ -390,7 +395,12 @@ fn windows_package_skips_a_python_that_fails() {
     let Some(r) = Repo::new("alias") else { return };
     let zip = r.dist(&format!("{NAME}.zip"));
     ok(&r.package());
-    let want = sha256_hex(&fs::read(&zip).unwrap());
+    // The manifest holds the SHA-256 of every file. The bytes of the archive depend on the Python.
+    let manifest_of = |tag: &str| {
+        let top = unpack(&zip, tag).join(NAME);
+        fs::read_to_string(top.join("manifest.json")).unwrap()
+    };
+    let want = manifest_of("before");
     let fake = r.dir.join("bin/fake");
     program(
         &fake,
@@ -411,7 +421,7 @@ fn windows_package_skips_a_python_that_fails() {
             "{shell}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        assert_eq!(sha256_hex(&fs::read(&zip).unwrap()), want, "{shell}");
+        assert_eq!(manifest_of(shell), want, "{shell}");
     }
 }
 
