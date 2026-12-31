@@ -1,14 +1,14 @@
 # 074 - ESP32, ESP32-S3: DAC outputs and touch pins
 
-- Status: blocked
+- Status: in-progress
 - Difficulty: expert (protocol message first, then two device models)
 - Task: none
 - Requested by: emu#047
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/074-esp32-dac-touch
 - Merge into: dev
-- Needs: LoHuWiKa#243 (protocol: `analog` message, pin modes `dac` and `touch`)
+- Needs: LoHuWiKa#243 (done)
 - Related: 047, 045
 - Decision: none
 - Version impact: Y
