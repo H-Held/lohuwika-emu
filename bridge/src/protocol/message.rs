@@ -66,7 +66,7 @@ impl Mode {
         }
     }
 
-    fn parse(text: &str) -> Option<Self> {
+    pub(super) fn parse(text: &str) -> Option<Self> {
         match text {
             "out" => Some(Self::Out),
             "in" => Some(Self::In),

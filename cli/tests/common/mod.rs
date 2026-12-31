@@ -10,7 +10,7 @@
 #![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -171,15 +171,20 @@ pub fn copy_program(from: &Path, to: &Path) {
     }
 }
 
+/// Copy of the program in `folder`, under its own name.
+pub fn program_copy(folder: &Path) -> PathBuf {
+    let exe = Path::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
+    let copy = folder.join(exe.file_name().unwrap());
+    copy_program(exe, &copy);
+    copy
+}
+
 /// emu#103, emu#104: makes 50 program copies with `copy` (argument: an empty
 /// folder for the copy; result: the copied program) while 4 threads start
 /// programs, and starts each copy with `--version` at once. Panics with every
 /// start that failed, for example with `Text file busy`.
 #[cfg(target_os = "linux")]
-pub fn copies_start_while_other_threads_spawn(
-    dir: &Path,
-    copy: &dyn Fn(&Path) -> std::path::PathBuf,
-) {
+pub fn copies_start_while_other_threads_spawn(dir: &Path, copy: &dyn Fn(&Path) -> PathBuf) {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     let _ = std::fs::remove_dir_all(dir);

@@ -171,18 +171,14 @@ mod linux {
     // R8: Verilator is built on Linux here; the module also compiles on
     // macOS, where the fast tests above check the texts.
 
-    /// Copy of the program as `<folder>/lohuwika-emu` (emu#018).
-    fn program_copy(folder: &Path) -> PathBuf {
-        let exe = folder.join("lohuwika-emu");
-        common::copy_program(Path::new(env!("CARGO_BIN_EXE_lohuwika-emu")), &exe);
-        exe
-    }
-
     #[test]
     fn program_copy_starts_while_other_threads_spawn() {
-        // emu#104: other test threads start programs while `program_copy`
+        // emu#104: other test threads start programs while `common::program_copy`
         // runs. The copy must still start at once, without `Text file busy`.
-        common::copies_start_while_other_threads_spawn(&temp_dir("rtl-copy-busy"), &program_copy);
+        common::copies_start_while_other_threads_spawn(
+            &temp_dir("rtl-copy-busy"),
+            &common::program_copy,
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -374,7 +370,7 @@ mod linux {
             let emulators = pkg.join("emulators");
             std::fs::create_dir_all(emulators.join("verilator")).unwrap();
             std::fs::create_dir_all(emulators.join("fpga")).unwrap();
-            let exe = program_copy(&pkg);
+            let exe = common::program_copy(&pkg);
             std::os::unix::fs::symlink(
                 root().join("downloads/verilator/install"),
                 emulators.join("verilator/install"),

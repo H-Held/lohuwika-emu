@@ -482,11 +482,7 @@ impl Endpoint {
         let capabilities = self
             .offered
             .iter()
-            .filter(|cap| {
-                ![Mode::Dac, Mode::Touch]
-                    .into_iter()
-                    .any(|mode| hidden(mode) && mode.capability() == Some(cap.as_str()))
-            })
+            .filter(|cap| !Mode::parse(cap).is_some_and(hidden))
             .cloned()
             .collect();
         self.timeout_ms = engine.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);

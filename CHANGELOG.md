@@ -227,6 +227,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Test `missing_rom_is_emu028` (esp32) sets the cache variable of each
   system, so it passes on macOS and Windows (emu#105); no product change.
   (Z)
+- Cleanup after emu#094, 101 to 105, 074 (emu#106): shared helpers for the
+  program copy of the tests and the pins a module takes; no behaviour
+  change. Review report `docs/reviews/2026-12-31-106-cleanup.md`, bug ticket
+  107. (Z)
 - Cleanup after emu#090, 098, 097, 018, 043 (emu#099): shared helpers of the
   package tests, one "no cache folder" text in the ROM lookup, docs of the
   Windows package; no behaviour change. Review report

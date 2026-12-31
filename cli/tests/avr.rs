@@ -228,12 +228,9 @@ fn list_targets_status_follows_the_build() {
 
 /// Copy of the program in `<dir>/pkg`, as in an unpacked package (emu#018).
 fn package_copy(dir: &Path) -> PathBuf {
-    let exe = Path::new(env!("CARGO_BIN_EXE_lohuwika-emu"));
     let pkg = dir.join("pkg");
     std::fs::create_dir_all(&pkg).unwrap();
-    let copy = pkg.join(exe.file_name().unwrap());
-    common::copy_program(exe, &copy);
-    copy
+    common::program_copy(&pkg)
 }
 
 #[cfg(target_os = "linux")]

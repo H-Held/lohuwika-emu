@@ -1083,7 +1083,7 @@ fn module_lacks(module: &Module, pin: &str) -> bool {
 /// inputs (emu#046). Pins that `module` uses itself (emu#049) or has no pin
 /// for (emu#085) offer nothing.
 fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
-    if module.is_some_and(|module| module_use(module, pin).is_some() || module_lacks(module, pin)) {
+    if !free_on_module(module, pin) {
         return PinCaps::default();
     }
     let en = pin == "EN" && has_en(chip);
@@ -1097,9 +1097,12 @@ fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
 
 /// `pin` is one of `gpios` and free on `module` (emu#074: DAC, touch).
 fn has_function(gpios: &[u32], module: Option<&Module>, pin: &str) -> bool {
-    gpio_number(pin).is_some_and(|gpio| gpios.contains(&gpio))
-        && !module
-            .is_some_and(|module| module_use(module, pin).is_some() || module_lacks(module, pin))
+    gpio_number(pin).is_some_and(|gpio| gpios.contains(&gpio)) && free_on_module(module, pin)
+}
+
+/// `module` has `pin` and does not use it itself; `true` for the bare chip.
+fn free_on_module(module: Option<&Module>, pin: &str) -> bool {
+    module.is_none_or(|module| module_use(module, pin).is_none() && !module_lacks(module, pin))
 }
 
 #[cfg(test)]
