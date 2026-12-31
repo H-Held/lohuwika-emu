@@ -108,7 +108,6 @@ pub fn plan(matrix: &Matrix) -> Vec<Cell> {
         .into_iter()
         .map(|(gpio, function)| {
             let status = match function {
-                Function::Dac | Function::Touch => Status::NotRun("emu#074"),
                 Function::Strapping => Status::NotRun("strapping, emu#048"),
                 Function::SpiMem | Function::Psram | Function::OctalPsram => {
                     Status::NotRun("attribute")
@@ -173,8 +172,8 @@ pub type Results = BTreeMap<(u32, &'static str), Vec<String>>;
 
 #[test]
 fn every_cell_is_counted() {
-    // C5, C10 (R3): n = run + ignored + not run; not run only DAC, touch,
-    // strapping and the memory bus attributes.
+    // C5, C10 (R3): n = run + ignored + not run; not run only strapping and
+    // the memory bus attributes. TC-074-2: DAC and touch run since emu#074.
     for chip in ["esp32", "esp32s3"] {
         let matrix = builtin(chip);
         let cells = plan(&matrix);
@@ -184,7 +183,6 @@ fn every_cell_is_counted() {
         for cell in &cells {
             if let Status::NotRun(reason) = cell.status {
                 let allowed = match cell.function {
-                    Function::Dac | Function::Touch => "emu#074",
                     Function::Strapping => "strapping, emu#048",
                     Function::SpiMem | Function::Psram | Function::OctalPsram => "attribute",
                     other => panic!("{chip}: GPIO{} {other} not run", cell.gpio),
@@ -498,6 +496,9 @@ pub mod run {
         Out,
         In,
         Adc,
+        /// emu#074.
+        Dac,
+        Touch,
     }
 
     /// Kinds in which `function` has a check.
@@ -516,6 +517,8 @@ pub mod run {
             | Function::UartRx
             | Function::SpiIn => &[Kind::In],
             Function::Adc => &[Kind::Adc],
+            Function::Dac => &[Kind::Dac],
+            Function::Touch => &[Kind::Touch],
             _ => &[],
         }
     }
@@ -597,7 +600,7 @@ pub mod run {
                 panic!("{}: serve did not start (exit {code:?}): {stderr}", chip.id);
             };
             let mut client = Client::connect(&spec, Encoding::Json);
-            client.hello_with(&["pwm", "sample", "uart"]);
+            client.hello_with(&["dac", "pwm", "sample", "touch", "uart"]);
             client.no_drain();
             let (tx, rx) = if console { chip.alt } else { chip.console };
             let mut pins: Vec<(String, &str)> = vec![(name(tx), "out"), (name(rx), "in")];
@@ -614,7 +617,9 @@ pub mod run {
                     Kind::Out if g.has(Function::Output) => "out",
                     Kind::Out | Kind::In => "in",
                     Kind::Adc if g.has(Function::Adc) => "adc",
-                    Kind::Adc => continue,
+                    Kind::Dac if g.has(Function::Dac) => "dac",
+                    Kind::Touch if g.has(Function::Touch) => "touch",
+                    Kind::Adc | Kind::Dac | Kind::Touch => continue,
                 };
                 pins.push((name(gpio), mode));
             }
@@ -1012,6 +1017,62 @@ pub mod run {
         Ok(())
     }
 
+    /// emu#074 C1, C2: code 128 of 255 of 3.3 V, full scale, then off. Each
+    /// change comes between the command's end and the answer.
+    fn dac(bench: &mut Bench, gpio: u32) -> Result<(), String> {
+        let steps = [
+            ("128", Some(3.3 * 128.0 / 255.0)),
+            ("255", Some(3.3)),
+            ("off", None),
+        ];
+        for (code, want) in steps {
+            let line = format!("{gpio} dac {code}");
+            let reply = bench.expect(&line, "ok")?;
+            let last = reply.events.iter().rev().find_map(|m| match m {
+                Message::Analog { t, pin, volts } if *pin == name(gpio) => Some((*t, *volts)),
+                _ => None,
+            });
+            let Some((t, volts)) = last else {
+                return Err(format!("'{line}': no analog message: {:?}", reply.events));
+            };
+            let same = match (volts, want) {
+                (Some(volts), Some(want)) => (volts - want).abs() < 1e-6,
+                (volts, want) => volts == want,
+            };
+            if !same || t < reply.sent || t > reply.answered {
+                return Err(format!(
+                    "'{line}': {volts:?} V at {t} ps, expected {want:?}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Answer of `touch` (one scan, scan timer, benchmark, past the
+    /// threshold) for a pad that is untouched or touched.
+    pub fn touch_answer(chip: &Chip, touched: bool) -> &'static str {
+        match (chip.id, touched) {
+            ("esp32", false) => "ok 1000 1000 0 0",
+            ("esp32", true) => "ok 400 400 0 1",
+            (_, false) => "ok 30000 30000 30000 0",
+            (_, true) => "ok 45000 45000 30000 1",
+        }
+    }
+
+    /// emu#074 C3, C4: no value yet, touched, released.
+    fn touch(bench: &mut Bench, gpio: u32) -> Result<(), String> {
+        for level in [None, Some(1), Some(0)] {
+            if let Some(level) = level {
+                bench.drive(gpio, level);
+            }
+            let want = touch_answer(bench.chip, level == Some(1));
+            bench
+                .expect(&format!("{gpio} touch"), want)
+                .map_err(|e| format!("host gives {level:?}: {e}"))?;
+        }
+        Ok(())
+    }
+
     /// The part of `cell` in the session of `bench.kind`, then `reset`.
     fn check(bench: &mut Bench, matrix: &Matrix, cell: &Cell) -> Result<(), String> {
         let g = cell.gpio;
@@ -1038,6 +1099,8 @@ pub mod run {
             (Kind::In, Function::UartRx) => uart_rx(bench, g),
             (Kind::In, Function::SpiIn) => spi_in(bench, g),
             (Kind::Adc, Function::Adc) => adc(bench, matrix, g),
+            (Kind::Dac, Function::Dac) => dac(bench, g),
+            (Kind::Touch, Function::Touch) => touch(bench, g),
             _ => return Ok(()),
         };
         let reset = bench.expect(&format!("{g} reset"), "ok").map(|_| ());
@@ -1229,7 +1292,7 @@ pub mod run {
         let none = |_: &mut Bench| Vec::new();
         let edges = edge_cases(chip, &matrix);
         let plan_mode = matches!(mode, Mode::Plan);
-        for kind in [Kind::Out, Kind::In, Kind::Adc] {
+        for kind in [Kind::Out, Kind::In, Kind::Adc, Kind::Dac, Kind::Touch] {
             let extra: &dyn Fn(&mut Bench) -> Vec<String> = if kind == Kind::Out && plan_mode {
                 &edges
             } else {
@@ -1476,6 +1539,210 @@ mod speed_medium {
         // TC-090-1: `esp32_uart_today` (UART1 TX routed to GPIO4 came out on
         // GPIO10, input on GPIO4 was P0010, UART0 did not move) removed with
         // emu#090 (rd.md R3); `esp32_gap_090` and `uart` above check it.
+    }
+
+    /// emu#074: DAC and touch beside the matrix cells (those run in the
+    /// every-cell tests).
+    mod dac_touch {
+        use super::super::run::{Bench, Kind, touch_answer};
+        use super::super::{Chip, ESP32, ESP32S3, builtin};
+        use crate::client::Client;
+        use crate::common::{finish, read_listening, spawn_in};
+        use lohuwika_emu_bridge::protocol::{Encoding, Message};
+
+        fn open(chip: &'static Chip, kind: Kind) -> Bench<'static> {
+            let mut bench = Bench::open(chip, &builtin(chip.id), kind, false);
+            bench.start_cell();
+            bench
+        }
+
+        #[test]
+        fn the_same_code_again_and_off_twice_send_nothing() {
+            // C2: only changes are reported; the other DAC stays silent.
+            let mut bench = open(&ESP32, Kind::Dac);
+            let analog = |events: &[Message]| -> Vec<(String, bool)> {
+                events
+                    .iter()
+                    .filter_map(|m| match m {
+                        Message::Analog { pin, volts, .. } => Some((pin.clone(), volts.is_some())),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let on = bench.expect("26 dac 128", "ok").unwrap();
+            assert_eq!(
+                analog(&on.events).last(),
+                Some(&("GPIO26".to_string(), true))
+            );
+            assert!(analog(&on.events).iter().all(|(pin, _)| pin == "GPIO26"));
+            let again = bench.expect("26 dac 128", "ok").unwrap();
+            assert_eq!(analog(&again.events), []);
+            let off = bench.expect("26 dac off", "ok").unwrap();
+            assert_eq!(analog(&off.events), [("GPIO26".to_string(), false)]);
+            let off = bench.expect("26 dac off", "ok").unwrap();
+            assert_eq!(analog(&off.events), []);
+            bench.close();
+        }
+
+        #[test]
+        fn a_reset_by_en_switches_the_dac_off() {
+            // C2: `EN` low is the end of the output, at that time.
+            let chip = "esp32";
+            let mut child = spawn_in(
+                &crate::root(),
+                &[
+                    "serve",
+                    "--target",
+                    chip,
+                    "--firmware",
+                    "downloads/examples/esp32/matrix.bin",
+                    "--encoding",
+                    "json",
+                ],
+            );
+            let spec = read_listening(&mut child).unwrap();
+            let mut client = Client::connect(&spec, Encoding::Json);
+            client.hello_with(&["dac", "uart"]);
+            client.no_drain();
+            client.pinmap_modes(
+                chip,
+                &[
+                    ("GPIO1", "out"),
+                    ("GPIO3", "in"),
+                    ("GPIO25", "dac"),
+                    ("EN", "in"),
+                ],
+            );
+            const MS: u64 = 1_000_000_000;
+            while client.accepted_time() < 200 * MS {
+                let until = client.accepted_time() + MS;
+                client.advance(until).unwrap();
+            }
+            client.send(&Message::Uart(lohuwika_emu_bridge::protocol::Uart {
+                t: client.accepted_time(),
+                pin: "GPIO3".to_string(),
+                baud: 115_200,
+                format: "8N1".to_string(),
+                data: b"25 dac 128\n".to_vec(),
+            }));
+            let mut volts = Vec::new();
+            let mut run = |client: &mut Client, until: u64| {
+                while client.accepted_time() < until {
+                    for message in client.advance(until).unwrap() {
+                        if let Message::Analog { t, pin, volts: v } = message {
+                            volts.push((t, pin, v));
+                        }
+                    }
+                }
+            };
+            run(&mut client, 250 * MS);
+            client.send(&Message::Edge {
+                t: 260 * MS,
+                pin: "EN".to_string(),
+                level: 0,
+            });
+            run(&mut client, 270 * MS);
+            client.bye();
+            let (code, _, stderr) = finish(child);
+            assert_eq!(code, Some(0), "{stderr}");
+            let last = volts.last().unwrap();
+            assert_eq!(last, &(260 * MS, "GPIO25".to_string(), None), "{volts:?}");
+            let on = volts[volts.len() - 2].2.unwrap();
+            assert!((on - 3.3 * 128.0 / 255.0).abs() < 1e-6, "{volts:?}");
+        }
+
+        #[test]
+        fn the_cosine_generator_is_emu017() {
+            // C2: not modelled. One warning names SENS_SAR_DAC_CTRL1, the
+            // session goes on; the static output gives none.
+            let mut bench = open(&ESP32, Kind::Dac);
+            bench.expect("25 dac 128", "ok").unwrap();
+            bench.expect("25 dac off", "ok").unwrap();
+            for _ in 0..2 {
+                bench.expect("25 dac tone", "ok").unwrap();
+            }
+            bench.expect("25 dac 256", "err bad-arg").unwrap();
+            let stderr = bench.close();
+            let warning = "EMU017: write to unmodelled register 0x3ff48898 ignored";
+            assert_eq!(stderr.matches(warning).count(), 1, "{stderr}");
+        }
+
+        #[test]
+        fn the_esp32s3_has_no_dac() {
+            // C2: no capability, no mode; the firmware gets no channel.
+            let mut bench = open(&ESP32S3, Kind::Out);
+            let reply = bench.expect("17 dac 128", "err not-allowed").unwrap();
+            assert!(
+                !reply
+                    .events
+                    .iter()
+                    .any(|m| matches!(m, Message::Analog { .. })),
+                "{:?}",
+                reply.events
+            );
+            bench.close();
+            for (chip, caps, pin, mode, why) in [
+                (&ESP32S3, &["dac"][..], "GPIO17", "dac", "not offered"),
+                (&ESP32, &["dac"], "GPIO27", "dac", "not offered"),
+                (&ESP32, &["touch"], "GPIO25", "touch", "not offered"),
+                // An engine that did not offer the capability.
+                (&ESP32, &[], "GPIO25", "dac", "not offered"),
+            ] {
+                let firmware = format!("downloads/examples/{}/matrix.bin", chip.id);
+                let mut child = spawn_in(
+                    &crate::root(),
+                    &["serve", "--target", chip.id, "--firmware", &firmware],
+                );
+                let spec = read_listening(&mut child).unwrap();
+                let mut client = Client::connect(&spec, Encoding::Cbor);
+                let hello = client.hello_with(caps);
+                let offers = hello.capabilities.iter().any(|cap| cap == "dac");
+                assert_eq!(offers, chip.id == "esp32" && caps.contains(&"dac"));
+                client.pinmap_modes(chip.id, &[(pin, mode)]);
+                let (code, text) = client.expect_error(crate::client::STEP);
+                assert_eq!(code, "P0010");
+                assert_eq!(
+                    text,
+                    format!(
+                        "invalid value for 'pins[0].mode' in 'pinmap': mode '{mode}' {why} by \
+                         pin '{pin}'"
+                    )
+                );
+                assert_eq!(finish(child).0, Some(1));
+            }
+        }
+
+        #[test]
+        fn a_touched_pad_leaves_the_others_untouched() {
+            // C3, C4: GPIO4 touched; GPIO13 on the other scan has no value.
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = open(chip, Kind::Touch);
+                bench.drive(4, 1);
+                for (gpio, touched) in [(4, true), (13, false), (4, true)] {
+                    bench.start_cell();
+                    let line = format!("{gpio} touch");
+                    if let Err(e) = bench.expect(&line, touch_answer(chip, touched)) {
+                        panic!("{}: {e}", chip.id);
+                    }
+                }
+                bench.start_cell();
+                bench.expect("18 touch", "err not-allowed").unwrap();
+                bench.close();
+            }
+        }
+
+        #[test]
+        fn a_pad_without_the_mode_touch_reads_untouched() {
+            // C4: a level on an `in` pin is no touch; the run goes on.
+            for chip in [&ESP32, &ESP32S3] {
+                let mut bench = open(chip, Kind::In);
+                bench.drive(4, 1);
+                if let Err(e) = bench.expect("4 touch", touch_answer(chip, false)) {
+                    panic!("{}: {e}", chip.id);
+                }
+                bench.close();
+            }
+        }
     }
 
     /// emu#088 R1: the wire of an address probe of 0x3c (no device) with SCL
