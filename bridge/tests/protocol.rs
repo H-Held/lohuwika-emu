@@ -81,6 +81,11 @@ const EXAMPLES: &[(Role, &str)] = &[
         P,
         r#"{"type": "power", "t": 1000, "domain": "cpu", "state": "light_sleep", "clock_hz": 80000000}"#,
     ),
+    // 9.15 (emu#074).
+    (
+        P,
+        r#"{"type": "analog", "t": 10000000, "pin": "DAC1", "on": true, "volts": 1.65}"#,
+    ),
     // 10.1: every complete valid line.
     (
         E,
@@ -200,7 +205,8 @@ fn roundtrip_all_messages_and_draft_examples() {
         assert!(seen.contains(&name), "no example for '{name}'");
     }
     // Test-Change TC-028-1: 13 -> 14, `power` added by LoHuWiKa#097 (emu#028).
-    assert_eq!(MESSAGE_TYPES.len(), 14);
+    // Test-Change TC-074-1: 14 -> 15, `analog` added by LoHuWiKa#243 (emu#074).
+    assert_eq!(MESSAGE_TYPES.len(), 15);
 }
 
 #[test]
@@ -331,8 +337,9 @@ fn decode_rejects_with_exact_text() {
         ),
         (
             P,
-            r#"{"type":"hello","role":"endpoint","protocol":{"min":0,"max":0},"selected":0,"software":{"name":"m","version":"1"},"capabilities":[],"targets":[{"id":"a","name":"a","resolution_ps":1,"pins":[{"name":"x","modes":["dac"]}]}]}"#,
-            "P0010: invalid value for 'targets[0].pins[0].modes[0]' in 'hello': must be 'out', 'in' or 'adc'",
+            r#"{"type":"hello","role":"endpoint","protocol":{"min":0,"max":0},"selected":0,"software":{"name":"m","version":"1"},"capabilities":[],"targets":[{"id":"a","name":"a","resolution_ps":1,"pins":[{"name":"x","modes":["bidir"]}]}]}"#,
+            // TC-074-1: `dac` and `touch` are modes since LoHuWiKa#243.
+            "P0010: invalid value for 'targets[0].pins[0].modes[0]' in 'hello': must be 'out', 'in', 'adc', 'dac' or 'touch'",
         ),
         (
             E,
@@ -804,8 +811,15 @@ fn errors_have_exact_text() {
     expect_bye_after(
         false,
         &[],
+        // TC-074-1: `dac` is a mode since LoHuWiKa#243; another name is not.
+        &pinmap("scripted", "LED", "bidir"),
+        "P0010: invalid value for 'pins[0].mode' in 'pinmap': must be 'out', 'in', 'adc', 'dac' or 'touch'",
+    );
+    expect_bye_after(
+        false,
+        &[],
         &pinmap("scripted", "LED", "dac"),
-        "P0010: invalid value for 'pins[0].mode' in 'pinmap': must be 'out', 'in' or 'adc'",
+        "P0010: invalid value for 'pins[0].mode' in 'pinmap': mode 'dac' not offered by pin 'LED'",
     );
     expect_bye_after(
         false,
