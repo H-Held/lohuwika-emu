@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 106 | [Cleanup after 094 to 074 (7 tickets since 099)](106-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | - |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | blocked | easy | none | dev | decision 100 (package jobs) |
 | 107 | [ESP32, ESP32-S3: RTC IO settings survive a core reset](107-esp32-rtc-io-core-reset/rd.md) | ready | medium | none | dev | - |
@@ -23,6 +22,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 ## Can start now
 
 - 094 done 2026-12-30: CPU clock after a light sleep. QEMU needs a new build (patch 0026). No ticket waited for it.
+- 106 done 2026-12-31: cleanup, no change of behaviour. 107: bug found by it.
 - 074 done 2026-12-31: DAC outputs and touch pins. QEMU needs a new build (patch 0030), the matrix images too. No ticket waited for it.
 - 101, 102 done 2026-12-31: bugs in `scripts/package.ps1` found by cleanup 099. No ticket waited for them.
 - 097, 098: bugs found by cleanup 096 in the QEMU patches of 088 and 089 (2026-12-25; both done).

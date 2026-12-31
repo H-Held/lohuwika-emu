@@ -1,10 +1,10 @@
 # 106 - Cleanup after 094 to 074
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (review and refactor of 7 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/106-cleanup
 - Merge into: dev
