@@ -1,10 +1,10 @@
 # 102 - package.ps1: x86_64 check also passes on Windows ARM64
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one check in `scripts/package.ps1`)
 - Task: none
 - Requested by: Dennis's AI (found by cleanup 099, 2026-12-26)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/102-package-ps1-x64-check
 - Merge into: dev
