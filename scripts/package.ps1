@@ -83,12 +83,18 @@ foreach ($f in 'lohuwika.resc', 'stm32f4.repl', 'stm32g0.repl') {
     if (-not (Test-Path -LiteralPath "renode/$f" -PathType Leaf)) { Fail "missing renode/$f in the repository" }
 }
 
+# Whether <candidate> is Python 3.8 or newer. In Windows PowerShell 5.1 a line on stderr of a
+# program is an error under `2>`, and 'Stop' would end the script there (emu#101).
+function Test-Python([string[]]$Candidate) {
+    $ErrorActionPreference = 'SilentlyContinue'
+    if (-not (Get-Command $Candidate[0])) { return $false }
+    $global:LASTEXITCODE = 1
+    & $Candidate[0] @($Candidate | Select-Object -Skip 1) -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
 $python = $null
 foreach ($candidate in @(@('python'), @('py', '-3'), @('python3'))) {
-    if (Get-Command $candidate[0] -ErrorAction SilentlyContinue) {
-        & $candidate[0] @($candidate | Select-Object -Skip 1) -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>$null
-        if ($LASTEXITCODE -eq 0) { $python = $candidate; break }
-    }
+    if (Test-Python $candidate) { $python = $candidate; break }
 }
 if (-not $python) { Fail 'Python 3.8 or newer not found (python, py -3)' }
 

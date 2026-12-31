@@ -239,6 +239,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `scripts/package.ps1` (emu#101, emu#102): under Windows PowerShell 5.1 a
+  `python` that fails with a text on stderr (alias of the Microsoft Store) is
+  skipped and `py -3` is tried; before, the script stopped there. On Windows
+  ARM64 it stops with `only x86_64 is supported`, also in an x64 PowerShell;
+  before, it built a package with the wrong name. (Z)
 - Target `esp32s3` (emu#094): after a light sleep the firmware runs at the
   clock it had before (160 MHz by default), not at 80 MHz. QEMU patch `0026`:
   `SYSTEM_SYSCLK_CONF` and `SYSTEM_CPU_PER_CONF` read the fields the firmware
