@@ -13,6 +13,7 @@
 //! pwm <t> <channel> <pin> <period_ps> <high_ps> <1|0>
 //! uart <t> <pin> <bit time in units> <format> <byte>
 //! sample <t> <pin>
+//! dac <t> <pin> <0|1> <uV>
 //! power <t> <domain> <state> <clock_hz, 0: none> [<detail>]
 //! stopped <t> <event|horizon>
 //! log <code> <text>
@@ -28,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use crate::child::ChildProcess;
 use crate::{
-    Error, Level, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, Stop, UartEvent,
+    DacEvent, Error, Level, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, Stop, UartEvent,
 };
 
 /// Bits per frame of `8N1`-like formats: start, data, parity, stop.
@@ -377,6 +378,19 @@ impl LineChild {
                         }));
                     }
                 }
+                Some("dac") => {
+                    // emu#074: `on` 0: off, the voltage has no meaning.
+                    let t: u64 = self.number(fields.next(), &line)?;
+                    let pin = (self.wire.pin_name)(fields.next().unwrap_or(""));
+                    let on: u8 = self.number(fields.next(), &line)?;
+                    let microvolts: i64 = self.number(fields.next(), &line)?;
+                    self.pin_index(&pin)?;
+                    self.queue.push_back(Stop::Dac(DacEvent {
+                        time: SimTime::from_ps(t * unit),
+                        pin,
+                        microvolts: (on != 0).then_some(microvolts),
+                    }));
+                }
                 Some("wifi") => {
                     // emu#025: the run stops after it (`stopped <t> event`).
                     let t: u64 = self.number(fields.next(), &line)?;
@@ -541,6 +555,7 @@ fn stop_time(stop: &Stop) -> Option<SimTime> {
         Stop::Event(event) => Some(event.time),
         Stop::Uart(uart) => Some(uart.time),
         Stop::Pwm(pwm) => Some(pwm.time),
+        Stop::Dac(dac) => Some(dac.time),
         Stop::Power(power) => Some(power.time),
         _ => None,
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The LoHuWiKa Authors
 
-//! The 14 messages of DRAFT.md section 9 and their checks without context.
+//! The 15 messages of DRAFT.md section 9 and their checks without context.
 //!
 //! Order of checks inside one message: unknown fields (wire order), missing
 //! fields, wrong types (table order), then value limits (`P0010`). Nested
@@ -32,11 +32,18 @@ impl Role {
     }
 }
 
+/// Reason of `P0010` for another mode name.
+const MODE_NAMES: &str = "must be 'out', 'in', 'adc', 'dac' or 'touch'";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Out,
     In,
     Adc,
+    /// Analog output, message `analog` (emu#074).
+    Dac,
+    /// Capacitive touch, `edge` 1 or 0 from the engine (emu#074).
+    Touch,
 }
 
 impl Mode {
@@ -45,6 +52,17 @@ impl Mode {
             Self::Out => "out",
             Self::In => "in",
             Self::Adc => "adc",
+            Self::Dac => "dac",
+            Self::Touch => "touch",
+        }
+    }
+
+    /// Capability that both sides must agree before this mode is used
+    /// (DRAFT.md section 5); it has the name of the mode.
+    pub const fn capability(self) -> Option<&'static str> {
+        match self {
+            Self::Dac | Self::Touch => Some(self.as_str()),
+            Self::Out | Self::In | Self::Adc => None,
         }
     }
 
@@ -53,6 +71,8 @@ impl Mode {
             "out" => Some(Self::Out),
             "in" => Some(Self::In),
             "adc" => Some(Self::Adc),
+            "dac" => Some(Self::Dac),
+            "touch" => Some(Self::Touch),
             _ => None,
         }
     }
@@ -101,7 +121,7 @@ pub struct PinMapping {
     pub node: String,
     /// Mode name as sent; checked by the endpoint (draft order 9.2).
     pub mode: String,
-    /// `(v_il, v_ih)`, present exactly for mode `in`.
+    /// `(v_il, v_ih)`, present exactly for modes `in` and `touch`.
     pub thresholds: Option<(f64, f64)>,
 }
 
@@ -202,9 +222,15 @@ pub enum Message {
     },
     Bye(ByeReason),
     Power(Power),
+    /// DRAFT.md 9.15 (emu#074). `volts`: `None` is `on` `false`.
+    Analog {
+        t: u64,
+        pin: String,
+        volts: Option<f64>,
+    },
 }
 
-pub const MESSAGE_TYPES: [&str; 14] = [
+pub const MESSAGE_TYPES: [&str; 15] = [
     "hello",
     "pinmap",
     "advance",
@@ -219,6 +245,7 @@ pub const MESSAGE_TYPES: [&str; 14] = [
     "restore",
     "bye",
     "power",
+    "analog",
 ];
 
 impl Message {
@@ -238,6 +265,7 @@ impl Message {
             Self::Restore { .. } => "restore",
             Self::Bye(_) => "bye",
             Self::Power(_) => "power",
+            Self::Analog { .. } => "analog",
         }
     }
 
@@ -250,6 +278,7 @@ impl Message {
             Self::Uart(_) => Some("uart"),
             Self::Checkpoint { .. } | Self::Restore { .. } => Some("checkpoint"),
             Self::Power(_) => Some("power"),
+            Self::Analog { .. } => Some("dac"),
             _ => None,
         }
     }
@@ -348,6 +377,24 @@ impl Message {
             }
             "uart" => decode_uart(&obj),
             "power" => decode_power(&obj),
+            "analog" => {
+                // `volts` belongs to `on` `true` only.
+                obj.keys(&["t", "pin", "on", "volts"], &["t", "pin", "on"])?;
+                let t = obj.uint("t")?;
+                let pin = obj.text("pin")?;
+                let volts = if obj.boolean("on")? {
+                    Some(obj.float("volts")?)
+                } else {
+                    obj.not_allowed("volts")?;
+                    None
+                };
+                obj.time("t", t)?;
+                obj.short_text("pin", &pin)?;
+                if let Some(volts) = volts {
+                    obj.finite("volts", volts)?;
+                }
+                Ok(Self::Analog { t, pin, volts })
+            }
             "checkpoint" | "restore" => {
                 // `at`: required in the reply (endpoint), not allowed in the
                 // request (engine).
@@ -522,6 +569,14 @@ impl Message {
                 }
                 if let Some(detail) = &power.detail {
                     map.text("detail", detail);
+                }
+            }
+            Self::Analog { t, pin, volts } => {
+                map.uint("t", *t);
+                map.text("pin", pin);
+                map.put("on", Item::Bool(volts.is_some()));
+                if let Some(volts) = volts {
+                    map.put("volts", Item::Float(*volts));
                 }
             }
             Self::Bye(reason) => match reason {
@@ -705,6 +760,13 @@ impl<'a> Obj<'a> {
             // Integer form accepted (DRAFT.md section 4).
             #[allow(clippy::cast_precision_loss)]
             Item::Int(value) => Ok(*value as f64),
+            _ => Err(self.wrong_type(key)),
+        }
+    }
+
+    fn boolean(&self, key: &str) -> Result<bool, ProtocolError> {
+        match self.require(key)? {
+            Item::Bool(value) => Ok(*value),
             _ => Err(self.wrong_type(key)),
         }
     }
@@ -969,7 +1031,7 @@ fn check_targets(obj: &Obj<'_>, targets: &[RawTarget]) -> Result<(), ProtocolErr
                 if Mode::parse(mode).is_none() {
                     return Err(obj.invalid(
                         &format!("{prefix}.pins[{pin_index}].modes[{mode_index}]"),
-                        "must be 'out', 'in' or 'adc'",
+                        MODE_NAMES,
                     ));
                 }
             }
@@ -992,12 +1054,12 @@ fn decode_pinmap(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
         let node = entry.text("node")?;
         let mode = entry.text("mode")?;
         let thresholds = match mode.as_str() {
-            "in" => {
+            "in" | "touch" => {
                 entry.require("v_il")?;
                 entry.require("v_ih")?;
                 Some((entry.float("v_il")?, entry.float("v_ih")?))
             }
-            "out" | "adc" => {
+            "out" | "adc" | "dac" => {
                 entry.not_allowed("v_il")?;
                 entry.not_allowed("v_ih")?;
                 None
@@ -1070,7 +1132,7 @@ impl Pinmap {
             let Some(mode) = Mode::parse(&mapping.mode) else {
                 return Err(invalid(
                     format!("pins[{index}].mode"),
-                    "must be 'out', 'in' or 'adc'".to_string(),
+                    MODE_NAMES.to_string(),
                 ));
             };
             if let Some(reason) = refused(&mapping.pin, mode) {

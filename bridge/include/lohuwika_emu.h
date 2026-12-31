@@ -156,6 +156,18 @@ int lohuwika_emu_sample(const struct lohuwika_emu_model *model, unsigned pin, un
  * (time 0); 0 without a bridge. Added to ABI 1 without a new number. */
 uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model);
 
+/*
+ * DAC (emu#074). The analog output of GPIO <pin> has <microvolts> from now
+ * on; <on> 0: off, high impedance, <microvolts> has no meaning. Stops the
+ * run like an output. Added to ABI 1 without a new number.
+ */
+void lohuwika_emu_dac(const struct lohuwika_emu_model *model, unsigned pin, int on,
+		    int64_t microvolts);
+
+/* Touch pads touched now (emu#074), bit n: GPIO n. 0 without a bridge.
+ * Added to ABI 1 without a new number. */
+uint64_t lohuwika_emu_touched(const struct lohuwika_emu_model *model);
+
 /* Fatal error of a model: "error <code> <text>" to lohuwika-emu, the
  * emulator exits 1. Does not return when the bridge is active. */
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text);

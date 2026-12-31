@@ -169,6 +169,10 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     GPIO17/GPIO16) to the bridge, from `GPIO_FUNCn_OUT_SEL_CFG` and
     `GPIO_FUNCn_IN_SEL_CFG` (kept since `0028`). Numbers 0026 to 0028
     belong to emu#094, emu#088 and emu#089.
+  - `0030`: DAC of the ESP32, touch sensor of both chips (emu#074), see
+    [docs/dac-touch.md](../docs/dac-touch.md). DAC: `RTC_IO_PAD_DAC1` and
+    `RTC_IO_PAD_DAC2` in the GPIO model. Touch: the SENS model and the touch
+    registers of RTC_CNTL.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
   The package finds them at start (emu#043, `docs/PACKAGE.md`).

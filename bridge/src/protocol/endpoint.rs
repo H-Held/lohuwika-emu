@@ -12,8 +12,8 @@ use super::message::{
 use crate::trace::TraceWriter;
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
 use crate::{
-    Adapter, Error, Level, PowerEvent, PwmEvent, SampleRequest, SimTime, StartOptions, Stop,
-    UartEvent,
+    Adapter, DacEvent, Error, Level, PowerEvent, PwmEvent, SampleRequest, SimTime, StartOptions,
+    Stop, UartEvent,
 };
 
 /// Default reply timeout `T_REPLY` in ms when the engine `hello` sets none.
@@ -73,7 +73,7 @@ impl From<Error> for Failure {
     }
 }
 
-/// One pending input from the engine (`edge` or `uart` on an `in` pin).
+/// One pending input from the engine (`edge` or `uart`).
 #[derive(Clone, Debug)]
 struct Input {
     t: u64,
@@ -258,6 +258,8 @@ impl Endpoint {
                         (caps.output, Mode::Out),
                         (caps.input, Mode::In),
                         (caps.adc, Mode::Adc),
+                        (adapter.dac(name), Mode::Dac),
+                        (adapter.touch(name), Mode::Touch),
                     ]
                     .into_iter()
                     .filter_map(|(offered, mode)| offered.then_some(mode))
@@ -396,9 +398,13 @@ impl Endpoint {
                 Ok((Vec::new(), Outcome::Continue))
             }
             Message::Edge { t, ref pin, level } => {
-                self.input(name, t, pin)?;
-                let level = if level == 0 { Level::Low } else { Level::High };
-                self.adapter.input_edge(SimTime::from_ps(t), pin, level)?;
+                if self.input(name, t, pin)? == Mode::Touch {
+                    self.adapter
+                        .input_touch(SimTime::from_ps(t), pin, level != 0)?;
+                } else {
+                    let level = if level == 0 { Level::Low } else { Level::High };
+                    self.adapter.input_edge(SimTime::from_ps(t), pin, level)?;
+                }
                 Ok((Vec::new(), Outcome::Continue))
             }
             Message::Uart(uart) => {
@@ -463,13 +469,33 @@ impl Endpoint {
         if self.is_agreed("pwm") {
             self.adapter.enable_pwm()?;
         }
+        // emu#074: an engine from before the modes `dac` and `touch` rejects
+        // them (DRAFT.md section 5). Listed only when the engine offers the
+        // capability; then the `hello` for other engines stays as it was.
+        let hidden = |mode: Mode| {
+            mode.capability()
+                .is_some_and(|cap| !engine.capabilities.iter().any(|offer| offer == cap))
+        };
+        for pin in &mut self.target.pins {
+            pin.modes.retain(|mode| !hidden(*mode));
+        }
+        let capabilities = self
+            .offered
+            .iter()
+            .filter(|cap| {
+                ![Mode::Dac, Mode::Touch]
+                    .into_iter()
+                    .any(|mode| hidden(mode) && mode.capability() == Some(cap.as_str()))
+            })
+            .cloned()
+            .collect();
         self.timeout_ms = engine.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
         self.state = State::Ready;
         let reply = Hello {
             role: Role::Endpoint,
             protocol: (u64::from(PROTOCOL_MIN), u64::from(PROTOCOL_MAX)),
             software: ("lohuwika-emu".to_string(), EMU_VERSION.to_string()),
-            capabilities: self.offered.clone(),
+            capabilities,
             timeout_ms: None,
             selected: Some(high),
             targets: Some(vec![self.target.clone()]),
@@ -489,10 +515,13 @@ impl Endpoint {
             .map(|(_, mode)| *mode)
     }
 
-    fn input(&mut self, message: &str, t: u64, pin: &str) -> Result<(), ProtocolError> {
-        match self.mode_of(pin) {
+    /// Checks an input and keeps its time. Returns the mode of the pin: `in`,
+    /// or `touch`, which takes only `edge`.
+    fn input(&mut self, message: &str, t: u64, pin: &str) -> Result<Mode, ProtocolError> {
+        let mode = match self.mode_of(pin) {
             None => return Err(ProtocolError::unknown_pin(pin, &self.target.id)),
-            Some(Mode::In) => {}
+            Some(mode @ Mode::In) => mode,
+            Some(mode @ Mode::Touch) if message == "edge" => mode,
             Some(mode) => {
                 return Err(ProtocolError::invalid(
                     "pin",
@@ -500,12 +529,12 @@ impl Endpoint {
                     format!("pin '{pin}' is mapped as '{}'", mode.as_str()),
                 ));
             }
-        }
+        };
         if t < self.t_acc {
             return Err(ProtocolError::before_horizon(t, self.t_acc));
         }
         self.pending.push(Input { t });
-        Ok(())
+        Ok(mode)
     }
 
     fn advance(&mut self, until: u64) -> Result<(Vec<Message>, Outcome), Failure> {
@@ -653,7 +682,11 @@ impl Endpoint {
                     self.event_time = Some(t_e);
                     return Ok(Some(self.open_sample(request)));
                 }
-                next @ (Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_) | Stop::Power(_)) => {
+                next @ (Stop::Event(_)
+                | Stop::Uart(_)
+                | Stop::Pwm(_)
+                | Stop::Dac(_)
+                | Stop::Power(_)) => {
                     if let Some((_, message)) = self.output(next) {
                         events.push(message);
                     }
@@ -692,6 +725,29 @@ impl Endpoint {
         Some((event.time, power(event)))
     }
 
+    /// A DAC change from the adapter: `None` unless its pin is mapped as
+    /// `dac`. Another pin is logged once (`EMU014`).
+    fn dac_output(&mut self, event: DacEvent) -> Option<(SimTime, Message)> {
+        if self.mode_of(&event.pin) != Some(Mode::Dac) {
+            if !self.ignored.contains(&event.pin) {
+                eprintln!(
+                    "warning EMU014: pin {} is not mapped as 'dac', DAC output ignored",
+                    event.pin
+                );
+                self.ignored.push(event.pin);
+            }
+            return None;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let volts = event.microvolts.map(|uv| uv as f64 / 1e6);
+        let message = Message::Analog {
+            t: event.time.as_ps(),
+            pin: event.pin,
+            volts,
+        };
+        Some((event.time, message))
+    }
+
     /// `edge` messages of the PWMs sent as edges that are due at `t`.
     fn pwm_edges_at(&mut self, t: u64) -> Vec<Message> {
         let mut messages = Vec::new();
@@ -706,11 +762,12 @@ impl Endpoint {
         messages
     }
 
-    /// Output event as a message, if its pin is mapped as `out`. A pin
-    /// without mapping is logged once (`EMU014`).
+    /// Output event as a message, if its pin is mapped as `out` (DAC: `dac`).
+    /// A pin without mapping is logged once (`EMU014`).
     fn output(&mut self, stop: Stop) -> Option<(SimTime, Message)> {
         let stop = match stop {
             Stop::Power(event) => return self.power_output(event),
+            Stop::Dac(event) => return self.dac_output(event),
             other => other,
         };
         let pin = match &stop {

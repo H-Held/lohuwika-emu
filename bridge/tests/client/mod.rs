@@ -47,6 +47,8 @@ pub struct Client {
     t_acc: u64,
     out_pins: Vec<String>,
     adc_pins: Vec<String>,
+    /// Pins mapped as `dac` (emu#074).
+    dac_pins: Vec<String>,
     /// Capabilities agreed in the last handshake.
     agreed: Vec<String>,
 }
@@ -88,6 +90,7 @@ impl Client {
             t_acc: 0,
             out_pins: Vec::new(),
             adc_pins: Vec::new(),
+            dac_pins: Vec::new(),
             agreed: Vec::new(),
         }
     }
@@ -204,6 +207,7 @@ impl Client {
         let capability = match kind.as_str() {
             "pwm" | "pulses" | "sample" | "uart" | "power" => kind.as_str(),
             "checkpoint" | "restore" => "checkpoint",
+            "analog" => "dac",
             _ => return None,
         };
         (!self.agreed.iter().any(|cap| cap == capability)).then(|| {
@@ -306,7 +310,7 @@ impl Client {
                     node: format!("node_{pin}"),
                     mode: (*mode).to_string(),
                     // ATmega328P at 5 V: 0.3 and 0.6 VCC.
-                    thresholds: (*mode == "in").then_some((1.5, 3.0)),
+                    thresholds: ["in", "touch"].contains(mode).then_some((1.5, 3.0)),
                 })
                 .collect(),
         }));
@@ -318,6 +322,7 @@ impl Client {
         };
         self.out_pins = with("out");
         self.adc_pins = with("adc");
+        self.dac_pins = with("dac");
         self.t_acc = 0;
     }
 
@@ -391,11 +396,25 @@ impl Client {
                     self.send(&reply);
                 }
                 Message::Edge { t, pin, .. }
+                | Message::Analog { t, pin, .. }
                 | Message::Uart(lohuwika_emu_bridge::protocol::Uart { t, pin, .. })
                 | Message::Pwm(lohuwika_emu_bridge::protocol::Pwm { t, pin, .. }) => {
                     let kind = message.type_name();
-                    if !self.out_pins.contains(pin) {
-                        return Err(format!("rule: '{kind}' on pin '{pin}' not mapped as 'out'"));
+                    // DRAFT.md 9.15: capability first, then the pin.
+                    let (pins, mode) = if matches!(message, Message::Analog { .. }) {
+                        if !self.agreed.iter().any(|cap| cap == "dac") {
+                            return Err("rule P0009: 'analog' needs capability 'dac', which was \
+                                        not agreed"
+                                .to_string());
+                        }
+                        (&self.dac_pins, "dac")
+                    } else {
+                        (&self.out_pins, "out")
+                    };
+                    if !pins.contains(pin) {
+                        return Err(format!(
+                            "rule: '{kind}' on pin '{pin}' not mapped as '{mode}'"
+                        ));
                     }
                     if *t < self.t_acc {
                         return Err(format!(

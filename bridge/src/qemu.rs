@@ -65,6 +65,10 @@ pub struct Chip {
     input_only: &'static [&'static str],
     /// GPIOs with a channel of ADC1 or ADC2 (emu#047).
     adc: &'static [u32],
+    /// GPIOs with a DAC output (emu#074).
+    dac: &'static [u32],
+    /// GPIOs with a channel of the touch sensor (emu#074).
+    touch: &'static [u32],
     /// Inputs latched at the rising edge of `EN` (emu#023); empty: no `EN`.
     /// Reference data only since emu#046: every GPIO sends its level, QEMU
     /// latches the strapping pins itself.
@@ -110,6 +114,8 @@ pub static ESP32S3: Chip = Chip {
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, // ADC1
         11, 12, 13, 14, 15, 16, 17, 18, 19, 20, // ADC2
     ],
+    dac: &[],
+    touch: &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     // emu#023 R1: GPIO0 and GPIO46 (boot mode), GPIO45 (VDD_SPI), GPIO3
     // (JTAG source).
     strapping: &["GPIO0", "GPIO3", "GPIO45", "GPIO46"],
@@ -153,6 +159,8 @@ pub static ESP32: Chip = Chip {
         36, 37, 38, 39, 32, 33, 34, 35, // ADC1
         4, 0, 2, 15, 13, 12, 14, 27, 25, 26, // ADC2
     ],
+    dac: &[25, 26],
+    touch: &[4, 0, 2, 15, 13, 12, 14, 27, 33, 32],
     // emu#048: GPIO0 and GPIO2 (boot mode), GPIO12 (MTDI, flash voltage),
     // GPIO15 (MTDO, ROM log) and GPIO5 (SDIO timing).
     strapping: &["GPIO0", "GPIO2", "GPIO5", "GPIO12", "GPIO15"],
@@ -940,9 +948,28 @@ impl Adapter for Qemu {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        ["power", "pwm", "sample", "uart"]
+        ["dac", "power", "pwm", "sample", "touch", "uart"]
+            .into_iter()
+            .filter(|name| *name != "dac" || !self.chip.dac.is_empty())
             .map(str::to_string)
-            .to_vec()
+            .collect()
+    }
+
+    fn dac(&self, pin: &str) -> bool {
+        has_function(self.chip.dac, self.module, pin)
+    }
+
+    fn touch(&self, pin: &str) -> bool {
+        has_function(self.chip.touch, self.module, pin)
+    }
+
+    fn input_touch(&mut self, time: SimTime, pin: &str, touched: bool) -> Result<(), Error> {
+        let Some(gpio) = gpio_number(pin) else {
+            return Ok(());
+        };
+        let touched = u8::from(touched);
+        self.child
+            .send(&format!("touch {} {gpio} {touched}", time.as_ps()))
     }
 
     fn map_adc(&mut self, pins: &[String]) -> Result<(), Error> {
@@ -1066,6 +1093,13 @@ fn pin_caps(chip: &Chip, module: Option<&Module>, pin: &str) -> PinCaps {
         input: en || gpio,
         adc: gpio_number(pin).is_some_and(|gpio| chip.adc.contains(&gpio)),
     }
+}
+
+/// `pin` is one of `gpios` and free on `module` (emu#074: DAC, touch).
+fn has_function(gpios: &[u32], module: Option<&Module>, pin: &str) -> bool {
+    gpio_number(pin).is_some_and(|gpio| gpios.contains(&gpio))
+        && !module
+            .is_some_and(|module| module_use(module, pin).is_some() || module_lacks(module, pin))
 }
 
 #[cfg(test)]

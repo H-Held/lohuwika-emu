@@ -2,7 +2,8 @@
 // Copyright 2026 The LoHuWiKa Authors
 
 use crate::{
-    Error, Level, PinCaps, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, UartEvent,
+    DacEvent, Error, Level, PinCaps, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime,
+    UartEvent,
 };
 
 /// Ends a running emulator from another thread (see [`Adapter::stopper`]).
@@ -19,6 +20,9 @@ pub enum Stop {
     Uart(UartEvent),
     /// A PWM started or changed (output event like [`Stop::Event`]).
     Pwm(PwmEvent),
+    /// A DAC output changed (output event like [`Stop::Event`], sent only
+    /// for a pin mapped as `dac`, emu#074).
+    Dac(DacEvent),
     /// The firmware changed a power state (output event like
     /// [`Stop::Event`], sent only when the engine agreed `power`).
     Power(PowerEvent),
@@ -59,6 +63,18 @@ pub trait Adapter: Send {
         }
     }
 
+    /// `true`: `pin` can be mapped as `dac` (emu#074). Default: no DAC.
+    fn dac(&self, pin: &str) -> bool {
+        let _ = pin;
+        false
+    }
+
+    /// `true`: `pin` can be mapped as `touch` (emu#074). Default: no touch.
+    fn touch(&self, pin: &str) -> bool {
+        let _ = pin;
+        false
+    }
+
     /// Reason why `pin` cannot be mapped at all (`P0010` in `pinmap`), for
     /// pins the target lists without a mode (emu#049). Default: none.
     fn pin_refused(&self, pin: &str) -> Option<String> {
@@ -96,6 +112,13 @@ pub trait Adapter: Send {
     /// Default: ignored (adapter without input pins).
     fn input_edge(&mut self, time: SimTime, pin: &str, level: Level) -> Result<(), Error> {
         let _ = (time, pin, level);
+        Ok(())
+    }
+
+    /// A `touch` pin is touched or released from `time` on (pending until
+    /// applied). Untouched before the first call. Default: ignored.
+    fn input_touch(&mut self, time: SimTime, pin: &str, touched: bool) -> Result<(), Error> {
+        let _ = (time, pin, touched);
         Ok(())
     }
 

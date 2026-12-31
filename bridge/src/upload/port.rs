@@ -322,6 +322,18 @@ impl Adapter for UsbUart {
         }
     }
 
+    fn dac(&self, pin: &str) -> bool {
+        self.inner.dac(pin)
+    }
+
+    fn touch(&self, pin: &str) -> bool {
+        self.inner.touch(pin)
+    }
+
+    fn input_touch(&mut self, time: SimTime, pin: &str, touched: bool) -> Result<(), Error> {
+        self.inner.input_touch(time, pin, touched)
+    }
+
     fn capabilities(&self) -> Vec<String> {
         self.inner.capabilities()
     }

@@ -78,6 +78,7 @@ struct pin_input {
 	uint64_t time;
 	unsigned pin;
 	int level;
+	int touch; /* emu#074: touched or released, not a level */
 };
 
 static struct pin_input pin_queue[PIN_QUEUE];
@@ -91,6 +92,8 @@ static int power_on;
 
 /* GPIOs the engine mapped as `adc` (emu#047). */
 static uint64_t adc_mapped;
+/* Touch pads touched now (emu#074). */
+static uint64_t touched;
 
 struct wifi_msg {
 	uint64_t time;
@@ -186,7 +189,7 @@ static void add_rx(uint64_t time, unsigned uart, int by_pin, uint8_t byte)
 	rx_count++;
 }
 
-static void add_pin(uint64_t time, unsigned pin, int level)
+static void add_pin(uint64_t time, unsigned pin, int level, int touch)
 {
 	if (pin_count == PIN_QUEUE)
 		fail("EMU015 more than %d pending pin inputs", PIN_QUEUE);
@@ -195,7 +198,8 @@ static void add_pin(uint64_t time, unsigned pin, int level)
 		pin_queue[at] = pin_queue[at - 1];
 		at--;
 	}
-	pin_queue[at] = (struct pin_input){ .time = time, .pin = pin, .level = level };
+	pin_queue[at] = (struct pin_input){ .time = time, .pin = pin, .level = level,
+					  .touch = touch };
 	pin_count++;
 }
 
@@ -280,14 +284,17 @@ static void wait_for_run(void)
 				/* After the inputs at time 0, which came before the first run. */
 				started = 1;
 				if (input_handler)
-					add_pin(0, LOHUWIKA_EMU_PIN_START, 1);
+					add_pin(0, LOHUWIKA_EMU_PIN_START, 1, 0);
 			}
 			horizon = ps;
 			rearm();
 			return;
 		} else if (sscanf(line, "input %" SCNu64 " %15s %u", &ps, name, &level) == 3 &&
 			   level < 2 && parse_pin(name, &pin) == 0) {
-			add_pin(ps, pin, (int)level);
+			add_pin(ps, pin, (int)level, 0);
+		} else if (sscanf(line, "touch %" SCNu64 " %u %u", &ps, &pin, &level) == 3 &&
+			   pin < 64 && level < 2) {
+			add_pin(ps, pin, (int)level, 1);
 		} else if (sscanf(line, "uart %" SCNu64 " %u %u", &ps, &uart, &byte) == 3 &&
 			   uart < UARTS && byte < 256) {
 			add_rx(ps, uart, 0, (uint8_t)byte);
@@ -417,7 +424,9 @@ void lohuwika_emu_core_timer(void)
 		    !(rx_count && rx_queue[0].time < pin_queue[0].time)) {
 			struct pin_input in = pin_queue[0];
 			memmove(&pin_queue[0], &pin_queue[1], --pin_count * sizeof pin_queue[0]);
-			if (input_handler)
+			if (in.touch)
+				touched = (touched & ~(1ull << in.pin)) | (uint64_t)in.level << in.pin;
+			else if (input_handler)
 				input_handler(input_opaque, in.pin, in.level);
 			continue;
 		}
@@ -716,6 +725,23 @@ uint64_t lohuwika_emu_adc_pins(const struct lohuwika_emu_model *model)
 {
 	(void)model;
 	return adc_mapped;
+}
+
+void lohuwika_emu_dac(const struct lohuwika_emu_model *model, unsigned pin, int on,
+		    int64_t microvolts)
+{
+	(void)model;
+	if (!active)
+		return;
+	uint64_t now = host.now_ps(host.ctx);
+	say("dac %" PRIu64 " %u %d %" PRId64, now, pin, on ? 1 : 0, on ? microvolts : 0);
+	stop_event(now);
+}
+
+uint64_t lohuwika_emu_touched(const struct lohuwika_emu_model *model)
+{
+	(void)model;
+	return touched;
 }
 
 void lohuwika_emu_fail(const struct lohuwika_emu_model *model, const char *code, const char *text)
