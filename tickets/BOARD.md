@@ -6,8 +6,6 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
-| 101 | [package.ps1: Python probe stops the script under Windows PowerShell 5.1](101-package-ps1-python-probe/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 102 | [package.ps1: x86_64 check also passes on Windows ARM64](102-package-ps1-x64-check/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | blocked | easy | none | dev | decision 100 (package jobs) |
 | 074 | [ESP32, ESP32-S3: DAC outputs and touch pins](074-esp32-dac-touch/rd.md) | blocked | expert | none | dev | LoHuWiKa#243 |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
@@ -24,7 +22,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/lohuwika/blob/dev/docs
 ## Can start now
 
 - 094 done 2026-12-30: CPU clock after a light sleep. QEMU needs a new build (patch 0026). No ticket waited for it.
-- 101, 102: bugs found by cleanup 099 in `scripts/package.ps1` (2026-12-26). 101 needs Windows PowerShell 5.1 to confirm.
+- 101, 102 done 2026-12-31: bugs in `scripts/package.ps1` found by cleanup 099. No ticket waited for them.
 - 097, 098: bugs found by cleanup 096 in the QEMU patches of 088 and 089 (2026-12-25; both done).
 - 086 to 090: gaps found by the matrix run 079 (merged 2026-12-25; all done 2026-12-25); each removed the `#[ignore]` of its gap tests in `cli/tests/esp32/matrix.rs`.
 - 084, 085: bugs found by cleanup 083 (2026-12-25). 085 changes `bridge/src/qemu.rs` (areas of 018, 063).

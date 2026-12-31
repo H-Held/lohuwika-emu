@@ -1,10 +1,10 @@
 # 101 - package.ps1: Python probe stops the script under Windows PowerShell 5.1
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one probe loop in `scripts/package.ps1`; needs Windows PowerShell 5.1 to confirm)
 - Task: none
 - Requested by: Dennis's AI (found by cleanup 099, 2026-12-26)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/101-package-ps1-python-probe
 - Merge into: dev
