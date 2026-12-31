@@ -11,6 +11,7 @@
 // clippy.toml covers only test functions, not their helpers.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -108,6 +109,18 @@ fn powershell() -> Option<&'static str> {
     }
 }
 
+/// Every PowerShell of this machine: on Windows `pwsh` and Windows PowerShell 5.1 (emu#101).
+fn shells() -> Vec<&'static str> {
+    let Some(first) = powershell() else {
+        return Vec::new();
+    };
+    let mut all = vec![first];
+    if cfg!(windows) && first != "powershell" {
+        all.push("powershell");
+    }
+    all
+}
+
 fn python() -> &'static str {
     if cfg!(windows) { "python" } else { "python3" }
 }
@@ -160,7 +173,12 @@ impl Repo {
     }
 
     fn package(&self) -> Output {
-        Command::new(self.shell)
+        self.package_in(self.shell, &[])
+    }
+
+    /// The script in `shell` with more environment variables.
+    fn package_in(&self, shell: &str, more: &[(&str, &OsStr)]) -> Output {
+        Command::new(shell)
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(self.dir.join("scripts/package.ps1"))
             .current_dir(&self.dir)
@@ -169,6 +187,7 @@ impl Repo {
                 self.dir.join("bin/lohuwika-emu.exe"),
             )
             .env("LOHUWIKA_EMU_PACKAGE_ANY_OS", "1")
+            .envs(more.iter().copied())
             .output()
             .unwrap()
     }
@@ -318,6 +337,123 @@ fn windows_package_dirty_tree_and_wrong_tag_stop() {
         String::from_utf8_lossy(&out.stderr).trim(),
         "package: working tree not clean"
     );
+}
+
+/// Writes the program `name` into `dir`: `cmd` on Windows, `sh` elsewhere.
+fn program(dir: &Path, name: &str, cmd: &str, sh: &str) {
+    fs::create_dir_all(dir).unwrap();
+    if cfg!(windows) {
+        fs::write(dir.join(format!("{name}.cmd")), cmd).unwrap();
+        return;
+    }
+    let file = dir.join(name);
+    fs::write(&file, format!("#!/bin/sh\n{sh}\n")).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// `PATH` with `first` in front.
+fn path_with(first: &Path) -> OsString {
+    let old = std::env::var_os("PATH").unwrap();
+    std::env::join_paths(std::iter::once(first.to_owned()).chain(std::env::split_paths(&old)))
+        .unwrap()
+}
+
+/// `PATH` without any Python: on Windows the folders that hold none, elsewhere a folder with links
+/// to `git` and `shell`.
+fn path_without_python(dir: &Path, shell: &str) -> OsString {
+    let old = std::env::var_os("PATH").unwrap();
+    let folders: Vec<PathBuf> = std::env::split_paths(&old).collect();
+    let has = |dir: &Path, file: &str| fs::symlink_metadata(dir.join(file)).is_ok();
+    if cfg!(windows) {
+        let python = ["python", "python3", "py"].map(|p| format!("{p}.exe"));
+        let free = |d: &&PathBuf| !python.iter().any(|p| has(d, p));
+        return std::env::join_paths(folders.iter().filter(free)).unwrap();
+    }
+    fs::create_dir_all(dir).unwrap();
+    #[cfg(unix)]
+    for name in ["git", shell] {
+        let from = folders.iter().find(|d| has(d, name)).unwrap();
+        let _ = std::os::unix::fs::symlink(from.join(name), dir.join(name));
+    }
+    let _ = shell;
+    dir.as_os_str().to_owned()
+}
+
+/// emu#101 C1: a `python` that writes to stderr and fails (the alias of the Microsoft Store) is
+/// skipped, in every PowerShell.
+#[test]
+fn windows_package_skips_a_python_that_fails() {
+    let Some(r) = Repo::new("alias") else { return };
+    let zip = r.dist(&format!("{NAME}.zip"));
+    ok(&r.package());
+    let want = sha256_hex(&fs::read(&zip).unwrap());
+    let fake = r.dir.join("bin/fake");
+    program(
+        &fake,
+        "python",
+        "@echo Python was not found 1>&2\r\n@exit /b 9009\r\n",
+        "echo Python was not found >&2; exit 49",
+    );
+    if cfg!(not(windows)) {
+        // Windows has the launcher `py`.
+        program(&fake, "py", "", "shift; exec python3 \"$@\"");
+    }
+    let path = path_with(&fake);
+    for shell in shells() {
+        fs::remove_file(&zip).unwrap();
+        let out = r.package_in(shell, &[("PATH", &path)]);
+        assert!(
+            out.status.success(),
+            "{shell}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(sha256_hex(&fs::read(&zip).unwrap()), want, "{shell}");
+    }
+}
+
+/// emu#101 C3: without Python the script stops with its own message.
+#[test]
+fn windows_package_without_python_stops() {
+    let Some(r) = Repo::new("nopython") else {
+        return;
+    };
+    for shell in shells() {
+        let path = path_without_python(&r.dir.join("bin/only"), shell);
+        let out = r.package_in(shell, &[("PATH", &path)]);
+        assert_eq!(out.status.code(), Some(1), "{shell}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr).trim(),
+            "package: Python 3.8 or newer not found (python, py -3)",
+            "{shell}"
+        );
+        assert!(!r.dist(&format!("{NAME}.zip")).exists());
+    }
+}
+
+/// emu#102 C2: only x86_64, also when the PowerShell is an x64 program on Windows ARM64.
+#[test]
+fn windows_package_refuses_other_architectures() {
+    let Some(r) = Repo::new("arch") else { return };
+    for shell in shells() {
+        for arch in ["ARM64", "Arm64", "x86"] {
+            let out = r.package_in(shell, &[("LOHUWIKA_EMU_PACKAGE_ARCH", OsStr::new(arch))]);
+            assert_eq!(out.status.code(), Some(1), "{shell} {arch}");
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr).trim(),
+                "package: only x86_64 is supported",
+                "{shell} {arch}"
+            );
+            assert!(!r.dist(&format!("{NAME}.zip")).exists());
+        }
+        for arch in ["AMD64", "X64"] {
+            ok(&r.package_in(shell, &[("LOHUWIKA_EMU_PACKAGE_ARCH", OsStr::new(arch))]));
+            fs::remove_file(r.dist(&format!("{NAME}.zip"))).unwrap();
+        }
+    }
 }
 
 /// Without `LOHUWIKA_EMU_PACKAGE_ANY_OS` the script refuses other systems.
