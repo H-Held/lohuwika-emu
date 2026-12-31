@@ -1,10 +1,11 @@
 # Ticket board
 
-Last updated: 2026-12-26. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-31. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
+| 106 | [Cleanup after 094 to 074 (7 tickets since 099)](106-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | - |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | blocked | easy | none | dev | decision 100 (package jobs) |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
