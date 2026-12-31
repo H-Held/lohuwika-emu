@@ -7,7 +7,7 @@ counts.
 |---|---|---|---|---|---|---|
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 100 | [CI package jobs: ESP32 ROMs and examples for the esp32 package run](100-ci-esp32-package/rd.md) | blocked | easy | none | dev | decision 100 (package jobs) |
-| 107 | [ESP32, ESP32-S3: RTC IO settings survive a core reset](107-esp32-rtc-io-core-reset/rd.md) | ready | medium | none | dev | - |
+| 107 | [ESP32: RTC IO settings survive a core reset](107-esp32-rtc-io-core-reset/rd.md) | in-progress | medium | dennisclaude1 | dev | - |
 | 095 | [Endpoint reports a released open-drain pin as released](095-open-drain-released-level/rd.md) | blocked | medium | none | dev | protocol change in LoHuWiKa |
 
 ## Releases

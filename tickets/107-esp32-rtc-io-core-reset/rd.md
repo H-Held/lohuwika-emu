@@ -1,10 +1,10 @@
-# 107 - ESP32, ESP32-S3: RTC IO settings survive a core reset
+# 107 - ESP32: RTC IO settings survive a core reset
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (QEMU GPIO model, reset levels, new test firmware command)
 - Task: none
 - Requested by: emu#106 (cleanup, finding P1)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/107-esp32-rtc-io-core-reset
 - Merge into: dev
@@ -25,9 +25,9 @@ gone; the chip keeps both until the firmware changes them.
 
 ## Requirements
 
-- R1: `esp32`: after a core reset (timer watchdog, `TG0WDT_SYS_RESET`) the DAC
+- R1: After a core reset (software `RTC_CNTL_SW_SYS_RST`, timer watchdog) the DAC
   keeps its voltage: no `analog` message for the reset.
-- R2: Both chips: the RTC pulls of a pad stay after a core reset.
+- R2: The RTC pulls of a pad stay after a core reset.
 - R3: A system or chip reset (power-on, `EN` low, RTC watchdog system reset)
   switches the DAC off and clears the pulls, as before.
 
@@ -46,6 +46,8 @@ gone; the chip keeps both until the firmware changes them.
 
 ## Out of scope
 
+- ESP32-S3: its pulls come from IO_MUX (patch `0024`), which a core reset clears
+  on the chip too; it has no DAC.
 - Pad hold, deep sleep of the ESP32, other RTC registers.
 - Touch sensor registers: the firmware sets them up again after a reset.
 
@@ -53,3 +55,4 @@ gone; the chip keeps both until the firmware changes them.
 
 - 2026-12-31: found by reading `esp32_soc_reset`
   (`ESP32_SOC_RESET_PERIPH` resets the GPIO model) and patch `0030`; not run.
+- 2026-12-31: only `esp32`; the first text also named the ESP32-S3 (wrong: see out of scope).
