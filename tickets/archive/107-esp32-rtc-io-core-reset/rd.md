@@ -1,10 +1,10 @@
 # 107 - ESP32: RTC IO settings survive a core reset
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (QEMU GPIO model, reset levels, new test firmware command)
 - Task: none
 - Requested by: emu#106 (cleanup, finding P1)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/107-esp32-rtc-io-core-reset
 - Merge into: dev

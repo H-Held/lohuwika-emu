@@ -105,3 +105,4 @@
 | 104 | STM32 and RTL tests: same ETXTBSY race as 103 when they start a copied program | done | 2026-12-26 | dev | [104](104-stm32-rtl-copy-text-busy/SUMMARY.md) |
 | 105 | Windows and macOS CI red: EMU028 names the wrong cache folder since 099 | done | 2026-12-26 | dev | [105](105-rom-cache-error-path-win-mac/SUMMARY.md) |
 | 106 | Cleanup after 094 to 074 | done | 2026-12-31 | dev | [106](106-cleanup/SUMMARY.md) |
+| 107 | ESP32: RTC IO settings survive a core reset | done | 2026-12-31 | dev | [107](107-esp32-rtc-io-core-reset/SUMMARY.md) |
